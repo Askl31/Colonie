@@ -1,0 +1,986 @@
+class_name WorldView
+extends Node2D
+## Rendu HD du monde : terrain fondu par shader GPU (eau animée, rivages doux),
+## bâtiments auto-raccordés, plantes HD animées par le vent, feux, braises, zones, désignations.
+
+const TILE_F := float(Defs.TILE)
+
+var terrain_sprite: Sprite2D
+var terrain_img: Image
+var terrain_tex: ImageTexture
+var terrain_mat: ShaderMaterial
+var tree_sway_mat: ShaderMaterial
+
+var tile_sprites := {}           # tile_idx -> Array[Sprite2D]
+var fires := {}                  # tile_idx -> {"flame": Sprite2D, "light": PointLight2D, "pos": Vector2}
+var embers := []                 # Array[Dictionary {pos, vel, age, life}]
+var lamp_lights := {}            # tile_idx -> PointLight2D (lampes branchées, vague 5)
+var show_power := false          # aperçu du réseau électrique (touche P)
+
+var zones_layer: Overlay
+var desig_layer: Overlay
+var items_layer: Overlay
+var fx_layer: Overlay
+var power_layer: Overlay
+var vignette_layer: CanvasLayer
+var labels_layer: CanvasLayer
+var labels_ctrl: LabelsOverlay
+var weather_layer: CanvasLayer
+var weather_fx: WeatherFX
+
+var tool := {}                   # outil courant (mis par le HUD)
+var drag_start := Vector2i(-1, -1)
+
+const TERRAIN_SHADER := """
+shader_type canvas_item;
+
+uniform sampler2D terrain_data : filter_nearest, repeat_disable;
+uniform vec2 map_size = vec2(150.0, 150.0);
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float noise2(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int i = 0; i < 3; i++) {
+		v += a * noise2(p);
+		p *= 2.07;
+		a *= 0.5;
+	}
+	return v;
+}
+
+int read_terrain(vec2 cell) {
+	vec2 uv = (clamp(cell, vec2(0.0), map_size - vec2(1.0)) + vec2(0.5)) / map_size;
+	float r = texture(terrain_data, uv).r;
+	return int(floor(r * 255.0 / 40.0 + 0.5));
+}
+
+vec3 biome_color(int id, vec2 wp, float n1, float n2, float time) {
+	if (id == 0) {
+		// Terre : brun chaleureux nuancé d'humus et d'herbe sèche
+		vec3 base = vec3(0.41, 0.33, 0.23);
+		vec3 moss = vec3(0.36, 0.37, 0.22);
+		vec3 dark = vec3(0.33, 0.26, 0.18);
+		vec3 c = mix(base, dark, smoothstep(0.35, 0.75, n1));
+		c = mix(c, moss, smoothstep(0.55, 0.85, n2) * 0.45);
+		float grain = (noise2(wp * 14.0) - 0.5) * 0.05;
+		return c + vec3(grain);
+	} else if (id == 1) {
+		// Terre riche : limon sombre fertile
+		vec3 base = vec3(0.30, 0.23, 0.15);
+		vec3 rich = vec3(0.24, 0.19, 0.12);
+		vec3 c = mix(base, rich, smoothstep(0.3, 0.75, n1));
+		float grain = (noise2(wp * 16.0) - 0.5) * 0.045;
+		return c + vec3(grain);
+	} else if (id == 2) {
+		// Sable : dunes dorées douces
+		vec3 base = vec3(0.79, 0.72, 0.52);
+		vec3 light = vec3(0.86, 0.80, 0.60);
+		float ripple = sin(wp.x * 3.8 + wp.y * 2.2 + n1 * 4.5) * 0.5 + 0.5;
+		vec3 c = mix(base, light, ripple * 0.42 + n2 * 0.25);
+		float glint = smoothstep(0.92, 0.99, noise2(wp * 18.0)) * 0.08;
+		return c + vec3(glint);
+	} else if (id == 3) {
+		// Gravier : cailloux gris-beige multi-tons
+		vec3 base = vec3(0.52, 0.49, 0.44);
+		float peb = noise2(wp * 9.5);
+		float micro = noise2(wp * 22.0);
+		vec3 c = mix(base * 0.86, base * 1.15, smoothstep(0.35, 0.72, peb));
+		c += vec3((micro - 0.5) * 0.07);
+		return c;
+	} else if (id == 4) {
+		// Marais : tourbe olive et flaques sombres
+		vec3 peat = vec3(0.30, 0.33, 0.21);
+		vec3 puddle = vec3(0.18, 0.26, 0.34);
+		float pool = smoothstep(0.56, 0.72, n1);
+		float shimmer = sin(wp.x * 5.0 + time * 1.4) * 0.015 * pool;
+		return mix(peat, puddle, pool) + vec3(shimmer);
+	} else {
+		// Eau : profondeur, caustiques animées
+		vec3 deep = vec3(0.16, 0.29, 0.43);
+		vec3 mid = vec3(0.22, 0.39, 0.55);
+		float wv1 = fbm(wp * 1.3 + vec2(time * 0.22, -time * 0.14));
+		float wv2 = fbm(wp * 2.1 - vec2(time * 0.16, time * 0.20));
+		float wave = wv1 * 0.55 + wv2 * 0.45;
+		vec3 c = mix(deep, mid, smoothstep(0.3, 0.72, wave));
+		float sparkle = smoothstep(0.74, 0.88, wave) * 0.13;
+		return c + vec3(sparkle * 0.7, sparkle * 0.9, sparkle);
+	}
+}
+
+void fragment() {
+	vec2 tp = UV * map_size;
+	// Déformation organique des frontières entre tuiles
+	vec2 warp = vec2(fbm(tp * 0.85 + vec2(3.1, 7.4)), fbm(tp * 0.85 + vec2(11.7, 2.3))) - 0.5;
+	vec2 wtp = tp + warp * 0.68;
+
+	vec2 fp = wtp - vec2(0.5);
+	vec2 i0 = floor(fp);
+	vec2 f = fract(fp);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+
+	int id00 = read_terrain(i0);
+	int id10 = read_terrain(i0 + vec2(1.0, 0.0));
+	int id01 = read_terrain(i0 + vec2(0.0, 1.0));
+	int id11 = read_terrain(i0 + vec2(1.0, 1.0));
+
+	float n1 = fbm(tp * 0.55);
+	float n2 = fbm(tp * 1.7 + vec2(19.2, 5.1));
+
+	vec3 c00 = biome_color(id00, tp, n1, n2, TIME);
+	vec3 c10 = biome_color(id10, tp, n1, n2, TIME);
+	vec3 c01 = biome_color(id01, tp, n1, n2, TIME);
+	vec3 c11 = biome_color(id11, tp, n1, n2, TIME);
+
+	vec3 col = mix(mix(c00, c10, u.x), mix(c01, c11, u.x), u.y);
+
+	// Rivages lissés et écume animée au bord de l'eau
+	float w00 = id00 == 5 ? 1.0 : 0.0;
+	float w10 = id10 == 5 ? 1.0 : 0.0;
+	float w01 = id01 == 5 ? 1.0 : 0.0;
+	float w11 = id11 == 5 ? 1.0 : 0.0;
+	float water_w = mix(mix(w00, w10, u.x), mix(w01, w11, u.x), u.y);
+
+	if (water_w > 0.02 && water_w < 0.98) {
+		// Eau peu profonde près de la berge
+		float shallow = smoothstep(0.95, 0.45, water_w) * step(0.45, water_w);
+		col = mix(col, vec3(0.34, 0.56, 0.66), shallow * 0.42);
+		// Berge humide côté terre
+		float wet_bank = smoothstep(0.05, 0.46, water_w) * (1.0 - step(0.47, water_w));
+		col = mix(col, col * 0.76, wet_bank * 0.65);
+		// Écume animée sur la ligne de flottaison
+		float pulse = sin(TIME * 2.2 + n2 * 6.0) * 0.04;
+		float foam = exp(-pow((water_w - (0.49 + pulse)) / 0.065, 2.0));
+		col = mix(col, vec3(0.84, 0.91, 0.95), foam * 0.55);
+	}
+
+	// Variation macro très subtile sur l'ensemble de la carte pour éviter toute répétition
+	float macro = fbm(tp * 0.12);
+	col *= 0.94 + macro * 0.12;
+
+	COLOR = vec4(col, 1.0);
+}
+"""
+
+const SWAY_SHADER := """
+shader_type canvas_item;
+
+void vertex() {
+	vec2 world_origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
+	float phase = world_origin.x * 0.09 + world_origin.y * 0.07;
+	float sway = sin(TIME * 1.65 + phase) * 2.4 + cos(TIME * 2.9 + phase * 1.7) * 0.8;
+	VERTEX.x += sway * (1.0 - UV.y);
+}
+"""
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var sh := Shader.new()
+	sh.code = TERRAIN_SHADER
+	terrain_mat = ShaderMaterial.new()
+	terrain_mat.shader = sh
+
+	var sway_sh := Shader.new()
+	sway_sh.code = SWAY_SHADER
+	tree_sway_mat = ShaderMaterial.new()
+	tree_sway_mat.shader = sway_sh
+
+	zones_layer = Overlay.new()
+	zones_layer.mode = 0
+	zones_layer.view = self
+	zones_layer.z_index = 2
+	add_child(zones_layer)
+
+	desig_layer = Overlay.new()
+	desig_layer.mode = 1
+	desig_layer.view = self
+	desig_layer.z_index = 9
+	add_child(desig_layer)
+
+	items_layer = Overlay.new()
+	items_layer.mode = 3
+	items_layer.view = self
+	items_layer.z_index = 12
+	add_child(items_layer)
+
+	fx_layer = Overlay.new()
+	fx_layer.mode = 2
+	fx_layer.view = self
+	fx_layer.z_index = 28
+	add_child(fx_layer)
+
+	power_layer = Overlay.new()
+	power_layer.mode = 4
+	power_layer.view = self
+	power_layer.z_index = 13
+	power_layer.visible = false
+	add_child(power_layer)
+
+	_build_vignette()
+	_build_labels_layer()
+	_build_weather_layer()
+	Game.world_changed.connect(_rebuild_all)
+
+func _build_weather_layer() -> void:
+	## Particules et teintes de météo (vague 4) — rendu écran, hors simulation.
+	weather_layer = CanvasLayer.new()
+	weather_layer.layer = 4
+	weather_fx = WeatherFX.new()
+	weather_fx.set_anchors_preset(Control.PRESET_FULL_RECT)
+	weather_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	weather_layer.add_child(weather_fx)
+	add_child(weather_layer)
+
+func _build_labels_layer() -> void:
+	labels_layer = CanvasLayer.new()
+	labels_layer.layer = 6
+	labels_ctrl = LabelsOverlay.new()
+	labels_ctrl.view = self
+	labels_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	labels_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	labels_layer.add_child(labels_ctrl)
+	add_child(labels_layer)
+
+func _build_vignette() -> void:
+	vignette_layer = CanvasLayer.new()
+	vignette_layer.layer = 5
+	var vrect := TextureRect.new()
+	vrect.texture = TexGen.vignette()
+	vrect.anchor_right = 1.0
+	vrect.anchor_bottom = 1.0
+	vrect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	vrect.stretch_mode = TextureRect.STRETCH_SCALE
+	vrect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vignette_layer.add_child(vrect)
+	add_child(vignette_layer)
+
+func _rebuild_all() -> void:
+	if Game.world == null:
+		return
+	tile_sprites.clear()
+	fires.clear()
+	lamp_lights.clear()
+	embers.clear()
+	for c in get_children():
+		if c is Sprite2D or c is PointLight2D:
+			c.queue_free()
+	var w := Game.world
+	terrain_img = Image.create(w.w, w.h, false, Image.FORMAT_RGBA8)
+	for y in w.h:
+		for x in w.w:
+			var t: int = w.terrain[w.idx(x, y)]
+			terrain_img.set_pixel(x, y, Color8(t * 40, 0, 0, 255))
+	terrain_tex = ImageTexture.create_from_image(terrain_img)
+	terrain_mat.set_shader_parameter("terrain_data", terrain_tex)
+	terrain_mat.set_shader_parameter("map_size", Vector2(w.w, w.h))
+
+	terrain_sprite = Sprite2D.new()
+	terrain_sprite.centered = false
+	terrain_sprite.texture = terrain_tex
+	terrain_sprite.scale = Vector2(TILE_F, TILE_F)
+	terrain_sprite.material = terrain_mat
+	terrain_sprite.z_index = 0
+	add_child(terrain_sprite)
+
+	for i in w.w * w.h:
+		w.dirty[i] = true
+	w.dirty_terrain.clear()
+	zones_layer.queue_redraw()
+	desig_layer.queue_redraw()
+	items_layer.queue_redraw()
+
+func _process(d: float) -> void:
+	if vignette_layer != null:
+		vignette_layer.visible = Game.show_vignette
+	if Game.world == null:
+		return
+	var w := Game.world
+	# Mise à jour incrémentale de la carte de terrain
+	if not w.dirty_terrain.is_empty() and terrain_img != null:
+		for idx in w.dirty_terrain.keys():
+			var x: int = idx % w.w
+			var y: int = w.xy(idx).y
+			var t: int = w.terrain[idx]
+			terrain_img.set_pixel(x, y, Color8(t * 40, 0, 0, 255))
+		terrain_tex.update(terrain_img)
+		w.dirty_terrain.clear()
+
+	# Synchronisation des tuiles (budget par frame)
+	var budget := 6000 if w.dirty.size() > 10000 else 500
+	var done_tiles := []
+	for idx in w.dirty.keys():
+		if budget <= 0:
+			break
+		w.dirty.erase(idx)
+		done_tiles.append(idx)
+		budget -= 1
+	for idx in done_tiles:
+		_sync_tile(idx)
+
+	# Couches & lumières
+	if Game.tick % 15 == 0:
+		zones_layer.queue_redraw()
+		desig_layer.queue_redraw()
+		items_layer.queue_redraw()
+		if show_power and power_layer != null:
+			power_layer.queue_redraw()
+
+	var darkness := 1.0 - day_factor()
+	if Game.tick % 30 == 0:
+		_sync_lamp_lights(darkness)
+	var t_sec := Time.get_ticks_msec() * 0.001
+	var fi := int(Game.tick / 5) % 8
+	for idx in fires:
+		var f: Dictionary = fires[idx]
+		f.flame.texture = TexGen.flame_frame(fi)
+		var flicker := 0.90 + sin(t_sec * 11.0 + float(idx)) * 0.07 + cos(t_sec * 17.0) * 0.04
+		f.light.energy = (0.35 + darkness * 1.25) * flicker
+		if Game.speed > 0 and randf() < 0.16:
+			embers.append({
+				"pos": f.pos + Vector2(randf_range(-3.0, 3.0), -4.0),
+				"vel": Vector2(randf_range(-4.0, 4.0), randf_range(-16.0, -9.0)),
+				"age": 0.0,
+				"life": randf_range(0.55, 1.05),
+			})
+
+	# Braises montantes des feux de camp
+	for i in range(embers.size() - 1, -1, -1):
+		var e: Dictionary = embers[i]
+		e.age += d
+		if e.age >= e.life:
+			embers.remove_at(i)
+		else:
+			e.pos += e.vel * d
+			e.vel.x += sin(t_sec * 5.0 + float(i)) * 8.0 * d
+	fx_layer.queue_redraw()
+	if labels_ctrl != null:
+		labels_ctrl.queue_redraw()
+	queue_redraw()
+
+static func day_factor() -> float:
+	## 1.0 = plein jour, 0.0 = nuit profonde.
+	if Game.world == null:
+		return 1.0
+	var h := Game.hour()
+	if h >= 7.0 and h <= 18.0:
+		return 1.0
+	if h > 18.0 and h < 21.0:
+		return 1.0 - (h - 18.0) / 3.0
+	if h >= 21.0 or h < 5.0:
+		return 0.0
+	return (h - 5.0) / 2.0
+
+# ------------------------------------------------------------- sprites de tuile
+
+func _wall_mask(w: GWorld, v: Vector2i, def_id: String) -> int:
+	var is_rock := def_id == Defs.ROCK or def_id == Defs.ORE_STEEL
+	var is_wall := def_id == Defs.B_WALL_WOOD or def_id == Defs.B_WALL_STONE
+	var is_cable := def_id == Defs.B_CABLE
+	var is_fence := def_id == Defs.B_FENCE
+	if not is_rock and not is_wall and not is_cable and not is_fence:
+		return 0
+	var mask := 0
+	var dirs := [[Vector2i(0, -1), 1], [Vector2i(1, 0), 2], [Vector2i(0, 1), 4], [Vector2i(-1, 0), 8]]
+	for d in dirs:
+		var nb: Building = w.building_at(v + d[0])
+		if nb == null:
+			continue
+		if is_rock and (nb.def_id == Defs.ROCK or nb.def_id == Defs.ORE_STEEL):
+			mask |= d[1]
+		elif is_wall and (nb.def_id == Defs.B_WALL_WOOD or nb.def_id == Defs.B_WALL_STONE or nb.def_id == Defs.B_DOOR or nb.def_id == Defs.B_DOOR_AUTO):
+			mask |= d[1]
+		elif is_fence and (nb.def_id == Defs.B_FENCE or nb.def_id == Defs.B_FENCE_GATE or nb.def_id == Defs.B_WALL_WOOD or nb.def_id == Defs.B_WALL_STONE):
+			mask |= d[1]
+		elif is_cable and PowerGrid.is_elec(nb):
+			mask |= d[1]
+	return mask
+
+func _sync_tile(idx: int) -> void:
+	var w := Game.world
+	var v := w.xy(idx)
+	if tile_sprites.has(idx):
+		for s in tile_sprites[idx]:
+			s.queue_free()
+		tile_sprites.erase(idx)
+	if fires.has(idx):
+		fires[idx].flame.queue_free()
+		fires[idx].light.queue_free()
+		fires.erase(idx)
+	var sprites: Array = []
+	var px := Vector2(v.x * Defs.TILE, v.y * Defs.TILE)
+	var center := px + Vector2(8, 8)
+
+	# Plante
+	var p: Plant = w.plants.get(idx)
+	if p != null:
+		var kind: String = p.def().kind
+		var s := Sprite2D.new()
+		s.centered = false
+		var hsh := absi(idx * 2654435761) % 1024
+		var stage := 4
+		var variant := 0
+		if kind == "crop":
+			stage = clampi(int(p.growth * 4.0), 0, 4)
+		elif kind == "grass":
+			variant = hsh % 5
+		else:
+			variant = hsh % 3
+		s.texture = TexGen.plant(p.def_id, stage, variant)
+		var tw: float = s.texture.get_width()
+		var th: float = s.texture.get_height()
+		var ox := float((hsh % 5) - 2) * 0.7
+		var oy := float((int(float(hsh) / 5.0) % 3) - 1) * 0.7
+		var tint := 0.93 + float(int(float(hsh) / 7.0) % 5) * 0.025
+		s.modulate = Color(tint, tint, tint)
+		s.flip_h = (hsh % 3) == 0
+		if kind == "grass":
+			var sc := 0.34
+			s.scale = Vector2(sc, sc)
+			s.position = center + Vector2(-tw * sc / 2.0 + ox, -th * sc + 11.0 + oy)
+			s.modulate.a = 0.90
+			s.z_index = 2
+		elif kind == "tree" or kind == "bush":
+			var grow_sc := 0.55 + 0.45 * p.growth
+			var base_sc := 0.36 if kind == "tree" else 0.34
+			var sc := base_sc * grow_sc
+			# Ombre douce au sol
+			var sh := Sprite2D.new()
+			sh.centered = false
+			sh.texture = TexGen.shadow()
+			sh.modulate = Color(1, 1, 1, 0.72)
+			var sh_w := 18.0 * grow_sc
+			var sh_h := 10.0 * grow_sc
+			sh.scale = Vector2(sh_w / 48.0, sh_h / 32.0)
+			sh.position = center + Vector2(-sh_w * 0.48 + ox, 3.0 + oy - sh_h * 0.4)
+			sh.z_index = 1
+			add_child(sh)
+			sprites.append(sh)
+
+			s.scale = Vector2(sc, sc)
+			s.position = center + Vector2(-tw * sc / 2.0 + ox, -th * sc + 14.0 + oy)
+			s.z_index = 5 if kind == "tree" else 3
+			if kind == "tree":
+				s.material = tree_sway_mat
+		else:
+			var sc := 0.33
+			s.scale = Vector2(sc, sc)
+			s.position = center + Vector2(-tw * sc / 2.0 + ox * 0.4, -th * sc + 13.0 + oy * 0.4)
+			s.z_index = 4
+			if kind == "crop" and stage >= 2:
+				s.material = tree_sway_mat
+		add_child(s)
+		sprites.append(s)
+
+	# Bâtiment
+	var b: Building = w.buildings.get(idx)
+	if b != null:
+		var s := Sprite2D.new()
+		s.centered = false
+		var mask := _wall_mask(w, v, b.def_id)
+		s.texture = TexGen.building(b.def_id, b.blueprint, mask)
+		s.scale = Vector2(TILE_F / 48.0, TILE_F / 48.0)
+		s.position = px
+		s.z_index = 6
+		if b.def().get("door", false) and b.locked:
+			s.modulate = Color(1.0, 0.72, 0.48)
+		add_child(s)
+		sprites.append(s)
+		if not b.blueprint and b.def().get("fire", false):
+			var flame := Sprite2D.new()
+			flame.centered = false
+			flame.scale = Vector2(14.0 / 36.0, 18.0 / 48.0)
+			flame.position = px + Vector2(1.0, -9.0)
+			flame.z_index = 7
+			flame.texture = TexGen.flame_frame(0)
+			add_child(flame)
+			var light := PointLight2D.new()
+			light.position = center
+			light.texture = TexGen.light_glow()
+			light.color = Color(1.0, 0.76, 0.44)
+			light.energy = 0.35
+			light.scale = Vector2(3.8, 3.8)
+			add_child(light)
+			fires[idx] = {"flame": flame, "light": light, "pos": center}
+
+	# Incendie (pyromanie) : grande flamme + lumière
+	if w.fires.has(idx):
+		var flame := Sprite2D.new()
+		flame.centered = false
+		flame.scale = Vector2(20.0 / 36.0, 26.0 / 48.0)
+		flame.position = px + Vector2(-2.0, -8.0)
+		flame.z_index = 7
+		flame.texture = TexGen.flame_frame(0)
+		add_child(flame)
+		var light := PointLight2D.new()
+		light.position = center
+		light.texture = TexGen.light_glow()
+		light.color = Color(1.0, 0.62, 0.36)
+		light.energy = 0.45
+		light.scale = Vector2(6.0, 6.0)
+		add_child(light)
+		fires[idx] = {"flame": flame, "light": light, "pos": center}
+
+	# Objets au sol (2 piles max affichées)
+	var stacks: Array = w.items.get(idx, [])
+	var shown := 0
+	for st in stacks:
+		if shown >= 2:
+			break
+		var s := Sprite2D.new()
+		s.centered = false
+		s.texture = TexGen.item(st.id, st.quality)
+		var sc := 12.0 / 44.0
+		s.scale = Vector2(sc, sc)
+		if st.is_perishable() and st.rot < Defs.TICKS_PER_DAY:
+			s.modulate = Color(0.75, 0.88, 0.58)
+		s.position = px + Vector2(2.0 + shown * 2.0, 2.0 + shown * 2.0)
+		s.z_index = 4
+		add_child(s)
+		sprites.append(s)
+		shown += 1
+
+	if not sprites.is_empty():
+		tile_sprites[idx] = sprites
+
+# ------------------------------------------------------------- dessin des couches
+
+func _draw_zones(c: Node2D) -> void:
+	var w := Game.world
+	for r: Rect2i in w.stock_zones:
+		var rect := Rect2(r.position * Defs.TILE, r.size * Defs.TILE)
+		c.draw_rect(rect, Color(0.95, 0.70, 0.25, 0.13))
+		c.draw_rect(rect, Color(1.0, 0.76, 0.32, 0.75), false, 1.2)
+		_draw_corners(c, rect, Color(1.0, 0.88, 0.50, 0.95), 4.0)
+	for z: Dictionary in w.grow_zones:
+		var rect := Rect2(z.rect.position * Defs.TILE, z.rect.size * Defs.TILE)
+		c.draw_rect(rect, Color(0.28, 0.78, 0.34, 0.14))
+		# Sillons subtils dans la zone de culture
+		for x in range(z.rect.position.x, z.rect.position.x + z.rect.size.x):
+			var px := x * Defs.TILE + 8.0
+			c.draw_line(Vector2(px, rect.position.y + 2), Vector2(px, rect.end.y - 2),
+					Color(0.22, 0.16, 0.10, 0.22), 2.0)
+		c.draw_rect(rect, Color(0.40, 0.88, 0.45, 0.72), false, 1.2)
+		_draw_corners(c, rect, Color(0.65, 0.98, 0.65, 0.95), 4.0)
+	for r: Rect2i in w.pen_zones:
+		var rect := Rect2(r.position * Defs.TILE, r.size * Defs.TILE)
+		c.draw_rect(rect, Color(0.75, 0.56, 0.28, 0.11))
+		c.draw_rect(rect, Color(0.88, 0.68, 0.34, 0.72), false, 1.2)
+		_draw_corners(c, rect, Color(0.95, 0.80, 0.46, 0.95), 4.0)
+	# zones autorisées (restrictions) du colon sélectionné ou en cours d'édition
+	var rpawn: Pawn = tool.get("pawn", null) if tool.get("kind", "") == "zone_restrict" else (
+		Game.selected as Pawn if Game.selected is Pawn else null)
+	if rpawn != null and not rpawn.allowed_zones.is_empty():
+		for r: Rect2i in rpawn.allowed_zones:
+			var rect := Rect2(r.position * Defs.TILE, r.size * Defs.TILE)
+			c.draw_rect(rect, Color(0.32, 0.78, 0.95, 0.10))
+			c.draw_rect(rect, Color(0.42, 0.84, 1.0, 0.75), false, 1.2)
+			_draw_corners(c, rect, Color(0.65, 0.92, 1.0, 0.95), 4.0)
+
+func _draw_corners(c: Node2D, r: Rect2, col: Color, lng: float) -> void:
+	var l := minf(lng, minf(r.size.x, r.size.y) * 0.4)
+	c.draw_line(r.position, r.position + Vector2(l, 0), col, 1.6)
+	c.draw_line(r.position, r.position + Vector2(0, l), col, 1.6)
+	c.draw_line(Vector2(r.end.x, r.position.y), Vector2(r.end.x - l, r.position.y), col, 1.6)
+	c.draw_line(Vector2(r.end.x, r.position.y), Vector2(r.end.x, r.position.y + l), col, 1.6)
+	c.draw_line(Vector2(r.position.x, r.end.y), Vector2(r.position.x + l, r.end.y), col, 1.6)
+	c.draw_line(Vector2(r.position.x, r.end.y), Vector2(r.position.x, r.end.y - l), col, 1.6)
+	c.draw_line(r.end, r.end - Vector2(l, 0), col, 1.6)
+	c.draw_line(r.end, r.end - Vector2(0, l), col, 1.6)
+
+func _draw_desig(c: Node2D) -> void:
+	var w := Game.world
+	for idx in w.designations.get("chop", {}):
+		_draw_desig_badge(c, idx, "chop", Color(0.95, 0.78, 0.25))
+	for idx in w.designations.get("harvest", {}):
+		_draw_desig_badge(c, idx, "harvest", Color(0.45, 0.95, 0.52))
+	for idx in w.designations.get("mine", {}):
+		_draw_desig_badge(c, idx, "mine", Color(0.55, 0.78, 1.0))
+	for idx in w.designations.get("deconstruct", {}):
+		_draw_desig_badge(c, idx, "deconstruct", Color(1.0, 0.35, 0.32))
+	for idx in w.designations.get("loot", {}):
+		_draw_desig_badge(c, idx, "loot", Color(0.95, 0.82, 0.35))
+
+func _draw_desig_badge(c: Node2D, idx: int, icon_name: String, col: Color) -> void:
+	var w := Game.world
+	var v := w.xy(idx)
+	var center := Vector2(v.x * Defs.TILE + 8.0, v.y * Defs.TILE + 8.0)
+	c.draw_circle(center, 5.8, Color(0.08, 0.07, 0.06, 0.62))
+	c.draw_arc(center, 5.8, 0, TAU, 16, col, 1.0)
+	var tex := TexGen.ui_icon(icon_name)
+	c.draw_texture_rect(tex, Rect2(center - Vector2(4.5, 4.5), Vector2(9.0, 9.0)), false)
+
+func _draw_items_overlay(c: Node2D) -> void:
+	var w := Game.world
+	# Barres de PV pour bâtiments endommagés / progression de chantier
+	for idx in w.buildings:
+		var b: Building = w.buildings[idx]
+		var vc := w.xy(idx)
+		var px := Vector2(vc.x * Defs.TILE, vc.y * Defs.TILE)
+		if b.blueprint:
+			var cost := b.cost_total()
+			var delivered := 0
+			for k in b.delivered:
+				delivered += b.delivered[k]
+			var work_tot := float(b.def().work)
+			var frac := 0.5 * (float(delivered) / maxf(1.0, float(cost))) + 0.5 * (1.0 - b.work_left / maxf(1.0, work_tot))
+			if frac > 0.02:
+				c.draw_rect(Rect2(px + Vector2(2, 13), Vector2(12, 2)), Color(0.06, 0.09, 0.14, 0.8))
+				c.draw_rect(Rect2(px + Vector2(2, 13), Vector2(12.0 * clampf(frac, 0.0, 1.0), 2)), Color(0.45, 0.82, 1.0))
+		elif b.hp < b.def().hp:
+			var frac := clampf(b.hp / float(b.def().hp), 0.0, 1.0)
+			c.draw_rect(Rect2(px + Vector2(2, 13), Vector2(12, 2)), Color(0.08, 0.06, 0.05, 0.85))
+			c.draw_rect(Rect2(px + Vector2(2, 13), Vector2(12.0 * frac, 2)), Color(0.88, 0.42, 0.26))
+
+## Aperçu du réseau électrique (touche P) : tuiles élec teintées selon l'état
+## de leur composante, bilan production/consommation/réserve au centroïde.
+func _draw_power(c: Node2D) -> void:
+	if Game.power == null:
+		return
+	var w := Game.world
+	var centroids := {}   # composante -> [somme_x, somme_y, n]
+	for idx in Game.power.node_comp:
+		var cid: int = Game.power.node_comp[idx]
+		var v := w.xy(idx)
+		var s: Array = centroids.get(cid, [0.0, 0.0, 0])
+		s[0] += v.x
+		s[1] += v.y
+		s[2] += 1
+		centroids[cid] = s
+		var on: bool = Game.power.powered.get(idx, false)
+		var is_consumer: bool = w.buildings[idx].def().get("power", {}).has("consume")
+		var col := Color(0.35, 0.9, 0.45, 0.22) if on else Color(0.95, 0.3, 0.25, 0.22)
+		var px := Vector2(v.x * Defs.TILE, v.y * Defs.TILE)
+		if w.buildings[idx].def_id == Defs.B_CABLE:
+			col = Color(0.55, 0.75, 1.0, 0.30) if on else Color(0.95, 0.3, 0.25, 0.25)
+			c.draw_rect(Rect2(px + Vector2(3, 3), Vector2(10, 10)), col)
+		else:
+			c.draw_rect(Rect2(px + Vector2(1, 1), Vector2(14, 14)), col)
+			if is_consumer and not on:
+				c.draw_rect(Rect2(px + Vector2(1, 1), Vector2(14, 14)),
+					Color(0.95, 0.3, 0.25, 0.85), false, 1.4)
+	# bilan par composante au centroïde
+	var font := ThemeDB.fallback_font
+	for cid in centroids:
+		var s: Array = centroids[cid]
+		var stats: Dictionary = Game.power.comps.get(cid, {})
+		if stats.is_empty():
+			continue
+		var center := Vector2(s[0] / s[2] * Defs.TILE + 8.0, s[1] / s[2] * Defs.TILE + 8.0)
+		var txt := "%d W / %d W · pile %d" % [roundi(stats.get("produce", 0.0)),
+			roundi(stats.get("consume", 0.0)), roundi(stats.get("charge", 0.0))]
+		if stats.get("_black", false):
+			txt += " — PANNE"
+		var ts := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+		c.draw_rect(Rect2(center - Vector2(ts.x * 0.5 + 3, ts.y + 2), ts + Vector2(6, 3)),
+			Color(0.05, 0.07, 0.09, 0.85))
+		c.draw_string(font, center - Vector2(ts.x * 0.5, 0), txt,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.95, 0.88, 0.6))
+
+## Garde les halos des lampes branchées en phase avec le réseau (vague 5).
+func _sync_lamp_lights(darkness: float) -> void:
+	var w := Game.world
+	var want := {}
+	for idx in w.buildings:
+		var b: Building = w.buildings[idx]
+		if b.def_id == Defs.B_LAMP and not b.blueprint \
+				and Game.power != null and Game.power.is_on(idx):
+			want[idx] = true
+	for idx in lamp_lights.keys():
+		if not want.has(idx):
+			lamp_lights[idx].queue_free()
+			lamp_lights.erase(idx)
+	for idx in want:
+		if lamp_lights.has(idx):
+			lamp_lights[idx].energy = 0.4 + darkness * 1.1
+			continue
+		var v := w.xy(idx)
+		var light := PointLight2D.new()
+		light.position = Vector2(v.x * Defs.TILE + 8.0, v.y * Defs.TILE + 8.0)
+		light.texture = TexGen.light_glow()
+		light.color = Color(1.0, 0.92, 0.68)
+		light.energy = 0.4 + darkness * 1.1
+		light.scale = Vector2(4.6, 4.6)
+		add_child(light)
+		lamp_lights[idx] = light
+
+func _draw_fx(c: Node2D) -> void:
+	for e in embers:
+		var t: float = e.age / e.life
+		var col := Color(1.0, 0.82 - t * 0.45, 0.25, (1.0 - t) * 0.85)
+		c.draw_circle(e.pos, 1.1 * (1.0 - t * 0.5), col)
+
+func _draw() -> void:
+	if tool.is_empty() or Game.world == null:
+		return
+	var mt := mouse_tile()
+	if tool.has("def_id"):
+		var valid := _tool_tile_valid(mt)
+		var tex := TexGen.building(tool.def_id, true, _wall_mask(Game.world, mt, tool.def_id))
+		var col := Color(1, 1, 1, 0.88) if valid else Color(1, 0.35, 0.35, 0.78)
+		draw_texture_rect(tex, Rect2(mt * Defs.TILE, Vector2(Defs.TILE, Defs.TILE)), false, col)
+	if drag_start != Vector2i(-1, -1):
+		var rect := Rect2i(drag_start, mt - drag_start).abs().intersection(
+				Rect2i(0, 0, Game.world.w, Game.world.h))
+		var r := Rect2(rect.position * Defs.TILE, rect.size * Defs.TILE)
+		var col := Color(1.0, 0.88, 0.32, 0.22)
+		var border := Color(1.0, 0.92, 0.5, 0.85)
+		match tool.get("kind", ""):
+			"zone_stock":
+				col = Color(1.0, 0.72, 0.30, 0.22)
+				border = Color(1.0, 0.8, 0.4, 0.9)
+			"zone_grow":
+				col = Color(0.38, 0.90, 0.42, 0.22)
+				border = Color(0.55, 0.98, 0.55, 0.9)
+			"zone_pen":
+				col = Color(0.82, 0.62, 0.30, 0.22)
+				border = Color(0.95, 0.76, 0.40, 0.9)
+			"zone_restrict":
+				col = Color(0.32, 0.78, 0.95, 0.22)
+				border = Color(0.52, 0.88, 1.0, 0.9)
+			"cancel":
+				col = Color(1.0, 0.32, 0.30, 0.22)
+				border = Color(1.0, 0.45, 0.42, 0.9)
+		draw_rect(r, col)
+		draw_rect(r, border, false, 1.3)
+
+func mouse_tile() -> Vector2i:
+	return (get_global_mouse_position() / float(Defs.TILE)).floor()
+
+func _tool_tile_valid(v: Vector2i) -> bool:
+	var w := Game.world
+	if not w.in_bounds(v) or v.x < 2 or v.y < 2 or v.x >= w.w - 2 or v.y >= w.h - 2:
+		return false
+	if w.building_at(v) != null:
+		return false
+	if w.t_at(v) == Defs.WATER:
+		return false
+	return true
+
+## ---------------------------------------------------------------- couche vectorielle interne
+
+class Overlay:
+	extends Node2D
+	var view: WorldView
+	var mode := 0  # 0 = zones, 1 = désignations, 4 = réseau élec
+
+	func _draw() -> void:
+		if view == null or Game.world == null:
+			return
+		match mode:
+			0:
+				view._draw_zones(self)
+			1:
+				view._draw_desig(self)
+			2:
+				view._draw_fx(self)
+			3:
+				view._draw_items_overlay(self)
+			4:
+				view._draw_power(self)
+
+func _draw_screen_labels(c: Control) -> void:
+	## Dessine prénoms des colons et quantités d'objets en pixels écran 1:1 (netteté parfaite à tout zoom).
+	var w := Game.world
+	var vp := c.get_viewport()
+	if vp == null:
+		return
+	var xform := vp.get_canvas_transform()
+	var cam := vp.get_camera_2d()
+	var zoom_x := cam.zoom.x if cam != null else 1.0
+	var vs := vp.get_visible_rect().size
+	var cull := Rect2(-80, -50, vs.x + 160, vs.y + 100)
+	var font := ThemeDB.fallback_font
+
+	# Quantités des piles au sol (masquées si très dézoomé)
+	if zoom_x >= 0.85:
+		var item_fsize := clampi(roundi(10.0 + zoom_x * 0.7), 10, 13)
+		for idx in w.items:
+			var stacks: Array = w.items[idx]
+			if stacks.is_empty():
+				continue
+			var total := 0
+			for s in stacks:
+				total += s.n
+			if total <= 1:
+				continue
+			var vc2 := w.xy(idx)
+			var sp := xform * Vector2(vc2.x * Defs.TILE + 14.5, vc2.y * Defs.TILE + 15.0)
+			if not cull.has_point(sp):
+				continue
+			var txt := str(total)
+			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, item_fsize).x
+			var pos := Vector2(roundf(sp.x - tw), roundf(sp.y))
+			c.draw_string_outline(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, item_fsize, 3, Color(0.03, 0.025, 0.02, 0.95))
+			c.draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, item_fsize, Color(0.98, 0.95, 0.86))
+
+	# Prénoms des colons
+	var pawn_fsize := 12 if zoom_x >= 1.4 else 11
+	for p: Pawn in Game.pawns:
+		if p.dead:
+			continue
+		var sel: bool = Game.selected == p
+		if not Game.show_names and not sel:
+			continue
+		var sp := xform * (p.pos * Defs.TILE + Vector2(0.0, 5.0))
+		if not cull.has_point(sp):
+			continue
+		var first := p.pname.split(" ")[0]
+		var tw := font.get_string_size(first, HORIZONTAL_ALIGNMENT_LEFT, -1, pawn_fsize).x
+		var pad_x := 6.0
+		var pill_w := roundf(tw + pad_x * 2.0)
+		var pill_h := float(pawn_fsize) + 5.0
+		var rx := roundf(sp.x - pill_w * 0.5)
+		var ry := roundf(sp.y)
+		var pill := Rect2(rx, ry, pill_w, pill_h)
+		c.draw_rect(pill, Color(0.06, 0.065, 0.08, 0.88 if sel else 0.72))
+		c.draw_rect(pill, Color(0.95, 0.78, 0.30, 0.95) if sel else Color(0.36, 0.34, 0.30, 0.65), false, 1.0)
+		c.draw_string(font, Vector2(rx + pad_x, ry + float(pawn_fsize) + 1.5), first,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, pawn_fsize,
+				Color(1.0, 0.94, 0.68) if sel else Color(0.95, 0.93, 0.88))
+
+	# Pillards en fuite
+	for r: Raider in Game.raiders:
+		if r.dead or not r.fleeing:
+			continue
+		var sp := xform * (r.pos * Defs.TILE + Vector2(0.0, 5.0))
+		if not cull.has_point(sp):
+			continue
+		var pos := Vector2(roundf(sp.x - 12.0), roundf(sp.y + 11.0))
+		c.draw_string_outline(font, pos, "Fuit", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0.05, 0.03, 0.02, 0.92))
+		c.draw_string(font, pos, "Fuit", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.65, 0.42))
+
+	# Animaux apprivoisés (nom) ou enragés
+	for a: Animal in Game.animals:
+		if a.dead:
+			continue
+		var sel_a: bool = Game.selected == a
+		if not a.manhunter and not (a.tamed and (sel_a or (Game.show_names and zoom_x >= 1.1))):
+			continue
+		var sp := xform * (a.pos * Defs.TILE + Vector2(0.0, 4.0))
+		if not cull.has_point(sp):
+			continue
+		var lbl := "Enragé !" if a.manhunter else a.display_name()
+		var tw := font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		var lpos := Vector2(roundf(sp.x - tw * 0.5), roundf(sp.y + 8.0))
+		var col := Color(1.0, 0.35, 0.30) if a.manhunter else Color(0.70, 0.86, 1.0)
+		c.draw_string_outline(font, lpos, lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, 3, Color(0.04, 0.03, 0.02, 0.92))
+		c.draw_string(font, lpos, lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, col)
+
+class LabelsOverlay:
+	extends Control
+	var view: WorldView
+
+	func _draw() -> void:
+		if view != null and Game.world != null:
+			view._draw_screen_labels(self)
+
+## ---------------------------------------------------------------- météo (vague 4)
+## Particules pluie/neige, voiles de brouillard et teintes de température,
+## dessinés en espace écran au-dessus du monde. Logique purement visuelle :
+## la simulation vit dans WeatherSystem.
+
+class WeatherFX:
+	extends Control
+	var drops := []      # pluie : {p: Vector2, v: Vector2}
+	var flakes := []      # neige : {p: Vector2, v: Vector2, r: float, ph: float}
+	var t := 0.0
+
+	func _ready() -> void:
+		set_anchors_preset(Control.PRESET_FULL_RECT)
+
+	func _weather() -> String:
+		return Game.weather_sys.current if Game.weather_sys != null else "clear"
+
+	func _process(delta: float) -> void:
+		if Game.world == null:
+			return
+		t += delta
+		var w := _weather()
+		# neige ambiante : toundra en hiver, même sous un ciel dégagé
+		var ambient_snow := Game.biome == Defs.BIOME_TUNDRA and Game.season() == 3
+		var want_rain := w == "rain" or w == "storm"
+		var want_snow := w == "snow" or (ambient_snow and not want_rain)
+		var vs := size
+		if want_rain and drops.size() < 130:
+			while drops.size() < 130:
+				drops.append({"p": Vector2(randf() * vs.x, randf() * vs.y),
+					"v": Vector2(-70.0, randf_range(620.0, 780.0))})
+		elif not want_rain and not drops.is_empty():
+			drops.resize(maxi(0, drops.size() - 4))
+		if want_snow and flakes.size() < 170:
+			while flakes.size() < 170:
+				flakes.append({"p": Vector2(randf() * vs.x, randf() * vs.y),
+					"v": Vector2(0.0, randf_range(24.0, 60.0)),
+					"r": randf_range(0.8, 2.0), "ph": randf() * TAU})
+		elif not want_snow and not flakes.is_empty():
+			flakes.resize(maxi(0, flakes.size() - 3))
+		var speed: float = 1.0
+		if Game.speed > 0:
+			speed = float(Game.speed)
+		var dt := delta * clampf(speed, 0.0, 6.0)
+		for d in drops:
+			d.p += d.v * dt
+			if d.p.y > vs.y:
+				d.p.y = -8.0
+				d.p.x = randf() * (vs.x + 90.0)
+		for f in flakes:
+			f.ph += dt * 2.0
+			f.p += Vector2(f.v.x + sin(f.ph) * 14.0, f.v.y) * dt
+			if f.p.y > vs.y:
+				f.p.y = -4.0
+				f.p.x = randf() * vs.x
+		queue_redraw()
+
+	func _draw() -> void:
+		if Game.world == null:
+			return
+		var w := _weather()
+		var wd: Dictionary = Defs.WEATHERS.get(w, {})
+		var vs := size
+		# éclair d'orage : flash blanc bref
+		if w == "storm" and Game.weather_sys.lightning_flash >= 0 \
+				and Game.tick - Game.weather_sys.lightning_flash < 36:
+			var f := 1.0 - float(Game.tick - Game.weather_sys.lightning_flash) / 36.0
+			draw_rect(Rect2(Vector2.ZERO, vs), Color(0.95, 0.95, 1.0, 0.30 * f * f))
+		# pluie : traits obliques
+		if not drops.is_empty():
+			var rain_c := Color(0.62, 0.70, 0.82, 0.34)
+			for d in drops:
+				var l: Vector2 = d.v.normalized() * 13.0
+				draw_line(d.p, d.p + l, rain_c, 1.1)
+		# neige : points blancs dérivants
+		if not flakes.is_empty():
+			for f in flakes:
+				draw_circle(f.p, f.r, Color(0.95, 0.97, 1.0, 0.72))
+			# voile blanc au sol
+			draw_rect(Rect2(Vector2.ZERO, vs), Color(0.88, 0.92, 0.98, 0.055))
+		# brouillard : bandes horizontales opalescentes
+		if w == "fog":
+			for i in 5:
+				var yy := fmod(t * 12.0 * (0.4 + 0.2 * i) + i * 190.0, vs.y + 160.0) - 80.0
+				var h := 60.0 + 26.0 * sin(t * 0.6 + i)
+				draw_rect(Rect2(0.0, yy, vs.x, h), Color(0.72, 0.74, 0.76, 0.052))
+			draw_rect(Rect2(Vector2.ZERO, vs), Color(0.66, 0.69, 0.72, 0.10))
+		# teintes de température extrême
+		if w == "heat_wave":
+			draw_rect(Rect2(Vector2.ZERO, vs), Color(1.0, 0.72, 0.36, 0.055))
+		elif w == "cold_snap":
+			draw_rect(Rect2(Vector2.ZERO, vs), Color(0.60, 0.76, 0.96, 0.075))
+		elif w == "storm":
+			draw_rect(Rect2(Vector2.ZERO, vs), Color(0.30, 0.33, 0.44, 0.10))

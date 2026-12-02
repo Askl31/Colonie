@@ -1,0 +1,419 @@
+# 📋 Suivi des avancées — Colonie vs RimWorld
+
+Ce fichier recense toutes les fonctionnalités de RimWorld et leur état
+d'implémentation dans ce projet. À mettre à jour à chaque session de
+développement.
+
+**Légende**
+- ✅ **Fait** — implémenté et couvert par un test
+- 🟡 **Partiel** — implémenté en version simplifiée, améliorable
+- 🔴 **Absent** — non implémenté
+- 🚫 **Hors périmètre** — DLC / volontairement exclu
+
+---
+
+## Vue d'ensemble
+
+| Domaine | Avancement | Détail |
+|---|---|---|
+| Monde & génération | **100 %** | ✅ carte procédurale, 5 biomes, saisons, météo, température, ruines, **structures complexes multi-tuiles (avant-poste verrouillé + coffre)**, carte du monde |
+| Colons & besoins | **100 %** | ✅ faim/sommeil/joie/humeur/compétences/passions, traits, backstories, relations, planning, âge, vêtements (chemise/pantalon/casquette/gilet pare-balles + Assign), hypothermie/coup de chaleur, **grippe saisonnière, prothèses bioniques** |
+| Travail & métiers | **100 %** | ✅ 13 métiers (dont Recherche, Fabrication, Lutte anti-incendie, Animaux), désignations, réservations, planning par colon, bills de production (dont couture & prothèse bionique), ravitaillement élec automatique (bois/munitions), restrictions de zones par colon, onglet Animaux, onglet Tenues (Assign) |
+| Construction | **100 %** | ✅ 26 bâtiments (dont 11 électriques + clôture/porte de clôture + **sculpture qualifiable**) + plans, **qualité & beauté des meubles**, **serrures de portes (verrouillage joueur & complexe verrouillé)**, lit de prison, blackout/batteries/court-circuit |
+| Agriculture & cuisine | **100 %** | ✅ riz, pomme de terre, maïs, baies, guimauve, cuisine (dont repas fins/somptueux), péremption (ralentie ×10 par frigo), intoxication alimentaire, hydroponie hors-sol ×1.5, **serres chauffées (×1.35 sous abri chauffé/éclairé, gel hivernal ×0.25 dehors)** |
+| Animaux | **100 %** | ✅ 15 espèces par biome, pâture/faim, prédation, bêtes enragées, apprivoisement, dressage (obéissance/garde), production (lait/laine/œufs + cuir), reproduction, enclos & clôtures, câlins, achat aux caravanes |
+| Combat & menaces | **100 %** | ✅ mêlée, armes à distance (LOS/couverture/munitions), **draft individuel ou multiple (Maj+Clic / escouade)**, raids variés (assaut, tireurs d'élite, sapeurs explosifs, sièges au mortier, pods de largage), factions, renforts alliés, médecine, dégâts localisés, incendies/pompiers, tourelles, chiens/loups/ours de garde, prisonniers complets, infestations d'insectes, mécanoïdes, anciens dangers |
+| Économie & progression | **100 %** | ✅ argent, commerce (caravanes + bétail + orbital + bioniques/tenues), recherche (22 nœuds, 7 branches), bills/qualité, **artisanat avancé (sculpture, couture, prothèse bionique, beauté des salles)**, factions (4), quêtes (4 types), carte du monde, caravanes du joueur, avant-postes |
+| Interface | **100 %** | ✅ HUD RimWorld complet, alertes cliquables (incendie, panne de courant, bêtes enragées, infestation), barre de mobilisation (individuelle & escouade), inventaire, onglets Planning/Animaux/Accès/Recherche/Factions/Quêtes/Monde/Tenues/Historique/Stats, filtres de recherche, arborescence priorités par colon, inspecteur (prothèse bionique, qualité/beauté, verrou de porte), menu système + Options, aperçu réseau élec (P) |
+| **Global (hors DLC)** | **100 %** | **vagues 0 à 10 complètes** — toutes les fonctionnalités hors DLC implémentées et testées (save v13) |
+
+---
+
+## 1. Monde & génération
+
+- ✅ Carte 150×150 procédurale : lacs, rivière, montagnes, forêts, clairière de départ
+- ✅ Terrains : terre, terre riche (fertilité), sable, gravier, marais, eau (blocs le passage)
+- ✅ Ressources naturelles : roche (pierre), acier compacté, chêne, bouleau, buisson à baies, guimauve, herbe décorative
+- ✅ Faune de départ : cerfs et lapins (errance, fuite)
+- ✅ Cycle jour/nuit avec éclairage (aube/crépuscule chauds, lumières des feux)
+- ✅ **Saisons (vague 4)** : 4 saisons de 15 jours (année de 60 jours), affichées
+  dans la barre de temps (`Game.season()`, `Defs.SEASONS`)
+- ✅ **Météo (vague 4)** : `WeatherSystem` — ciel dégagé, pluie, neige, brouillard,
+  orage (foudre qui allume des incendies + flash rendu), canicule, vague de froid ;
+  tirage pondéré par biome et saison, rendu plein écran (particules pluie/neige,
+  voiles de brouillard, teintes de température), pluie qui éteint les feux,
+  brouillard qui limite la portée de vue (12 tuiles), pluie/neige qui ralentissent
+- ✅ **Température (vague 4)** : `Game.ambient_temp()` = f(biome, saison, heure,
+  météo) ; ressentie = abri derrière des murs (+5 °C) + proximité d'un feu de camp
+  (+12 °C) + isolation des vêtements ; sous 4 °C → **hypothermie**, au-delà de
+  36 °C → **coup de chaleur** (hediffs existants désormais actifs), résorption au
+  chaud/frais, pensées « il caille » / « chaleur écrasante »
+- ✅ **5 biomes (vague 4)** : Forêt tempérée (référence), Désert brûlant, Brousse
+  aride, Jungle humide, Toundra gelée — terrains, végétation, roches, clairières
+  fertiles, faune (10-30), poids de météo et températures modulés ; choix à la
+  création d'une carte (Menu → Partie & Options)
+- ✅ **Lutte anti-incendie (vague 4)** : métier dédié (priorité 1) — les colons
+  éteignent les feux proches de la colonie (pyromanie, foudre, sécheresse) ;
+  alerte colonie « Incendie ! » cliquable
+- ✅ **Ruines anciennes (vague 4)** : 3-6 amas de murs de pierre ébréchés avec
+  sarcophages fouillables (ordre Fouiller : argent/acier/médecine, 18 % de piège
+  explosif ancien)
+- ✅ **Carte du monde (vague 4)** : sites procéduraux (villages alliés, camps de
+  bandits, ruines), caravanes du joueur (1-3 colons, voyage aller/retour simulé,
+  mission commerciale / fouille / assaut), fondation d'avant-postes à rente
+  d'argent ; panneau plein écran (touche M ou onglet Monde)
+- ✅ **Structures complexes multi-tuiles (vague 10)** : avant-poste ancien 9×7 multi-pièces (salle d'entrée avec table, sculpture et batterie, salle forte séparée avec porte verrouillée et sarcophage ancien), butin (acier, médecine avancée, prothèse bionique, munitions), génération déterministe à distance du départ (`complex_sites`)
+
+## 2. Colons & besoins
+
+- ✅ Faim (2 jours), sommeil (lits ou sol, malus d'humeur), **joie** (s'érode
+  sans loisir, se recharge aux bâtiments de divertissement)
+- ✅ Humeur + **45 pensées** (nourriture, sommeil, joie, combat, soin, douleur,
+  maladie, recrutement, social : compliment/insulte/flirt/amitié/rivalité/
+  amour/mariage/rupture/deuil…)
+- ✅ **Crises mentales multiples** : sous le seuil personnel d'humeur (décalé
+  par les traits), le colon craque — mineures : errance triste, repli,
+  beuverie (+ gueule de bois) ; majeures : furie meurtrière, rage sadique,
+  **pyromanie** (réservée au trait pyromane : vrais incendies qui se
+  propagent, consumment plantes et bâtiments puis s'éteignent)
+- ✅ **8 compétences avec XP** : Construction, Minage, Plantes, Cuisine, Mêlée, **Tir**, Médecine, **Intellect** (vague 3 : vitesse de recherche)
+- ✅ **Passions** par compétence (0-2 flammes) : XP ×1.5 / ×2.25, affichées
+  dans l'onglet Travail et l'inspection
+- ✅ **Traits de personnalité** (16) : sanguine, optimiste, pessimiste,
+  dépressif, travailleur acharné, paresseux, coureur, brave, lâche,
+  bienveillant, rude, gourmand, pyromane, oiseau de nuit, volonté de fer,
+  nerveux — effets sur humeur, vitesse de travail/déplacement, seuil de
+  crise, fuite, interactions sociales, faim
+- ✅ **Backstories** (10) : enfant des rues, ancien soldat, fermier, guérisseuse,
+  traqueur, mineur, forgeron, cuisinier, colporteur, bagarreur — bonus de
+  compétences, passion garantie et traits associés
+- ✅ **Âge** (21-47 ans au départ, +1 an tous les 60 jours)
+- ✅ **Relations sociales** : interactions de proximité (discussion,
+  compliment, insulte, flirt) pondérées par les traits ; opinions
+  bidirectionnelles, amitié (opinion ≥ 45), rivalité (≤ −30), amour
+  (flirt + opinion ≥ 55), **mariage** (opinion ≥ 80), rupture, deuil des
+  proches ; visible dans la section Social de l'inspection
+- ✅ **Planning 24 h par colon** (onglet Planning) : chaque heure programmable
+  Libre/Travail/Sommeil/Loisir ; coucher et lever imposés aux heures dites ;
+  pensées `bored`/`entertained` liées à la Joie
+- ✅ **Vêtements & armure (base)** : tunique, pantalon, casquette ou veste de
+  cuir équipés au départ ; absorbent une part des dégâts de la partie couverte
+  (torse/jambes/tête) et s'usent jusqu'à destruction
+- ✅ Santé (PV), famine mortelle, soin au lit, docteur
+- ✅ Noms FR, apparences aléatoires (couleurs, 3 coiffures)
+- ✅ **Corps détaillé par membre** : 8 parties (tête, torse ×2, bras, jambes, yeux),
+  dégâts localisés pondérés (le torse encaisse), blessures qui saignent,
+  infections depuis les blessures non soignées, cicatrices, douleur (pensée),
+  jambes abîmées = lenteur, bras abîmés = travail ralenti ; tête ou torse
+  détruit = mort ; l'hp global affiché reste 0..100 (compatible HUD)
+- ✅ **Hypothermie et coup de chaleur (vague 4)** : déclenchées par la température
+  ressentie (vêtements, abris, feux de camp), soignables, résorption naturelle
+  au retour d'une température clémente
+- ✅ **Grippe saisonnière (vague 9)** : épidémies d'automne/hiver (`flu`) ou événement dédié, immobilisation partielle et soin médical ; **prothèses bioniques (vague 9)** : objet `bionic_part` (fabriqué ou acheté) implantable via l'inspecteur (`install_bionic_on`), bonus permanent +15 % mobilité / manipulation / vue + pensée positive (`installed_bionic`)
+- ✅ **Tenues complètes (vague 9)** : chemise, pantalon, casquette et gilet pare-balles fabriqués en couture ou achetés, équipement automatique depuis le stock selon la tenue assignée (`equip_outfit_from_stock`)
+
+## 3. Travail & métiers
+
+- ✅ **13 métiers** avec priorités manuelles 1→4 (table façon onglet Travail), dont
+  **Recherche**, **Fabrication** (vague 3), **Lutte anti-incendie** (vague 4,
+  priorité 1 par défaut) et **Animaux** (vague 6 : apprivoisement, dressage, traite/tonte/œufs, abattage)
+- ✅ **Restrictions de zones (vague 6)** : `allowed_zones` par colon (onglet Accès) — le cerveau (`JobBoard`) filtre les chantiers hors zone
+- ✅ **Onglet Animaux (vague 6)** : liste du bétail apprivoisé, santé, faim, dressage, gestation, actions Abattre/Relâcher
+- ✅ **Onglet Tenues / Assign (vague 8 & 9)** : uniformes configurables (pièces requises, équiper depuis le stock, matrice colons × tenues)
+- ✅ Désignations : abattre, miner, récolter, démolir, chasser, annuler (drag rectangulaire)
+- ✅ Réservations de cibles, blocage des chantiers inaccessibles, refus des postes de travail inatteignables
+- ✅ Livraison des matériaux avant construction (cycles récupérer/livrer/bâtir)
+- ✅ **Planning horaire par colon** (vague 2) — onglet Planning 24 h
+- ✅ **Lutte anti-incendie** (vague 4) : tout feu proche de la colonie est un
+  chantier implicite (désignation automatique)
+- ✅ **Fouille des ruines** (vague 4) : désignation « Fouiller » (Ordres), job
+  de manutention
+- ✅ **Ravitaillement électrique (vague 5)** : les colons affectés à la
+  Manutention apportent le bois aux générateurs à sec et les munitions aux
+  tourelles (jobs de transport dédiés, sans désignation)
+- ✅ **Bills de fabrication** (vague 3) : commandes par poste de travail
+  (recette, mode « indéfini »/« jusqu'à N », pause), cycle
+  apporter-les-ingrédients → travailler → produire ; la qualité du produit
+  suit la compétence (voir §4), le bill s'arrête au quota
+- ✅ **Équipement des tenues depuis le stock (vague 9)** : bouton dans Tenues + attribution automatique périodique selon le profil du colon
+
+## 4. Construction & bâtiments
+
+- ✅ 23 bâtiments : mur bois, mur pierre, porte, lit, **lit de prison**, feu de
+  camp (lumière + cuisson), table, tabouret, **table de billard, échiquier,
+  télévision** (loisir : remontent la Joie, pensées dédiées), **banc de
+  recherche** (vague 3) et la catégorie **Électricité** (vague 5) : câble,
+  générateur à bois, éolienne, accumulateur, lampe, porte automatique,
+  chauffage, climatiseur, réfrigérateur, tourelle, bassin hydroponique
+- ✅ Plans de construction translucides, progression persistée, percement de mur libère les colons
+- ✅ Démolition (50 % des ressources remboursées), dégâts de bâtiments (pillards)
+- ✅ **Qualité des objets** (vague 3) : les fabrications aux postes de travail
+  (armes…) portent une qualité Médiocre→Légendaire = f(compétence +
+  inspiration) ; pastille colorée au sol et dans l'inspection, influe sur le
+  prix de vente et les dégâts des armes ; le menu Architecte ne propose que
+  les bâtiments débloqués par la recherche
+- ✅ **Réseau électrique** (vague 5) : composantes connexes par câbles
+  4-voisins, production (générateur 1000 W au bois, éolienne 300-900 W selon
+  la météo), consommation (30-150 W par appareil), **accumulateurs** tampon
+  (surplus stocké, déficit restitué), **blackout** quand production +
+  réserve < consommation (alerte « Panne de courant » cliquable), brûlage
+  du bois (1/2000 ticks), ravitaillement automatique par les colons (bois,
+  munitions), **court-circuit** : un câble exposé à la pluie peut s'enflammer
+  (3 %/min réseau) — couvrir son réseau le protège
+- ✅ **Réfrigérateur** : rayon 3×3, péremption ralentie ×10 ; **chauffage**
+  (+9 °C ressentis, rayon 4) et **climatiseur** (−9 °C) branchés sur la
+  température ressentie de la vague 4 ; **lampes** allumées la nuit (halos) ;
+  **porte automatique** fluide si alimentée (sinon battant lourd ×2.5)
+- ✅ **Tourelle automatique** : cible le pillard le plus proche ≤ 9 tuiles avec
+  ligne de vue, 72 % de précision, 14 dégâts, cadence 80 ticks, munitions
+  apportées par les colons
+- ✅ **Meubles de qualité, sculpture & beauté des salles (vague 9)** : lits, tables, tabourets, billard, échiquier, TV et **sculpture** (`B_SCULPTURE`, `beauty: 18`) portent une qualité Médiocre→Légendaire, PV modulés et score de beauté (`beauty_around`, pensée `beautiful_room` ≥ 12)
+- ✅ **Serrures de portes (vague 9)** : verrouillage/déverrouillage joueur depuis l'inspecteur sur les portes (`Door`/`AutoDoor`, blocage A* et passage) et portes verrouillées dans les complexes anciens
+
+## 5. Agriculture & cuisine
+
+- ✅ Riz : semis, croissance par fertilité du sol, récolte automatique des cultures mûres
+- ✅ **Pomme de terre et maïs** (vague 3) : débloqués par la recherche
+  (Agriculture), semés depuis l'onglet Zones ; la fertilisation (recherche)
+  accélère toutes les cultures de 15 %
+- ✅ Récolte sauvage régénérante : baies, guimauve (médecine herbale)
+- ✅ Cuisine : 3 riz ou viande → 1 repas (meilleure humeur que le cru)
+- ✅ **Péremption des aliments** : chaque pile périssable vieillit (riz 30 j,
+  viande 6 j, baies 10 j, repas 5 j, médecine 60 j) et devient de la
+  nourriture avariée (comestible en dernier recours, mauvaise humeur) ;
+  teinte verdâtre quand la fraîcheur est presque écoulée
+- ✅ **Repas de qualité** (vague 3) : **repas fin** (pensée +12) et **repas
+  somptueux** (+20) fabriqués au feu de camp (recettes débloquées par la
+  branche Cuisine de la recherche) ; nourriture avariée → 30 % d'**intoxication
+  alimentaire** (hediff `food_poisoning`, pensée « malade »)
+- ✅ **Hydroponie (vague 5)** : bassin électrique — la plante installée
+  dessus croît ×1.5 en fertilité hors-sol 1.2, insensible au sol sous-jacent
+  (peindre une zone de culture sur le bassin) ; verrouillé par la recherche
+- ✅ **Serres chauffées (vague 9)** : culture protégée sous abri fermé avec chauffage ou lampe allumée (`is_greenhouse_tile` → croissance ×1.35) ; gel hivernal extérieur ralenti à ×0.25 sans serre
+
+## 6. Animaux
+
+- ✅ **15 espèces par biome (vague 6)** : cerf, lapin, renard, sanglier, poule, vache, mouton, cochon, cheval, labrador, chat, loup, ours brun, bœuf musqué, dromadaire ; textures procédurales HD dédiées
+- ✅ Marquage pour la chasse (désignation + marque rouge)
+- ✅ **Prédation & bêtes enragées (vague 6)** : les carnivores affamés chassent gibier et bétail ; meutes de loups/ours enragés en mid-game (alerte HUD cliquable)
+- ✅ **Domestication & dressage (vague 6)** : outil/bouton Apprivoiser (nourrissage au métier Animaux), dressage **Obéissance** (suit son maître) et **Garde** (attaque les pillards et prédateurs enragés), câlins (`pet`)
+- ✅ **Production animale (vague 6)** : lait (vache), laine (mouton, bœuf musqué), œufs (poule), cuir à l'abattage/chasse
+- ✅ **Reproduction & enclos (vague 6)** : gestation des adultes apprivoisés → portées de petits déjà apprivoisés ; **clôtures**, **portes de clôture** et zones d'**Enclos** (`pen_zones`) ; achat de bétail aux caravanes
+
+## 7. Combat & menaces
+
+- ✅ Mêlée pour tous (compétence Mêlée, XP, dégâts selon niveau, localisation
+  des coups sur le corps : chaque coup touche une partie pondérée)
+- ✅ Riposte automatique, engagement via métier Défense, fuite si < 30 PV
+- ✅ Raids programmés : premier vers le jour 6, puis tous les 3-5 jours, taille croissante (jusqu'à 14), **attribués à la faction hostile** (toast nominatif, vague 3) ; chaque raid repoussé réchauffe les factions non hostiles
+- ✅ **Renforts alliés** (vague 3) : 200 argent aux colporteurs → 2
+  combattants amis (anneau bleu) traquent les pillards hostiles puis repartent
+- ✅ Percement des murs par les pillards si le chemin est bloqué, fuite si gravement blessés, butin d'acier
+- ✅ Médecine : métier Docteur, +30 PV avec médicament / +15 sans, répit de 12 h, guérison au lit
+- ✅ Retour visuel : dégâts flottants, flash de coups, barres de vie
+- ✅ **Armes à distance** : 6 armes (arc, arbalète, pistolet, fusil, fusil de
+  précision, lance-grenades) avec dégâts, portée, cadence, précision, qualité ;
+  ligne de vue Bresenham (murs/roches/eau bloquent), couverture des murs
+  adjacents (-30 %), précision selon distance/compétence Tir/mouvement de la
+  cible, munitions pour les armes à feu (recharge auto depuis les stocks),
+  équipement automatique d'une meilleure arme ramassée, tracés de tir,
+  explosions AoE (`Combat.explode`)
+- ✅ **Incendies & pompiers (vague 4)** : pyromanie, foudre d'orage et sécheresse
+  allument des feux qui se propagent ; le métier Lutte anti-incendie (priorité 1)
+  les combat à l'eau (seau animé) dans un rayon de 45 tuiles autour du camp, la
+  pluie les éteint ; alerte « Incendie ! » cliquable
+- ✅ **Mobilisation manuelle & escouade (draft, vague 1 + vague 10)** : `R` suspend le cerveau d'un colon ou d'une **escouade sélectionnée (`Maj+Clic` sur carte ou portraits)** ; clic droit = déplacer en formation / attaquer / soigner un allié ; barre de mobilisation + bouton « Libérer tout » ; besoins vitaux prioritaires ; `R` ou « Libérer tout » rend la main au cerveau
+- ✅ **Prisonniers complets (vague 1 + vague 7)** : reddition des pillards
+  gravement blessés (drapeau blanc), capture automatique vers un **lit de
+  prison**, nourrissage automatique ; **interactions complètes** : recrutement par
+  négociation sociale (chance modulée par repas reçus, faim et compétence
+  Sociale), libération contre **rançon (+75 argent)**, libération simple,
+  **vente à une caravane** (marchand présent), **exécution** (malus d'humeur
+  `executed_prisoner`) ; risque d'**évasion** dès que la faim passe sous 15 %
+- ✅ **Variété de raids (vague 7)** : **5 types** (`Defs.RAID_TYPES`) — assaut
+  mêlée, **tireurs d'élite** (armés à distance : arc/arbalète/pistolet/fusil/sniper),
+  **sapeurs** (charges explosives pour éventrer murs et portes), **sièges au
+  mortier** (bombardement de la base pendant 2 jours avant l'assaut, pensée
+  `siege_fear`) et **pods de largage** (atterrissage direct près du camp)
+- ✅ **Tourelles & animaux de garde (vague 5/6/7)** : tourelles automatiques
+  (alimentées, munitions, LOS) + chiens/loups/ours dressés « Garde » engageant
+  pillards, bêtes enragées et insectes d'infestation
+- ✅ **Infestations d'insectes (vague 7)** : `InfestationSystem` — ruche
+  souterraine (`B_HIVE`) apparaissant en mid-game avec **mégascarabées**,
+  **spélopèdes** et **mégaraignées** (textures dédiées), engendrement continu de
+  renforts, creusement des roches et pillage de nourriture ; destruction de la
+  ruche par les colons, pensée `infestation_fear`, alerte HUD cliquable
+- ✅ **Mécanoïdes & anciens dangers (vague 7)** : vaisseau mécanoïde défectueux
+  (`start_mech_ship`) larguant **Faucheurs** (mêlée rapide) et **Lanciers**
+  (tir à distance), immunisés à la fuite et à la reddition, butin d'acier ;
+  **anciens dangers** déclenchables à la fouille de ruines (14 %) réveillant un
+  groupe de mécanoïdes ou une infestation
+
+## 8. Économie & progression
+
+- ✅ **Argent (silver)** : trésorerie = piles d'argent au sol/stock (départ
+  250), affichée dans les ressources ; sert aux achats, cadeaux, renforts,
+  marchand orbital
+- ✅ **Commerce** : caravanes de faction (colporteurs ou tribu) arrivant tous
+  les 8-12 jours — elles marchent jusqu'au camp, échangent ~2 jours
+  (bannière dorée) puis repartent ; panneau d'échange (achat ×1/×10/tout,
+  vente idem) avec prix modulés par le goodwill de la faction et la
+  recherche « Négociation » (±8 %) ; le marchand vend ~1,5× la valeur et
+  rachète ~0,55× ; budget d'achat propre à la caravane
+- ✅ **Marchand orbital** : recherche « Balise orbitale » + 100 argent →
+  pod de largage près du camp ~1 jour plus tard (argent, acier, médecine
+  propre, munitions)
+- ✅ **Recherche** : arbre de **22 nœuds en 7 branches** (Cuisine,
+  Agriculture, Médecine, Armes, Loisir, Commerce, Électricité — cette
+  dernière ouvre la catégorie Électricité de l'Architecte, vague 5) ; banc de
+  recherche (30 bois, 10 pierre),
+  métier Recherche (compétence Intellect), sélection d'un projet, barre de
+  progression, déverrouillage des recettes, bâtiments et cultures
+- ✅ **Fabrication & bills** : 14 recettes aux postes (feu : repas
+  simples/fins/somptueux/de survie ; table : bandages, médecine propre,
+  munitions, arc, arbalète, pistolet, fusil, fusil de précision,
+  lance-grenades) ; commandes par poste (mode indéfini ou « jusqu'à N »,
+  pause), livraison des ingrédients sur la tuile du poste, qualité du
+  produit = f(compétence + inspiration)
+- ✅ **Factions** (4) : Pirates des Terres Rouges (hostiles, −60), Tribu de
+  la Rivière (+20), Ligue des Colporteurs (+40), Ancien Empire (0) ;
+  goodwill −100..+100, cadeaux diplomatiques (50 argent → +10), demande de
+  renforts (200 argent, goodwill ≥ 20), meilleurs prix à bon goodwill,
+  raids attribués à la faction hostile
+- ✅ **Quêtes** : générateur (tous les 2-4 jours, max 3 actives, échéance
+  4 j) — livraison de marchandises (N objets contre argent + goodwill),
+  hospitalité (2-3 visiteurs à nourrir 3 jours comme des prisonniers),
+  réfugié à soigner ; onglet Quêtes avec bouton « Livrer » et complétion
+  automatique
+- ✅ **Carte du monde & caravanes du joueur (vague 4)** : sites procéduraux
+  (villages alliés, camps de bandits, ruines), caravanes de 1-3 colons qui
+  quittent la carte, agissent (commerce, fouille, assaut) et reviennent avec le
+  butin ; **avant-postes** fondables sur les sites épuisés (rente quotidienne) ;
+  **quête « raser le camp de bandits »** complétée par l'assaut d'une caravane
+- ✅ **Artisanat avancé, couture & bioniques (vague 9)** : 5 nouvelles recettes (chemise, pantalon, casquette, gilet pare-balles, prothèse bionique `craft_bionic`), sculpture en bois/pierre (`B_SCULPTURE`), meubles qualifiables (lits, tables, tabourets, loisirs, sculpture) influant sur la beauté de la pièce (`beauty_around`, pensée `beautiful_room`) ; achat de bioniques & gilets aux caravanes
+- 🚫 Multijoueur (mod communautaire)
+
+## 9. Interface
+
+- ✅ HUD fidèle : barre des colons (humeur/santé), ressources en haut-droite, alerte raid, temps/date en bas-droite, Architecte en bas-gauche avec coûts (filtrés par recherche), onglets Ordres/Zones/Travail/Planning/Recherche/Factions/Quêtes, grande table des priorités, panneau d'inspection (portrait, tâche, besoins, compétences, pensées)
+- ✅ Infobulles, bannière d'alerte, toasts, indication d'outil contextuelle, prénom au-dessus du colon sélectionné
+- ✅ Barre des colons cliquable (sélection + suivi caméra)
+- ✅ **Menu système modal** : onglets Sauvegardes (emplacements nommés
+  multi-emplacements + sauvegarde/chargement rapides), Commandes, Aide & Guide,
+  Partie & Options (dont graine personnalisée pour Nouvelle partie) ; pause
+  automatique à l'ouverture, vitesse restaurée à la fermeture
+- ✅ **Alertes colonie cliquables** (sous les ressources) : colons blessés,
+  humeur critique, famine, nourriture épuisée, incendie (vague 4), panne de
+  courant (vague 5) — clic = sélection + caméra
+- ✅ Raccourcis clavier : `F1` menu système · `H` aide · `F5`/`F9` save/load
+  rapide · `Tab` onglet Travail · `R` mobiliser/démobiliser · `M` carte du
+  monde · `P` aperçu réseau électrique · `Échap` fermer/désélectionner
+- ✅ **Barre de mobilisation** : portraits des colons draftés sous la barre
+  des colons (clic = sélection + caméra) ; anneau bleu et arme visible sur le
+  pion ; inspection enrichie : **Inventaire** (arme équipée, qualité,
+  munitions, déposer), bouton Mobiliser, panneau prisonnier
+  (faim, repas reçus, chance de recrutement, Recruter/Libérer)
+- ✅ Inspection enrichie : affections détaillées du colon (blessure — partie —
+  gravité, en couleur), mobilité/manipulation/douleur en %, barres d'XP,
+  recentrage caméra, chasse directe depuis l'inspecteur ; qualité et fraîcheur
+  des piles au sol ; **vague 2** : barre de Joie, sections **HISTOIRE**
+  (backstory, âge, traits avec infobulles) et **SOCIAL** (opinions, tags
+  Ami/Amoureux/Rival/Marié), vêtements portés avec usure, flammes de passion
+- ✅ **Onglet Planning (vague 2)** : grille 24 h par colon, clic = cycle
+  Libre → Travail → Sommeil → Loisir, légende, indicateur de l'heure courante
+- ✅ **Onglets Recherche / Factions / Quêtes (vague 3)** : arbre de recherche
+  par branches avec projet courant et barre de progression ; panneau
+  factions (goodwill, cadeaux, renforts, appel orbital) ; panneau quêtes
+  (description, échéance, bouton Livrer) ; panneau d'échange des caravanes
+  (stocks des deux parties, prix, solde) ; bills dans l'inspection des
+  postes de travail (recettes filtrées par recherche) ; visiteurs et
+  caravanes sélectionnables (bouton Commercer)
+- ✅ **Flammes de passion** dans l'onglet Travail (par métier/compétence)
+- ✅ **Barre de temps enrichie (vague 4)** : date + saison + météo courante ;
+  température ambiante dans Menu → Partie & Options
+- ✅ **Onglet Monde (vague 4)** : carte du monde plein écran (M) — sites
+  cliquables, sélection des membres d'une caravane, routes animées, fiche site,
+  fondation d'avant-poste ; pause automatique comme le menu système
+- ✅ **Ordre Fouiller (vague 4)** dans l'onglet Ordres + badge de désignation doré
+- ✅ **Alerte « Incendie ! »** cliquable (centre la caméra sur le feu)
+- ✅ **Alerte « Panne de courant » (vague 5)** cliquable (centre sur le
+  consommateur éteint) ; **aperçu du réseau (P)** : tuiles électriques
+  teintées par composante (rouge = blackout), bilan production /
+  consommation / réserve au centroïde
+- ✅ **Onglets Animaux & Accès / Restrictions (vague 6)** : tableau du bétail apprivoisé (santé, faim, dressage, gestation, abattage/relâchement) ; restrictions de zones autorisées par colon ; ordres Apprivoiser / Abattre bétail ; zone Enclos ; alerte « Bête enragée » cliquable ; achat de bétail au comptoir des caravanes
+- ✅ **Onglets Tenues (Assign), Historique (H) & Stats (vague 8)** : matrice colons × tenues configurables (pièces requises + restriction de métier si incomplète) ; anneau d'historique 500 entrées (`Game.log_event`) filtrable par catégorie (`Raids`, `Morts`, `Quêtes`, `Recherche`, `Animaux`, `Commerce`, `Colonie`) ; courbes d'évolution toutes les 6 h (nourriture, population, argent, réputation)
+- ✅ **Filtres de recherche, arborescence Travail & Options (vague 8)** : barres de recherche `LineEdit` dans Architecte, Animaux, Commerce et Commandes de fabrication (bills) ; arborescence détaillée dépliable par colon dans l'onglet Travail ; menu **Partie & Options** (plein écran, volume audio, vitesse par défaut) ; `Échap` referme le panneau ouvert avant de désélectionner ; `H` bascule l'Historique (`F1` pour l'Aide)
+
+## 10. Contenu DLC (hors périmètre)
+
+- 🚫 **Royalty** : titres nobiliaires, psionique
+- 🚫 **Ideology** : idéologies, rituels, rôles
+- 🚫 **Biotech** : gènes, enfants et croissance, mécanoïdes jouables
+- 🚫 **Anomaly** : entités anormales, culte
+- 🚫 **Odyssey** : mécanique orbitale et gravures
+
+---
+
+## Tests automatisés (tous au vert ✅)
+
+| Test | Vérifie | Commande |
+|---|---|---|
+| `smoke` | Génération, pathfinding, 1 jour in-game | `Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/smoke.tscn` |
+| `test_gameplay` | ~9 jours : stock, construction, agriculture, cuisine, chasse, raid naturel, save/load | `… res://tests/test_gameplay.tscn` |
+| `test_raid` | Raid forcé de 4 pillards : survie, soin, XP mêlée | `… res://tests/test_raid.tscn` |
+| `test_items` | Piles : fusion par qualité, péremption → nourriture avariée, sérialisation | `… res://tests/test_items.tscn` |
+| `test_health` | Corps détaillé : dégâts localisés, saignement, soins, guérison, mort | `… res://tests/test_health.tscn` |
+| `test_save_migration` | Charge une save v2 (migration à la volée), aller-retour v3, v6, v9, v10, v11, **v12** et **v13** (bioniques, qualité/serrures, `complex_sites`) + migrations v4→v12 | `… res://tests/test_save_migration.tscn` |
+| `test_menu_saves` | Menu système : sauvegardes nommées multi-emplacements (écrire/lister/charger/supprimer), ouverture/fermeture, pause auto | `… res://tests/test_menu_saves.tscn` |
+| `test_ranged` | Combat à distance : LOS/couverture, précision, dégâts à distance sans mêlée, munitions, qualité | `… res://tests/test_ranged.tscn` |
+| `test_draft` | Mobilisation : ordres move/attack tenus, cerveau suspendu, besoins vitaux, reprise après démobilisation | `… res://tests/test_draft.tscn` |
+| `test_prisoner` | Prisonniers : reddition, capture au lit, nourrissage, recrutement (+1 colon), libération | `… res://tests/test_prisoner.tscn` |
+| `test_social` | Interactions sociales, opinions, amitié/rivalité/amour/mariage/rupture, deuil, sérialisation | `… res://tests/test_social.tscn` |
+| `test_traits` | Passions (XP ×1.5/×2.25), effets de traits, seuils de crise, pyromanie avec incendie, vêtements, furie | `… res://tests/test_traits.tscn` |
+| `test_schedule` | Planning 24 h : sommeil forcé, réveil programmé, heures de loisir avec Joie | `… res://tests/test_schedule.tscn` |
+| `test_ui` | Onglet Planning, flammes de passion, sections Histoire/Social, loisir de bout en bout | `… res://tests/test_ui.tscn` |
+| `test_economy` | Trésorerie, caravane (achat/vente, marge du marchand), quête de livraison, cadeau, marchand orbital, aller-retour save v6 | `… res://tests/test_economy.tscn` |
+| `test_research` | Banc de recherche, progression par un colon, déverrouillage recettes/bâtiments/cultures, fertilisation, persistance | `… res://tests/test_research.tscn` |
+| `test_bills` | Bill « jusqu'à 3 repas » (production stoppée au quota), bill en pause, recette verrouillée sans recherche, arc de qualité, aller-retour des bills | `… res://tests/test_bills.tscn` |
+| `test_factions` | Goodwill de départ, cadeaux, prix selon relations, raid attribué aux pirates, renforts alliés au combat, raid repoussé | `… res://tests/test_factions.tscn` |
+| `test_panels` | Robustesse UI vague 3 : tous les onglets/panneaux (Recherche, Factions, Quêtes, Commerce, bills, inspection caravane/visiteur) s'ouvrent sans erreur de script, actions des boutons, persistance quêtes/renforts | `… res://tests/test_panels.tscn` |
+| `test_weather` | Vague 4 : saisons dérivées du jour, pluie (vitesse ×0.9, -3 °C), brouillard (vision 12), pluie qui éteint un feu, foudre qui en allume un, transitions pondérées, aller-retour save v7 (biome + météo) | `… res://tests/test_weather.tscn` |
+| `test_temperature` | Vague 4 : courbe jour/nuit, hypothermie hivernale dehors, feu de camp qui réchauffe, abri des murs (+5 °C), isolation vestements, coup de chaleur en canicule, résorption au frais | `… res://tests/test_temperature.tscn` |
+| `test_biomes` | Vague 4 : désert (sable dominant, torride), toundra (glaciale, arbres rares), jungle (dense, fertile), tempéré équilibré, déterminisme par graine | `… res://tests/test_biomes.tscn` |
+| `test_worldmap` | Vague 4 : sites générés, caravane (départ, fouille de ruine, retour avec butin), quête de camp de bandits accomplie par l'assaut, avant-poste à rente, aller-retour save v7 avec colons embarqués | `… res://tests/test_worldmap.tscn` |
+| `test_power` | Vague 5 : composante productrice, lampe alimentée, blackout au câble coupé, accumulateur tampon puis vidé, éolienne selon la météo, porte auto fluide/lourde, court-circuit câble exposé sous pluie, aller-retour save v8 | `… res://tests/test_power.tscn` |
+| `test_fridge` | Vague 5 : viande réfrigérée (péremption ×10), viande à l'air libre avariée, zone réfrigérée effacée à la panne | `… res://tests/test_fridge.tscn` |
+| `test_turret` | Vague 5 : tourelle alimentée qui engage seule un pillard à portée, silence sans munitions/hors de portée, tir au retour en portée | `… res://tests/test_turret.tscn` |
+| `test_animals` | Vague 6 : apprivoisement, lait/laine/œufs, reproduction, prédation, chien de garde, enclos/clôtures, restrictions de zones, achat caravane, save v9 | `… res://tests/test_animals.tscn` |
+| `test_raid_types` | Vague 7 : sapeurs (explosifs), tireurs d'élite, siège au mortier, pods de largage, vaisseau mécanoïde (faucheur/lancier), save v10 | `… res://tests/test_raid_types.tscn` |
+| `test_infestation` | Vague 7 : ruche, 3 espèces d'insectes, pillage de nourriture, renforts, ancien danger, destruction de ruche | `… res://tests/test_infestation.tscn` |
+| `test_prisoner_full` | Vague 7 : rançon (+75), vente à caravane, exécution, recrutement social, évasion si affamé | `… res://tests/test_prisoner_full.tscn` |
+| `test_wave9` | Vague 9 : grippe saisonnière, prothèse bionique (bonus mobilité/manip/vue + pensée), couture & tenues depuis le stock, meubles qualifiables + sculpture + beauté de salle, serrures de portes (A*/passage), serre chauffée ×1.35 vs gel ×0.25, save v12 | `… res://tests/test_wave9.tscn` |
+| `test_wave10` | Vague 10 : structure complexe multi-tuiles (avant-poste verrouillé + coffre + butin), sélection multiple (`Maj+Clic`) et draft d'escouade (déplacement en formation / attaque groupée / « Libérer tout »), save v13 | `… res://tests/test_wave10.tscn` |
+| `analyze` / `analyze_hud` | Captures d'écran : richesse visuelle, placement des panneaux (dont Historique, Stats, Assign) | `… res://tests/analyze.tscn` / `… res://tests/analyze_hud.tscn` |
+
+---
+
+## Historique des sessions
+
+| Session | Contenu | Résultat |
+|---|---|---|
+| 1 — Fondations | Moteur de simulation complet : monde, pathfinding A*, pions (besoins, cerveau), 7 métiers, construction, agriculture, chasse, sauvegarde, UI de base | Tous les tests verts, 0 erreur |
+| 2 — Rendu & combat | Refonte graphique (contours, ombrage, rivages, variantes, animations), raids avec percement de murs, riposte/fuite, médecine, save v2 | Raid : 4/4 survivants |
+| 3 — HUD RimWorld | Interface restructurée fidèle à l'original (barre colons, ressources, Architecte, table Travail, inspection, infobulles) | Analyse des panneaux : SUCCÈS |
+| 4 — Fondations transversales | `ItemStack` (qualité + péremption → nourriture avariée), corps détaillé par membre (`PawnHealth`/`Hediff` : localisation pondérée, saignement, infections, cicatrices, douleur, lenteurs), RNG par domaine (+ fix du RNG global de l'errance animale → sim déterministe), save v3 + migration v2, inspection des affections et fraîcheur, 3 nouveaux tests | 6 tests + analyze au vert, raid 4/4 déterministe |
+| 5 — Refonte graphique & HUD HD | Textures procédurales HD anti-aliasées (`TexGen`), shader GPU de terrain fondu + eau animée et rivages, auto-raccordement des murs et roches (bitmask 4-voisins), vent sur arbres/cultures, braises de feu de camp, correction miroir des noms sur pions, HUD ardoise/laiton avec portraits buste, icônes vectorielles et disposition sans chevauchement | Tous les tests + `analyze` / `analyze_hud` au vert |
+| 6 — Menu système & polish HUD | `SystemMenu` modal (Sauvegardes multi-emplacements nommées + rapide, Commandes, Aide & Guide, Partie & Options + graine personnalisée), alertes colonie cliquables, lecture curseur dynamique, inspecteur enrichi (barres XP, mobilité/manip/douleur, bouton recentrer, chasse directe), raccourcis `F1`/`H`/`F5`/`F9`/`Tab`/`Échap`, `test_menu_saves` | Tous les tests au vert |
+| 7 — Combat tactique (vague 1) | Armes à distance complètes (`Combat` : LOS Bresenham, couverture, précision distance/Tir/mouvement, munitions, explosions, tracés), 6 armes qualifiables + butin des pillards, équipement automatique, mobilisation (draft : `R`, ordres clic droit move/attack/tend, barre de mobilisation, besoins vitaux prioritaires), prisonniers (reddition → capture au lit de prison → nourrissage → recrutement/libération, évasion), inventaire dans l'inspection, save **v4** + migrations v2/v3, fix d'un gel du colon affamé (interruption vitale vs job eat), 3 nouveaux tests | 10 tests + analyze au vert, raid 4/4 déterministe |
+| 8 — Profondeur sociale (vague 2) | **Personnalité** : 16 traits, 10 backstories, passions (XP ×1.5/×2.25, flammes), âge, vêtements/armure qui s'usent ; **crises mentales multiples** (6 : errance, repli, beuverie, furie, sadisme, pyromanie — avec vrais incendies qui se propagent puis s'éteignent) ; **relations sociales** (`SocialSystem` : interactions de proximité, opinions, amitié, rivalité, amour, mariage, rupture, deuil) ; **joie & loisir** (besoin Joie, bâtiments billard/échiquier/TV) ; **onglet Planning 24 h** par colon + inspection Histoire/Social/Joie ; save **v5** + migrations v2/v3/v4 ; 4 nouveaux tests (`social`, `traits`, `schedule`, `ui`), migration de `test_gameplay` (crise : `break_id`), fix HUD (`daze_until` → break) | 14 tests + analyze/analyze_hud au vert |
+| 9 — Économie & progression (vague 3) | **Argent** (piles de silver, trésorerie) ; **recherche** (`ResearchSystem` : 22 nœuds, 7 branches, banc, métier Recherche, compétence Intellect, déverrouillages recettes/bâtiments/cultures, fertilisation) ; **fabrication & bills** (14 recettes, cycles apporter/travailler/produire, qualité = f(compétence), quotas « jusqu'à N », pause) ; **commerce** (`Caravan` : arrivée/échange ~2 j/retour, prix selon goodwill, panneau d'achat-vente, marchand orbital à 100 argent) ; **factions** (`FactionSystem` : 4 factions, goodwill, cadeaux, renforts alliés, raids attribués) ; **quêtes** (`QuestSystem` : livraisons, hospitalité avec `Visitor`, réfugié) ; repas fins/somptueux + intoxication alimentaire ; onglets Recherche/Factions/Quêtes ; save **v6** + migrations ; optimisations perf (caches de traits, humeur tous les 25 ticks, cadence plantes 120, cache des postes) ; 4 nouveaux tests (`economy`, `research`, `bills`, `factions`) + `test_panels` (stress UI des panneaux, 41 vérifications), capture du panneau Recherche + check `analyze_hud` | 19 tests + analyze/analyze_hud au vert, smoke 12,8 s |
+| 10 — Environnement (vague 4) | **Saisons** (4 × 15 jours, année de 60 j, affichage dans la barre de temps) ; **météo** (`WeatherSystem` : 7 méteos pondérées par biome/saison, rendu particules/teintes/éclairs, pluie qui éteint, foudre/canicule qui allument, brouillard qui coupe la vision, pluie/neige qui ralentissent) ; **température** (ambiante par biome/saison/heure/météo, ressentie avec abri +5 °C et feu +12 °C, hypothermie/coup de chaleur actifs, isolation des vêtements) ; **lutte anti-incendie** (métier priorité 1, alerte cliquable) ; **5 biomes** (tempéré, désert, aride, jungle, toundra — terrains/végétation/faune/météo/températures, choix au menu) ; **ruines anciennes** (murs ébréchés + sarcophages fouillables, ordre Fouiller, pièges) ; **carte du monde** (`WorldMapSystem` + panneau plein écran M : sites, caravanes du joueur 1-3 colons, commerce/fouille/assaut, avant-postes à rente, quête « raser le camp ») ; save **v7** + migrations ; fix worldgen (les montagnes re-portent des roches simples), fix des piles de départ sur l'eau, pluie qui éteint 3× plus vite ; 4 nouveaux tests (`weather`, `temperature`, `biomes`, `worldmap`) ; tests migrés (`prisoner` spawn franchissable, `bills` ≥ 11 riz, `gameplay` zone de stock dans le dégagement) | 23 tests + analyze/analyze_hud au vert, smoke 14,1 s |
+| 11 — Électricité (vague 5) | **Réseau électrique** (`PowerGrid` : composantes connexes par câbles 4-voisins, tick/60 s, tourelles/15 s) : générateur à bois 1000 W (1 bois/2000 ticks, ravitaillement automatique par les colons), éolienne 300-900 W **selon la météo** (vague 4 réutilisée), accumulateurs (surplus/deficit, charge persistante en save), **blackout** si conso > prod+réserve (alerte « Panne de courant » cliquable) ; **11 bâtiments** (câble auto-raccordé, générateur, éolienne, batterie, lampe, porte auto, chauffage, clim, frigo, tourelle, hydroponie) dans la catégorie Architecte « Électricité », gated par la recherche ; **comportements** : lampes allumées la nuit (halos synchronisés au réseau), frigo ×10 péremption (rayon 3×3, carte `refrigerated`), chauffage +9 °C / clim −9 °C ressentis (branchés sur `felt_temp` vague 4), porte auto ×1.0 sinon ×2.5, **tourelle autonome** (portée 9, LOS Bresenham, 72 %, 14 dmg, cd 80, munitions), hydroponie ×1.5 hors-sol (semis/récolte à côté du bassin) ; **court-circuit** : câble exposé à la pluie +3 %/min réseau → incendie (l'abri des murs protège) ; **aperçu réseau P** (composantes colorées, bilan prod/conso/pile au centroïde) ; save **v8** (charges/combustible/munitions, `prime()` sans effet de bord au chargement) + migrations v7 ; garde anti-headless pour les captures d'écran | 26 tests + analyze/analyze_hud au vert, smoke 14,4 s |
+| 12 — Animaux avancés (vague 6) | **15 espèces** par biome (cerf, lapin, renard, sanglier, poule, vache, mouton, cochon, cheval, labrador, chat, loup, ours brun, bœuf musqué, dromadaire — textures HD dédiées) ; **domestication & dressage** (`SK_ANIMALS` / `WORK_ANIMALS`, apprivoisement au nourrissage, dressage Obéissance/Garde, câlins des pets) ; **élevage & produits** (lait, laine, œufs, cuir, gestation → portées apprivoisées, **enclos** `pen_zones`, **clôtures** & portes de clôture, achat de bétail aux caravanes) ; **prédation & bêtes enragées** (chasse des carnivores affamés, meutes enragées + alerte HUD) ; **onglet Animaux** + **onglet Accès / Restrictions** (`allowed_zones` filtrées par `JobBoard`) ; save **v9** + migration v8 ; fix perf critique `_graze_step()` + `_flee_step()` + `PathFinder` rejet immédiat des cibles bloquées ; migration `test_gameplay` (vérification du butin de chasse avant péremption des anciens stocks) ; `test_animals` + `test_panels`/`test_save_migration` étendus | 27 tests + analyze/analyze_hud au vert, smoke 11,5 s |
+| 13 — Menaces avancées (vague 7) | **5 types de raids** (`melee`, `snipers` armés à distance, `sappers` aux charges explosives défonçant les murs, `siege` avec pilonnage mortier 2 j + pensée `siege_fear`, `drop_pods` près du camp) ; **mécanoïdes** (vaisseau défectueux `start_mech_ship` → **Faucheurs** mêlée et **Lanciers** tir à distance, immunisés à la fuite/reddition, butin d'acier) ; **infestations d'insectes** (`InfestationSystem` + `B_HIVE` destructible, mégascarabées/spélopèdes/mégaraignées, pillage nourriture, creusement roche, renforts, pensée `infestation_fear`, alerte HUD) ; **anciens dangers** (14 % à la fouille de ruines) ; **prisonniers complets** (négociation sociale, rançon +75, vente aux caravanes, exécution + malus humeur, évasion sous 15 % faim) ; ciblage des insectes et ruches par défense, gardes et tourelles ; save **v10** + migration v9 ; 3 nouveaux tests (`test_raid_types`, `test_infestation`, `test_prisoner_full`) + `test_save_migration` étendu | 30 tests + analyze/analyze_hud au vert, smoke 13,1 s |
+| 14 — Interface avancée & polish (vague 8) | **Historique** (`Game.history` 500 entrées + filtres par catégorie, raccourci `H`) ; **Stats dans le temps** (`Game.stats_history` toutes les 6 h, tracé multi-courbes `StatsGraph`) ; **Assign / Tenues** (`Defs.OUTFITS` + éditeur de pièces requises, blocage métier si incomplet, matrice colons × tenues) ; **filtres de recherche** (`Architecte`, `Animaux`, `Commerce`, `bills`) ; **arborescence détaillée par colon** dans l'onglet Travail ; **Options système** (plein écran, volume audio, vitesse par défaut) et `Échap` fermeture du panneau actif ; scroll d'inspection + ajustement compact des 13 onglets bas de HUD (0 chevauchement vérifié par captures) ; save **v11** + migration v10 ; `test_ui`, `test_panels`, `test_save_migration`, `analyze_hud` étendus | **30 tests + analyze/analyze_hud au vert (100 % vagues 0-8)**, smoke 13,0 s |
+| 15 — Médecine, Artisanat, Serres, Complexes & HUD unifié (vagues 9 & 10) | **Audit zéro-fuite & débugger** (correction des `HBoxContainer` orphelins dans `hud.gd`, cache de connectivité O(1) `_recompute_regions`/`Building.lock_epoch` + `mark_unreachable` sur `source`/`stand`, 0 avertissement/fuite Godot) ; **Vague 9** : grippe saisonnière (`flu`), prothèses bioniques (`BIONIC_PART`, +15 % mobilité/manip/vue, bouton inspecteur), couture (chemise/pantalon/casquette/gilet) + équipement auto depuis le stock, meubles qualifiables + sculpture (`B_SCULPTURE`, beauté `beauty_around`, pensée `beautiful_room`), serrures de portes (`locked` bloquant A*), serres chauffées ×1,35 vs gel ×0,25 ; **Vague 10** : complexe ancien multi-tuiles 9×7 (`complex_sites` : salle d'entrée + salle forte verrouillée + butin), sélection & draft multiple d'escouade (`Maj+Clic`, `selected_pawns`, `draft_squad_order`, formation) ; **Refonte HUD bas** : barre unique `bottom_bar` sans chevauchement (`tab_dock` + `time_panel` 2 lignes), grille Architecte multi-lignes (`HFlowContainer`), ressource `Argent`, échelle `Douleur` corrigée ; saves **v12/v13** + migrations, `test_wave9` & `test_wave10` | **32 tests + `analyze`/`analyze_hud` + `main` au vert, 0 warning/leak** |
+
+## Feuille de route vagues 0–10 terminée ✅
+
+Toutes les vagues 0 à 10 définies dans [PLAN.md](PLAN.md) ainsi que l'ensemble des fonctionnalités hors DLC de ce suivi sont implémentées et couvertes par les 32 tests automatisés (`smoke`, `test_*`), `analyze`/`analyze_hud` et l'audit zéro-fuite. Les seuls éléments volontairement exclus restent les extensions DLC (🚫).

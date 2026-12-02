@@ -1,0 +1,320 @@
+class_name WorldMapSystem
+extends RefCounted
+## Carte du monde (vague 4) : sites procéduraux autour de la colonie —
+## villages alliés, camps de bandits, ruines anciennes — et caravanes du
+## joueur qui voyagent entre eux. Les caravanes sont simulées en coulisse :
+## les colons membres quittent la carte (retirés de Game.pawns) et
+## reviennent avec leur butin.
+
+const TRAVEL_FACTOR := 8.0      # jours de trajet par unité de distance
+const OUTPOST_INCOME := 12      # argent/jour produit par un avant-poste
+const OUTPOST_COST_SILVER := 400
+const OUTPOST_COST_WOOD := 100
+const OUTPOST_COST_STONE := 100
+
+var sites: Array = []      # {id, kind: home|settlement|camp|ruin|outpost, name, faction, pos: Vector2, threat, cleared}
+var caravans: Array = []  # {id, site_id, pawn_datas, state: travel|return, arrive_tick, loot, report}
+var home := Vector2(0.5, 0.5)
+var seq := 1
+var caravan_seq := 1
+var _outpost_tick := 0      # dernier encaissement des avant-postes
+
+# ---------------------------------------------------------------- génération
+
+func generate(rng: RandomNumberGenerator) -> void:
+	sites.clear()
+	caravans.clear()
+	seq = 1
+	caravan_seq = 1
+	_outpost_tick = 0
+	home = Vector2(0.5, 0.5)
+	_add_site("home", "Votre colonie", "", home, 0)
+	# villages alliés (une par faction non hostile)
+	for fid in ["tribe", "merchants", "empire"]:
+		var p := _free_spot(rng)
+		if p != Vector2(-1, -1):
+			_add_site("settlement", "Village %s" % Defs.FACTIONS[fid].name, fid, p, 0)
+	# camps de bandits
+	for i in rng.randi_range(2, 4):
+		var p := _free_spot(rng)
+		if p != Vector2(-1, -1):
+			_add_site("camp", "Camp de %s" % Defs.FACTIONS["pirates"].name, "pirates", p,
+				rng.randi_range(40, 90))
+	# ruines anciennes
+	for i in rng.randi_range(3, 6):
+		var p := _free_spot(rng)
+		if p != Vector2(-1, -1):
+			_add_site("ruin", "Ruines anciennes", "", p, 0)
+
+func _free_spot(rng: RandomNumberGenerator) -> Vector2:
+	for attempt in 60:
+		var p := Vector2(rng.randf_range(0.08, 0.92), rng.randf_range(0.08, 0.92))
+		if p.distance_to(home) < 0.14:
+			continue
+		var ok := true
+		for s in sites:
+			if (s.pos as Vector2).distance_to(p) < 0.10:
+				ok = false
+				break
+		if ok:
+			return p
+	return Vector2(-1, -1)
+
+func _add_site(kind: String, sname: String, faction: String, pos: Vector2, threat: int) -> void:
+	sites.append({"id": seq, "kind": kind, "name": sname, "faction": faction,
+		"pos": pos, "threat": threat, "cleared": false})
+	seq += 1
+
+func site_by_id(sid: int) -> Dictionary:
+	for s in sites:
+		if s.id == sid:
+			return s
+	return {}
+
+func site_cleared(sid: int) -> bool:
+	var s := site_by_id(sid)
+	return not s.is_empty() and s.cleared
+
+func camps() -> Array:
+	var out := []
+	for s in sites:
+		if s.kind == "camp" and not s.cleared:
+			out.append(s)
+	return out
+
+# ---------------------------------------------------------------- caravanes
+
+func travel_days(sid: int) -> int:
+	var s := site_by_id(sid)
+	if s.is_empty():
+		return 0
+	return clampi(roundi((s.pos as Vector2).distance_to(home) * TRAVEL_FACTOR), 1, 6)
+
+func caravan_to(sid: int) -> bool:
+	## Un de nos groupes est-il déjà en route vers ce site ?
+	for c in caravans:
+		if c.site_id == sid and c.state == "travel":
+			return true
+	return false
+
+func send_caravan(sid: int, members: Array) -> bool:
+	## members : Array[Pawn] (non mobilisés, présents sur la carte).
+	var s := site_by_id(sid)
+	if s.is_empty() or s.kind == "home" or members.is_empty():
+		return false
+	if s.kind == "settlement" and Game.factions.is_hostile(s.faction):
+		return false
+	if caravan_to(sid):
+		return false
+	var datas := []
+	for p in members:
+		if p == null or p.dead or p.drafted:
+			return false
+	if members.size() > 3:
+		return false
+	for p in members:
+		datas.append(SaveLoad.pawn_data(p))
+		p.leave_map()
+		Game.pawns.erase(p)
+		if Game.selected == p:
+			Game.deselect()
+		p.queue_free()
+	var days := travel_days(sid)
+	caravans.append({
+		"id": caravan_seq, "site_id": sid, "pawn_datas": datas,
+		"state": "travel",
+		"arrive_tick": Game.tick + days * Defs.TICKS_PER_DAY,
+		"loot": [], "report": "", "days": days,
+	})
+	caravan_seq += 1
+	Game.toast_requested.emit("Caravane partie pour « %s » (%d jour%s de route)."
+		% [s.name, days, "s" if days > 1 else ""])
+	Game.stats_changed.emit()
+	Game.selection_changed.emit()
+	return true
+
+func found_outpost(sid: int) -> bool:
+	## Fonde un avant-poste sur un site épuisé (ruine fouillée, camp rasé).
+	var s := site_by_id(sid)
+	if s.is_empty() or s.kind != "ruin" and s.kind != "camp":
+		return false
+	if not s.cleared or s.kind == "outpost":
+		return false
+	if Game.world.total_item(Defs.WOOD) < OUTPOST_COST_WOOD \
+			or Game.world.total_item(Defs.STONE) < OUTPOST_COST_STONE:
+		return false
+	if Game.take_silver(OUTPOST_COST_SILVER) < OUTPOST_COST_SILVER:
+		return false
+	Game.take_items_global(Defs.WOOD, OUTPOST_COST_WOOD)
+	Game.take_items_global(Defs.STONE, OUTPOST_COST_STONE)
+	s.kind = "outpost"
+	s.name = "Avant-poste"
+	Game.toast_requested.emit("Un avant-poste est fondé : il rapportera %d argent par jour."
+		% OUTPOST_INCOME)
+	Game.stats_changed.emit()
+	return true
+
+# ---------------------------------------------------------------- simulation
+
+func tick() -> void:
+	## Appelé tous les 600 ticks (une heure in-game) depuis Game.sim_tick.
+	for i in range(caravans.size() - 1, -1, -1):
+		var c: Dictionary = caravans[i]
+		if Game.tick < c.arrive_tick:
+			continue
+		if c.state == "travel":
+			_resolve_stop(c)
+		else:
+			_arrive_home(c)
+			caravans.remove_at(i)
+	# rente des avant-postes : encaissée toutes les 24 h
+	if Game.tick - _outpost_tick >= Defs.TICKS_PER_DAY:
+		_outpost_tick = Game.tick
+		var income := 0
+		for s in sites:
+			if s.kind == "outpost":
+				income += OUTPOST_INCOME
+		if income > 0:
+			Game.add_silver(income)
+			Game.toast_requested.emit("Les avant-postes rapportent %d argent." % income)
+			Game.stats_changed.emit()
+
+func _resolve_stop(c: Dictionary) -> void:
+	## Arrivée à destination : commerce, fouille ou assaut selon le site.
+	var s := site_by_id(c.site_id)
+	if s.is_empty():
+		c.state = "return"
+		c.arrive_tick = Game.tick + int(c.days) * Defs.TICKS_PER_DAY
+		return
+	var rng := Game.rng_event
+	match s.kind:
+		"settlement":
+			var mult := 1.0 + Game.factions.get_goodwill(s.faction) / 150.0
+			if Game.research != null and Game.research.is_done("trade_negotiation"):
+				mult *= 1.15
+			var profit: int = roundi(rng.randf_range(40.0, 110.0) * maxf(0.5, mult))
+			c.loot.append([Defs.SILVER, profit])
+			c.report = "Mission commerciale réussie auprès de %s : +%d argent." % [
+				Defs.FACTIONS[s.faction].name, profit]
+			Game.factions.adjust(s.faction, 4.0)
+		"ruin":
+			var silver: int = rng.randi_range(40, 120)
+			c.loot.append([Defs.SILVER, silver])
+			if rng.randf() < 0.5:
+				c.loot.append([Defs.MED2, rng.randi_range(1, 3)])
+			if rng.randf() < 0.4:
+				c.loot.append([Defs.STEEL, rng.randi_range(15, 40)])
+			c.report = "Ruines fouillées : %d argent et des reliques mises au jour." % silver
+			# un piège ancien blesse un membre
+			if rng.randf() < 0.15 and not c.pawn_datas.is_empty():
+				_injure_member(c, rng.randf_range(8.0, 18.0))
+				c.report += " Un piège a blessé un membre."
+			s.cleared = true
+		"camp":
+			var attack := 0.0
+			for pd in c.pawn_datas:
+				var sk: Dictionary = pd.get("skills", {})
+				var melee: int = sk.get(Defs.SK_MELEE, {"lv": 0}).get("lv", 0)
+				var shoot: int = sk.get(Defs.SK_SHOOT, {"lv": 0}).get("lv", 0)
+				var hp_frac: float = _pd_hp(pd) / 100.0
+				attack += float(melee + shoot + 4) * hp_frac
+			if attack >= float(s.threat):
+				var silver: int = rng.randi_range(80, 200)
+				c.loot.append([Defs.SILVER, silver])
+				c.loot.append([Defs.STEEL, rng.randi_range(15, 40)])
+				c.report = "Le camp de bandits est rasé ! Butin : %d argent et de l'acier." % silver
+				s.cleared = true
+				Game.factions.on_raid_defeated()
+				for fid in ["tribe", "merchants", "empire"]:
+					Game.factions.adjust(fid, 4.0)
+			else:
+				for pd in c.pawn_datas:
+					_injure_member(c, rng.randf_range(20.0, 40.0), pd)
+				c.report = "L'assaut a échoué : la caravane bat en retraite, blessée."
+		"outpost":
+			c.report = "Halte à l'avant-poste."
+		_:
+			c.report = ""
+	c.state = "return"
+	c.arrive_tick = Game.tick + int(c.days) * Defs.TICKS_PER_DAY
+	if not c.report.is_empty():
+		Game.toast_requested.emit(c.report)
+	Game.stats_changed.emit()
+
+func _pd_hp(pd: Dictionary) -> float:
+	## Santé globale d'un colon sérialisé (somme pondérée des parties).
+	var health: Array = pd.get("health", [])
+	if health.is_empty():
+		return 100.0
+	var total := 0.0
+	var max_total := 0.0
+	for pe in health[0]:
+		var part: String = pe[0]
+		var weight: float = PawnHealth.PART_WEIGHT.get(part, 1.0)
+		var hp_max: float = PawnHealth.PART_HP.get(part, 20.0)
+		total += weight * maxf(0.0, float(pe[1]))
+		max_total += weight * hp_max
+	return total / max_total * 100.0 if max_total > 0.0 else 100.0
+
+func _injure_member(c: Dictionary, dmg: float, pd := {}) -> void:
+	## Applique des dégâts abstraits à un colon de la caravane (données
+	## sérialisées : la santé est réduite au prorata).
+	var target: Dictionary = pd
+	if target.is_empty() and not c.pawn_datas.is_empty():
+		target = c.pawn_datas[Game.rng_event.randi() % c.pawn_datas.size()]
+	if target.is_empty():
+		return
+	var health: Array = target.get("health", [])
+	if health.is_empty():
+		return
+	var parts: Array = health[0]
+	var total_w := 0.0
+	for pe in parts:
+		total_w += PawnHealth.PART_WEIGHT.get(pe[0], 1.0)
+	var share := dmg / maxf(1.0, total_w)
+	for pe in parts:
+		pe[1] = maxf(0.0, float(pe[1]) - share)
+
+func _arrive_home(c: Dictionary) -> void:
+	## Retour au bercail : les colons réintègrent la carte, le butin tombe.
+	var drop := Game.world.cam_start + Vector2i(-2, -2)
+	for pd in c.pawn_datas:
+		var p := SaveLoad.restore_pawn(pd)
+		p.pos = Vector2(drop.x + 0.5, drop.y + 0.5)
+		drop += Vector2i(1, 0)
+		if drop.x > Game.world.cam_start.x + 3:
+			drop = Vector2i(Game.world.cam_start.x - 2, drop.y + 1)
+		Game.pawns.append(p)
+	for l in c.loot:
+		Game.world.add_item(Game.world.cam_start + Vector2i(1, -2), l[0], int(l[1]))
+	Game.toast_requested.emit("La caravane est de retour ! %d colon%s rentrent au bercail."
+		% [c.pawn_datas.size(), "s" if c.pawn_datas.size() > 1 else ""])
+	Game.stats_changed.emit()
+	Game.selection_changed.emit()
+
+# ---------------------------------------------------------------- sérialisation
+
+func serialize() -> Dictionary:
+	var sites_ser := []
+	for s in sites:
+		sites_ser.append(s.duplicate(true))
+	var caravans_ser := []
+	for c in caravans:
+		caravans_ser.append({
+			"id": c.id, "site_id": c.site_id, "pawn_datas": c.pawn_datas,
+			"state": c.state, "arrive_tick": c.arrive_tick, "loot": c.loot,
+			"report": c.report, "days": c.days,
+		})
+	return {"sites": sites_ser, "caravans": caravans_ser, "seq": seq,
+		"caravan_seq": caravan_seq, "outpost_tick": _outpost_tick}
+
+static func deserialize(d: Dictionary) -> WorldMapSystem:
+	var m := WorldMapSystem.new()
+	for s in d.get("sites", []):
+		m.sites.append(s)
+	for c in d.get("caravans", []):
+		m.caravans.append(c)
+	m.seq = d.get("seq", 1)
+	m.caravan_seq = d.get("caravan_seq", 1)
+	m._outpost_tick = d.get("outpost_tick", 0)
+	return m

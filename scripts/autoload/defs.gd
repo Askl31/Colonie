@@ -1,0 +1,913 @@
+extends Node
+## Autoload "Defs" — définitions statiques du jeu (terrains, objets, plantes, bâtiments, métiers...).
+
+const TILE := 16
+const MAP_W := 150
+const MAP_H := 150
+const TILES := MAP_W * MAP_H
+const TICKS_PER_DAY := 60000
+const TICKS_PER_HOUR := 2500
+const DAYS_PER_SEASON := 15   # 4 saisons de 15 jours (année = 60 jours)
+
+## Saisons (indice = quarter de l'année).
+const SEASONS := ["Printemps", "Été", "Automne", "Hiver"]
+
+# ---------------------------------------------------------------- biomes
+## Biomes : temp = température moyenne par saison (°C) ; weather = poids de
+## tirage des météos par saison ; gen = paramètres de génération de la carte
+## (lake/marsh = seuils de bruit, sand = seuil de sable, tree = densité de la
+## forêt, rock = seuil de montagne, rich = clairières fertiles, fauna = nombre
+## d'animaux de départ).
+const BIOME_TEMPERATE := "temperate"
+const BIOME_DESERT := "desert"
+const BIOME_ARID := "arid"
+const BIOME_JUNGLE := "jungle"
+const BIOME_TUNDRA := "tundra"
+
+const BIOMES := {
+	BIOME_TEMPERATE: {"name": "Forêt tempérée", "desc": "Saisons marquées, forêts et lacs. Le climat y est clément.",
+		"temp": [11.0, 23.0, 8.0, -6.0],
+		"weather": [
+			{"clear": 0.55, "rain": 0.30, "fog": 0.10, "storm": 0.05},
+			{"clear": 0.50, "rain": 0.20, "storm": 0.12, "heat_wave": 0.12, "fog": 0.06},
+			{"clear": 0.50, "rain": 0.28, "fog": 0.12, "storm": 0.05, "cold_snap": 0.05},
+			{"clear": 0.35, "snow": 0.45, "fog": 0.08, "cold_snap": 0.12}],
+		"gen": {"lake": -0.52, "marsh": -0.40, "sand": 0.42, "tree": 0.55,
+			"rock": 0.38, "rich": 8, "fauna": 24}},
+	BIOME_DESERT: {"name": "Désert brûlant", "desc": "Sable à perte de vue, chaleur accablante, eau rare.",
+		"temp": [22.0, 36.0, 18.0, 6.0],
+		"weather": [
+			{"clear": 0.78, "heat_wave": 0.14, "fog": 0.04, "rain": 0.04},
+			{"clear": 0.55, "heat_wave": 0.35, "storm": 0.05, "rain": 0.05},
+			{"clear": 0.75, "heat_wave": 0.12, "rain": 0.08, "fog": 0.05},
+			{"clear": 0.72, "cold_snap": 0.16, "rain": 0.06, "fog": 0.06}],
+		"gen": {"lake": -0.78, "marsh": -0.70, "sand": -0.02, "tree": 0.06,
+			"rock": 0.32, "rich": 1, "fauna": 12}},
+	BIOME_ARID: {"name": "Brousse aride", "desc": "Plaines sèches, maigres bosquets, étés rudes.",
+		"temp": [18.0, 30.0, 12.0, 0.0],
+		"weather": [
+			{"clear": 0.70, "rain": 0.16, "fog": 0.06, "heat_wave": 0.08},
+			{"clear": 0.55, "heat_wave": 0.25, "storm": 0.10, "rain": 0.10},
+			{"clear": 0.65, "rain": 0.20, "fog": 0.08, "storm": 0.07},
+			{"clear": 0.55, "cold_snap": 0.20, "snow": 0.12, "rain": 0.08, "fog": 0.05}],
+		"gen": {"lake": -0.66, "marsh": -0.56, "sand": 0.25, "tree": 0.18,
+			"rock": 0.34, "rich": 3, "fauna": 16}},
+	BIOME_JUNGLE: {"name": "Jungle humide", "desc": "Végétation exubérante, pluies quasi quotidiennes.",
+		"temp": [24.0, 27.0, 23.0, 20.0],
+		"weather": [
+			{"clear": 0.38, "rain": 0.40, "storm": 0.10, "fog": 0.12},
+			{"clear": 0.34, "rain": 0.42, "storm": 0.16, "fog": 0.08},
+			{"clear": 0.40, "rain": 0.38, "storm": 0.10, "fog": 0.12},
+			{"clear": 0.44, "rain": 0.36, "storm": 0.08, "fog": 0.12}],
+		"gen": {"lake": -0.42, "marsh": -0.30, "sand": 0.55, "tree": 0.85,
+			"rock": 0.45, "rich": 12, "fauna": 30}},
+	BIOME_TUNDRA: {"name": "Toundra gelée", "desc": "Permafrost, arbres rares, hivers polaires meurtriers.",
+		"temp": [-2.0, 10.0, -8.0, -22.0],
+		"weather": [
+			{"clear": 0.48, "snow": 0.28, "fog": 0.14, "cold_snap": 0.10},
+			{"clear": 0.60, "rain": 0.20, "fog": 0.14, "storm": 0.06},
+			{"clear": 0.40, "snow": 0.34, "fog": 0.12, "cold_snap": 0.14},
+			{"clear": 0.24, "snow": 0.50, "cold_snap": 0.20, "fog": 0.06}],
+		"gen": {"lake": -0.60, "marsh": -0.50, "sand": 0.60, "tree": 0.07,
+			"rock": 0.35, "rich": 2, "fauna": 10}},
+}
+
+# ---------------------------------------------------------------- météo
+## Météos : move = multiplicateur de vitesse de déplacement ; temp = écart de
+## température (°C) ; vision = portée de vue max en tuiles (0 = illimitée) ;
+## rain = éteint les incendies (par passe) ; strike = probabilité d'un départ
+## de feu par passe météo (foudre d'orage, sécheresse).
+const WEATHERS := {
+	"clear": {"name": "Ciel dégagé", "move": 1.0, "temp": 0.0, "vision": 0, "rain": 0.0, "strike": 0.0, "c": Color(1.0, 1.0, 1.0)},
+	"rain": {"name": "Pluie", "move": 0.9, "temp": -3.0, "vision": 0, "rain": 0.35, "strike": 0.0, "c": Color(0.55, 0.62, 0.75)},
+	"snow": {"name": "Neige", "move": 0.75, "temp": -6.0, "vision": 0, "rain": 0.12, "strike": 0.0, "c": Color(0.82, 0.87, 0.95)},
+	"fog": {"name": "Brouillard", "move": 0.95, "temp": -1.0, "vision": 12, "rain": 0.05, "strike": 0.0, "c": Color(0.72, 0.74, 0.76)},
+	"storm": {"name": "Orage", "move": 0.85, "temp": -3.0, "vision": 18, "rain": 0.20, "strike": 0.05, "lightning": true, "c": Color(0.42, 0.45, 0.58)},
+	"heat_wave": {"name": "Canicule", "move": 0.92, "temp": 14.0, "vision": 0, "rain": 0.0, "strike": 0.03, "c": Color(1.0, 0.82, 0.55)},
+	"cold_snap": {"name": "Vague de froid", "move": 0.9, "temp": -16.0, "vision": 0, "rain": 0.0, "strike": 0.0, "c": Color(0.66, 0.80, 0.95)},
+}
+
+# ---------------------------------------------------------------- terrains
+const SOIL := 0
+const RICH := 1
+const SAND := 2
+const GRAVEL := 3
+const MARSH := 4
+const WATER := 5
+
+const T := {
+	SOIL: {"name": "Terre", "c": Color("#705a41"), "cost": 1.0, "fert": 1.0},
+	RICH: {"name": "Terre riche", "c": Color("#5e4a32"), "cost": 1.0, "fert": 1.4},
+	SAND: {"name": "Sable", "c": Color("#c8b788"), "cost": 1.1, "fert": 0.35},
+	GRAVEL: {"name": "Gravier", "c": Color("#8d8577"), "cost": 1.0, "fert": 0.7},
+	MARSH: {"name": "Marais", "c": Color("#55583c"), "cost": 2.2, "fert": 0.9},
+	WATER: {"name": "Eau", "c": Color("#3b5a7a"), "cost": 0.0, "fert": 0.0},
+}
+
+# ---------------------------------------------------------------- armes à distance
+## Armes : dmg = dégâts par tir, range = portée en tuiles, cd = ticks entre
+## tirs, prec = précision de base (0..1), ammo = item de munitions ("" = aucune,
+## arc/arbalette abstraits), tier = niveau pour l'équipement automatique,
+## cost = matériaux de fabrication (vague 3), item = item d'inventaire associé.
+const W_BOW := "bow"
+const W_CROSSBOW := "crossbow"
+const W_PISTOL := "pistol"
+const W_RIFLE := "rifle"
+const W_SNIPER := "sniper"
+const W_GRENADE_LAUNCHER := "grenade_launcher"
+
+const WEAPONS := {
+	W_BOW: {"name": "Arc", "item": "weapon_bow", "dmg": 9.0, "range": 18.0, "cd": 55,
+		"prec": 0.75, "ammo": "", "tier": 1, "cost": {WOOD: 30}},
+	W_CROSSBOW: {"name": "Arbalète", "item": "weapon_crossbow", "dmg": 13.0, "range": 22.0,
+		"cd": 75, "prec": 0.80, "ammo": "", "tier": 2, "cost": {WOOD: 45, STEEL: 5}},
+	W_PISTOL: {"name": "Pistolet", "item": "weapon_pistol", "dmg": 11.0, "range": 16.0,
+		"cd": 35, "prec": 0.72, "ammo": "ammo", "tier": 2, "cost": {STEEL: 30}},
+	W_RIFLE: {"name": "Fusil", "item": "weapon_rifle", "dmg": 16.0, "range": 28.0,
+		"cd": 65, "prec": 0.82, "ammo": "ammo", "tier": 3, "cost": {STEEL: 50, WOOD: 10}},
+	W_SNIPER: {"name": "Fusil de précision", "item": "weapon_sniper", "dmg": 26.0,
+		"range": 40.0, "cd": 110, "prec": 0.90, "ammo": "ammo", "tier": 4, "cost": {STEEL: 70}},
+	W_GRENADE_LAUNCHER: {"name": "Lance-grenades", "item": "weapon_grenade_launcher",
+		"dmg": 20.0, "range": 14.0, "cd": 120, "prec": 0.60, "ammo": "ammo", "tier": 3,
+		"explode": true, "cost": {STEEL: 60}},
+}
+
+## Armes que les pillards peuvent laisser au sol (butin, pondérées).
+const RAIDER_WEAPON_LOOT := [W_BOW, W_BOW, W_CROSSBOW, W_PISTOL, W_RIFLE]
+
+# ---------------------------------------------------------------- objets
+const WOOD := "wood"
+const STONE := "stone"
+const STEEL := "steel"
+const RICE := "rice"
+const POTATO := "potato"
+const CORN := "corn"
+const BERRIES := "berries"
+const MEAT := "meat"
+const MEAL := "meal"
+const SURVIVAL := "survival_meal"
+const FINE_MEAL := "fine_meal"
+const LUXURY_MEAL := "luxury_meal"
+const MED := "herbal_med"
+const MED2 := "proper_med"
+const BANDAGE := "bandage"
+const ROTTEN := "rotten"    # nourriture avariée (issu de la péremption)
+const SILVER := "silver"    # monnaie (utilisée par le commerce, vague 3)
+const AMMO := "ammo"         # munitions des armes à feu
+const MILK := "milk"         # vague 6 : production animale
+const WOOL := "wool"
+const EGG := "egg"
+const LEATHER := "leather"
+
+## cat: ressource | food | meal | med | money. nutrition: remplissage de faim
+## (0..1) si nourriture. rot_days: jours de fraîcheur avant pourrissement.
+## qualifiable: la pile porte une qualité (armes/meubles des vagues suivantes).
+## value: valeur commerciale en argent. heal: PV restaurés par un soin (méd.).
+const ITEMS := {
+	WOOD: {"name": "Bois", "c": Color("#a37b4a"), "stack": 75, "cat": "res", "value": 1.5},
+	STONE: {"name": "Pierre", "c": Color("#9a9a92"), "stack": 75, "cat": "res", "value": 1.2},
+	STEEL: {"name": "Acier", "c": Color("#aab4bd"), "stack": 75, "cat": "res", "value": 3.5},
+	SILVER: {"name": "Argent", "c": Color("#c9cdd2"), "stack": 5000, "cat": "money", "value": 1.0},
+	AMMO: {"name": "Munitions", "c": Color("#d8b45a"), "stack": 75, "cat": "res", "value": 2.2},
+	MILK: {"name": "Lait", "c": Color("#f2f0e4"), "stack": 75, "cat": "food", "nut": 0.09, "raw": true, "rot_days": 8, "value": 2.4},
+	WOOL: {"name": "Laine", "c": Color("#e8e4da"), "stack": 75, "cat": "res", "value": 3.0},
+	EGG: {"name": "Œufs", "c": Color("#efe6c8"), "stack": 75, "cat": "food", "nut": 0.10, "raw": true, "rot_days": 12, "value": 2.8},
+	LEATHER: {"name": "Cuir", "c": Color("#a8815a"), "stack": 75, "cat": "res", "value": 2.6},
+	RICE: {"name": "Riz cru", "c": Color("#d8c27a"), "stack": 75, "cat": "food", "nut": 0.10, "raw": true, "rot_days": 30, "value": 1.8},
+	POTATO: {"name": "Pomme de terre", "c": Color("#c9a874"), "stack": 75, "cat": "food", "nut": 0.11, "raw": true, "rot_days": 30, "value": 1.7},
+	CORN: {"name": "Maïs", "c": Color("#e2c465"), "stack": 75, "cat": "food", "nut": 0.12, "raw": true, "rot_days": 45, "value": 1.6},
+	MEAT: {"name": "Viande crue", "c": Color("#d97a6c"), "stack": 75, "cat": "food", "nut": 0.12, "raw": true, "rot_days": 6, "value": 2.2},
+	BERRIES: {"name": "Baies", "c": Color("#b83a4a"), "stack": 75, "cat": "food", "nut": 0.12, "rot_days": 10, "value": 2.2},
+	MEAL: {"name": "Repas simple", "c": Color("#e0cfa0"), "stack": 10, "cat": "meal", "nut": 0.85, "rot_days": 5, "value": 7.0},
+	SURVIVAL: {"name": "Repas de survie", "c": Color("#dfe8ea"), "stack": 10, "cat": "meal", "nut": 0.90, "rot_days": 15, "value": 9.0},
+	FINE_MEAL: {"name": "Repas fin", "c": Color("#f0dca8"), "stack": 10, "cat": "meal", "nut": 0.90, "rot_days": 5, "value": 15.0},
+	LUXURY_MEAL: {"name": "Repas somptueux", "c": Color("#f6e3b0"), "stack": 10, "cat": "meal", "nut": 0.95, "rot_days": 4, "value": 30.0},
+	MED: {"name": "Médecine herbale", "c": Color("#9fd3a8"), "stack": 25, "cat": "med", "rot_days": 60, "value": 9.0, "heal": 30.0},
+	BANDAGE: {"name": "Bandage de fortune", "c": Color("#d8cbb0"), "stack": 25, "cat": "med", "rot_days": 90, "value": 18.0, "heal": 42.0},
+	MED2: {"name": "Médecine propre", "c": Color("#e8f2ee"), "stack": 25, "cat": "med", "rot_days": 120, "value": 35.0, "heal": 55.0},
+	ROTTEN: {"name": "Nourriture avariée", "c": Color("#6f7a3a"), "stack": 75, "cat": "food", "nut": 0.05, "value": 0.1},
+	"bionic_part": {"name": "Prothèse bionique", "c": Color("#53a6ff"), "stack": 5, "cat": "med", "value": 140.0},
+	"item_shirt_cloth": {"name": "Tunique (tissu)", "c": Color("#7a6a52"), "stack": 5, "cat": "apparel", "apparel": "shirt_cloth", "qualifiable": true, "value": 22.0},
+	"item_pants_cloth": {"name": "Pantalon (tissu)", "c": Color("#5d5748"), "stack": 5, "cat": "apparel", "apparel": "pants_cloth", "qualifiable": true, "value": 20.0},
+	"item_cap_leather": {"name": "Casquette (cuir)", "c": Color("#6d4a2a"), "stack": 5, "cat": "apparel", "apparel": "cap_leather", "qualifiable": true, "value": 28.0},
+	"item_vest_leather": {"name": "Veste (cuir)", "c": Color("#5c3d22"), "stack": 5, "cat": "apparel", "apparel": "vest_leather", "qualifiable": true, "value": 48.0},
+	"weapon_bow": {"name": "Arc", "c": Color("#8a6134"), "stack": 1, "cat": "weapon", "weapon": W_BOW, "qualifiable": true, "value": 120.0},
+	"weapon_crossbow": {"name": "Arbalète", "c": Color("#6d5a2e"), "stack": 1, "cat": "weapon", "weapon": W_CROSSBOW, "qualifiable": true, "value": 220.0},
+	"weapon_pistol": {"name": "Pistolet", "c": Color("#7a828e"), "stack": 1, "cat": "weapon", "weapon": W_PISTOL, "qualifiable": true, "value": 280.0},
+	"weapon_rifle": {"name": "Fusil", "c": Color("#5d6672"), "stack": 1, "cat": "weapon", "weapon": W_RIFLE, "qualifiable": true, "value": 450.0},
+	"weapon_sniper": {"name": "Fusil de précision", "c": Color("#4a5260"), "stack": 1, "cat": "weapon", "weapon": W_SNIPER, "qualifiable": true, "value": 700.0},
+	"weapon_grenade_launcher": {"name": "Lance-grenades", "c": Color("#5a4a3a"), "stack": 1, "cat": "weapon", "weapon": W_GRENADE_LAUNCHER, "qualifiable": true, "value": 500.0},
+}
+
+# ---------------------------------------------------------------- qualité
+## Helpers d'instance (et non static) : ce script est un autoload sans
+## class_name, tous les appels passent par le singleton Defs — des fonctions
+## static appelées via l'instance lèveraient STATIC_CALLED_ON_INSTANCE.
+const QUALITY_NAMES := ["Médiocre", "Correct", "Bon", "Excellent", "Remarquable", "Légendaire"]
+const QUALITY_COLORS := [Color("#9b9b9b"), Color("#c4c4c4"), Color("#7fd16e"),
+	Color("#53a6ff"), Color("#c46bff"), Color("#ffd42a")]
+
+func quality_name(q: int) -> String:
+	return QUALITY_NAMES[clampi(q, 0, 5)] if q >= 0 else ""
+
+func quality_color(q: int) -> Color:
+	return QUALITY_COLORS[clampi(q, 0, 5)] if q >= 0 else Color.WHITE
+
+# ---------------------------------------------------------------- santé : hediffs
+## Modifications de santé par partie du corps. bleed: perte de PV/tick par
+## point de sévérité. dps: dégâts par tick et par sévérité (maladies).
+## pain: contribution à la douleur par sévérité. mood: pensée quand présent.
+const HEDIFFS := {
+	"wound": {"name": "Blessure", "c": Color("#c23b2e"), "bleed": 0.00003, "pain": 1.0},
+	"infection": {"name": "Infection", "c": Color("#b7a24a"), "dps": 0.000012, "pain": 1.5,
+		"grow": 0.00002, "mood": "sick"},
+	"flu": {"name": "Grippe", "c": Color("#9db7c9"), "dps": 0.000008, "pain": 1.0,
+		"grow": 0.00001, "mood": "sick"},
+	"hypothermia": {"name": "Hypothermie", "c": Color("#7db4d9"), "dps": 0.00001, "pain": 0.8,
+		"grow": 0.000008, "mood": "sick"},
+	"heatstroke": {"name": "Coup de chaleur", "c": Color("#e08a30"), "dps": 0.00001, "pain": 0.8,
+		"grow": 0.000008, "mood": "sick"},
+	"food_poisoning": {"name": "Intoxication alimentaire", "c": Color("#8fae5a"), "dps": 0.000006,
+		"pain": 1.2, "grow": 0.0, "mood": "sick"},
+	"scar": {"name": "Cicatrice", "c": Color("#d9b9a2"), "pain": 0.3},
+	"bionic": {"name": "Prothèse bionique", "c": Color("#53a6ff")},
+}
+
+# ---------------------------------------------------------------- plantes
+const P_GRASS := "grass"
+const P_OAK := "oak"
+const P_BIRCH := "birch"
+const P_BERRY := "berry_bush"
+const P_RICE := "rice"
+const P_POTATO_PLANT := "potato_plant"
+const P_CORN_PLANT := "corn_plant"
+const P_HEAL := "healroot"
+
+## kind: grass | tree | bush | crop | wild. days: jours pour croissance complète.
+## yield: objets récoltés à maturité. blocks: bloque le passage.
+## locked_node: recherche nécessaire pour semer (cultures de la vague 3).
+const PLANTS := {
+	P_GRASS: {"name": "Herbe", "kind": "grass", "days": 6.0, "yield": {}, "blocks": false},
+	P_OAK: {"name": "Chêne", "kind": "tree", "days": 22.0, "yield": {WOOD: 32}, "blocks": false},
+	P_BIRCH: {"name": "Bouleau", "kind": "tree", "days": 16.0, "yield": {WOOD: 22}, "blocks": false},
+	P_BERRY: {"name": "Buisson à baies", "kind": "bush", "days": 8.0, "yield": {BERRIES: 9}, "blocks": false, "regrow": true},
+	P_RICE: {"name": "Riz", "kind": "crop", "days": 4.5, "yield": {RICE: 8}, "blocks": false},
+	P_POTATO_PLANT: {"name": "Pomme de terre", "kind": "crop", "days": 5.5, "yield": {POTATO: 9}, "blocks": false, "locked_node": "potato_cultivation"},
+	P_CORN_PLANT: {"name": "Maïs", "kind": "crop", "days": 8.0, "yield": {CORN: 12}, "blocks": false, "locked_node": "corn_cultivation"},
+	P_HEAL: {"name": "Guimauve", "kind": "wild", "days": 10.0, "yield": {MED: 2}, "blocks": false, "regrow": true},
+}
+
+# ---------------------------------------------------------------- bâtiments
+const ROCK := "rock"
+const ORE_STEEL := "ore_steel"
+const B_WALL_WOOD := "wall_wood"
+const B_WALL_STONE := "wall_stone"
+const B_DOOR := "door"
+const B_BED := "bed"
+const B_BED_PRISON := "bed_prison"
+const B_FIRE := "campfire"
+const B_TABLE := "table"
+const B_STOOL := "stool"
+const B_POOL := "pool_table"
+const B_CHESS := "chess_table"
+const B_TV := "tv"
+const B_RESEARCH := "research_bench"
+const B_SARCOPHAGUS := "sarcophagus"   # ruine ancienne fouillable (vague 4)
+const B_CABLE := "cable"               # vague 5 : électricité
+const B_GENERATOR := "generator"
+const B_WIND := "wind_turbine"
+const B_BATTERY := "battery"
+const B_LAMP := "lamp"
+const B_DOOR_AUTO := "door_auto"
+const B_HEATER := "heater"
+const B_COOLER := "cooler"
+const B_FRIDGE := "fridge"
+const B_TURRET := "turret"
+const B_HYDRO := "hydroponics_basin"
+const B_FENCE := "fence"           # vague 6 : enclos
+const B_FENCE_GATE := "fence_gate"
+const B_HIVE := "hive"              # vague 7 : ruche d'insectes
+const B_SCULPTURE := "sculpture"    # vague 9 : sculpture décorative (beauté)
+const BIONIC_PART := "bionic_part"
+const APPAREL_SHIRT := "item_shirt_cloth"
+const APPAREL_PANTS := "item_pants_cloth"
+const APPAREL_CAP := "item_cap_leather"
+const APPAREL_VEST := "item_vest_leather"
+
+## cat: structure | mobilier | naturel. work: ticks de base pour construire/miner.
+## mine: se mine (naturel). yield: ce que le minage rapporte.
+const BUILDINGS := {
+	ROCK: {"name": "Roche", "cat": "naturel", "hp": 200, "blocks": true, "mine": true, "work": 500, "yield": {STONE: 45}, "c": Color("#6f6f68")},
+	ORE_STEEL: {"name": "Acier compacté", "cat": "naturel", "hp": 200, "blocks": true, "mine": true, "work": 700, "yield": {STEEL: 38}, "c": Color("#8f9aa6")},
+	B_WALL_WOOD: {"name": "Mur en bois", "cat": "structure", "hp": 150, "blocks": true, "work": 180, "cost": {WOOD: 5}, "c": Color("#8a6134")},
+	B_WALL_STONE: {"name": "Mur de pierre", "cat": "structure", "hp": 320, "blocks": true, "work": 320, "cost": {STONE: 5}, "c": Color("#8e8e86")},
+	B_DOOR: {"name": "Porte", "cat": "structure", "hp": 120, "blocks": false, "door": true, "work": 200, "cost": {WOOD: 4}, "c": Color("#7a5a30")},
+	B_BED: {"name": "Lit", "cat": "mobilier", "hp": 90, "blocks": false, "bed": true, "qualifiable": true, "beauty": 5.0, "work": 260, "cost": {WOOD: 8}, "c": Color("#b03030")},
+	B_BED_PRISON: {"name": "Lit de prison", "cat": "mobilier", "hp": 90, "blocks": false, "bed": true, "prison": true, "work": 300, "cost": {WOOD: 10, STONE: 4}, "c": Color("#c06a20")},
+	B_FIRE: {"name": "Feu de camp", "cat": "mobilier", "hp": 80, "blocks": false, "fire": true, "cook": true, "work": 150, "cost": {WOOD: 2}, "c": Color("#e08a30")},
+	B_TABLE: {"name": "Table", "cat": "mobilier", "hp": 100, "blocks": false, "qualifiable": true, "beauty": 4.0, "work": 300, "cost": {WOOD: 8}, "c": Color("#9a713d")},
+	B_STOOL: {"name": "Tabouret", "cat": "mobilier", "hp": 60, "blocks": false, "qualifiable": true, "beauty": 2.0, "work": 120, "cost": {WOOD: 2}, "c": Color("#8a6134")},
+	B_POOL: {"name": "Table de billard", "cat": "mobilier", "hp": 90, "blocks": false, "joy": true, "joy_rate": 0.011, "thought": "played_pool", "qualifiable": true, "beauty": 10.0, "work": 420, "cost": {WOOD: 30}, "c": Color("#2e7d4f"), "locked_node": "recreation_room"},
+	B_CHESS: {"name": "Échiquier", "cat": "mobilier", "hp": 70, "blocks": false, "joy": true, "joy_rate": 0.009, "thought": "played_chess", "qualifiable": true, "beauty": 7.0, "work": 300, "cost": {WOOD: 12, STONE: 4}, "c": Color("#c8c2b4")},
+	B_TV: {"name": "Télévision", "cat": "mobilier", "hp": 60, "blocks": false, "joy": true, "joy_rate": 0.013, "thought": "watched_tv", "qualifiable": true, "beauty": 8.0, "work": 380, "cost": {STEEL: 25, WOOD: 6}, "c": Color("#4a4e55"), "locked_node": "basic_electronics"},
+	B_RESEARCH: {"name": "Banc de recherche", "cat": "mobilier", "hp": 100, "blocks": false, "research": true, "work": 900, "cost": {WOOD: 30, STONE: 10}, "c": Color("#7a6a9a")},
+	B_SARCOPHAGUS: {"name": "Sarcophage ancien", "cat": "mobilier", "hp": 100, "blocks": false,
+		"loot": true, "ruin": true, "work": 420, "c": Color("#5a5348")},
+	# --- vague 5 : électricité (power : {produce|consume|battery|cable},
+	#     peut se combiner avec door/light/turret/hydro pour les comportements)
+	B_CABLE: {"name": "Câble électrique", "cat": "structure", "hp": 60, "blocks": false,
+		"work": 40, "cost": {STEEL: 1}, "power": {"cable": true}, "c": Color("#4c5668"),
+		"locked_node": "basic_electricity"},
+	B_GENERATOR: {"name": "Générateur à bois", "cat": "structure", "hp": 100, "blocks": true,
+		"work": 800, "cost": {STEEL: 20}, "power": {"produce": 1000}, "fuel_max": 25.0,
+		"fuel_item": WOOD, "c": Color("#a8845a"), "locked_node": "basic_electricity"},
+	B_WIND: {"name": "Éolienne", "cat": "structure", "hp": 120, "blocks": true,
+		"work": 1200, "cost": {STEEL: 40, WOOD: 15}, "power": {"produce": 400},
+		"c": Color("#cdd8e2"), "locked_node": "basic_electricity"},
+	B_BATTERY: {"name": "Accumulateur", "cat": "structure", "hp": 80, "blocks": true,
+		"work": 500, "cost": {STEEL: 25}, "power": {"battery": 2000}, "c": Color("#3e4e56"),
+		"locked_node": "batteries"},
+	B_LAMP: {"name": "Lampe", "cat": "mobilier", "hp": 40, "blocks": false,
+		"work": 150, "cost": {STEEL: 6}, "power": {"consume": 30, "light": true},
+		"c": Color("#e8d890"), "locked_node": "basic_electricity"},
+	B_DOOR_AUTO: {"name": "Porte automatique", "cat": "structure", "hp": 120, "blocks": false,
+		"door": true, "work": 260, "cost": {WOOD: 4, STEEL: 2},
+		"power": {"consume": 10}, "c": Color("#6a7a86"), "locked_node": "basic_electricity"},
+	B_HEATER: {"name": "Chauffage", "cat": "structure", "hp": 70, "blocks": true,
+		"work": 300, "cost": {STEEL: 12, WOOD: 8}, "power": {"consume": 80},
+		"c": Color("#d07a4a"), "locked_node": "basic_electricity"},
+	B_COOLER: {"name": "Climatiseur", "cat": "structure", "hp": 70, "blocks": true,
+		"work": 300, "cost": {STEEL: 15}, "power": {"consume": 100},
+		"c": Color("#6ab0c8"), "locked_node": "refrigeration"},
+	B_FRIDGE: {"name": "Réfrigérateur", "cat": "structure", "hp": 90, "blocks": true,
+		"work": 600, "cost": {STEEL: 30, WOOD: 10}, "power": {"consume": 120},
+		"c": Color("#d8e2e8"), "locked_node": "refrigeration"},
+	B_TURRET: {"name": "Tourelle automatique", "cat": "structure", "hp": 140, "blocks": true,
+		"work": 700, "cost": {STEEL: 45}, "power": {"consume": 150, "turret": true},
+		"range": 9.0, "dmg": 14.0, "cd": 80, "prec": 0.72, "ammo_max": 40, "ammo_item": AMMO,
+		"c": Color("#7a8a96"), "locked_node": "powered_defense"},
+	B_HYDRO: {"name": "Bassin hydroponique", "cat": "structure", "hp": 80, "blocks": true,
+		"work": 400, "cost": {STEEL: 20, WOOD: 10}, "power": {"consume": 60},
+		"hydro": true, "c": Color("#5aa89a"), "locked_node": "hydroponics"},
+	# --- vague 6 : enclos à bétail (fence bloque tout sauf la porte ; les
+	#     animaux apprivoisés restent dans les zones d'enclos par eux-mêmes)
+	B_FENCE: {"name": "Clôture", "cat": "structure", "hp": 65, "blocks": true,
+		"work": 60, "cost": {WOOD: 2}, "c": Color("#9a7a4e"), "fence": true},
+	B_FENCE_GATE: {"name": "Porte de clôture", "cat": "structure", "hp": 60,
+		"blocks": false, "door": true, "work": 90, "cost": {WOOD: 3},
+		"c": Color("#8a6a40"), "fence": true},
+	# --- vague 7 : ruche d'insectes (spawn par infestation, indestructible au
+	#     minage — on la détruit au combat)
+	B_HIVE: {"name": "Ruche d'insectes", "cat": "naturel", "hp": 180, "blocks": true,
+		"work": 900, "hive": true, "c": Color("#c8b46a"), "insect": true},
+	B_SCULPTURE: {"name": "Sculpture", "cat": "mobilier", "hp": 110, "blocks": false,
+		"work": 550, "cost": {STONE: 12, WOOD: 8}, "qualifiable": true, "beauty": 18.0,
+		"c": Color("#c8bea8")},
+}
+
+## Butin possible d'un sarcophage fouillé (chance indépendante par entrée).
+const RUIN_LOOT := [
+	{SILVER: [30, 80], "chance": 1.0},
+	{STEEL: [15, 40], "chance": 0.6},
+	{MED: [2, 6], "chance": 0.5},
+	{AMMO: [15, 35], "chance": 0.4},
+	{MED2: [1, 3], "chance": 0.18},
+]
+const RUIN_TRAP_CHANCE := 0.18   # piège ancien : explosion à la fouille
+
+## Bâtiments proposés dans le menu Architecte, par catégorie.
+## (hud filtre par recherche : locked_node non débloqué → grisé/absent.)
+const BUILD_MENU := [
+	{"label": "Structure", "items": [B_WALL_WOOD, B_WALL_STONE, B_DOOR, B_DOOR_AUTO, B_FENCE, B_FENCE_GATE]},
+	{"label": "Mobilier", "items": [B_BED, B_BED_PRISON, B_TABLE, B_STOOL, B_FIRE, B_POOL, B_CHESS, B_TV, B_LAMP, B_SCULPTURE]},
+	{"label": "Production", "items": [B_RESEARCH]},
+	{"label": "Électricité", "items": [B_CABLE, B_GENERATOR, B_WIND, B_BATTERY, B_HEATER,
+		B_COOLER, B_FRIDGE, B_TURRET, B_HYDRO]},
+]
+
+# ---------------------------------------------------------------- compétences & métiers
+const SK_BUILD := "construction"
+const SK_MINE := "mining"
+const SK_PLANT := "plants"
+const SK_COOK := "cooking"
+const SK_MELEE := "melee"
+const SK_SHOOT := "shooting"
+const SK_MED := "medicine"
+const SK_INTELLECT := "intellectual"
+const SK_ANIMALS := "animals"
+
+const SKILLS := {
+	SK_BUILD: "Construction",
+	SK_MINE: "Minage",
+	SK_PLANT: "Plantes",
+	SK_COOK: "Cuisine",
+	SK_MELEE: "Mêlée",
+	SK_SHOOT: "Tir",
+	SK_MED: "Médecine",
+	SK_INTELLECT: "Intellect",
+	SK_ANIMALS: "Animaux",
+}
+
+## Métiers (onglet Travail). skill: compétence utilisée (null = aucune).
+const WORK_HAUL := "hauling"
+const WORK_BUILD := "construction"
+const WORK_GROW := "growing"
+const WORK_CUT := "cutting"
+const WORK_MINE := "mining"
+const WORK_COOK := "cooking"
+const WORK_HUNT := "hunting"
+const WORK_DOCTOR := "doctoring"
+const WORK_DEFENSE := "defense"
+const WORK_CRAFT := "crafting"
+const WORK_RESEARCH := "researching"
+const WORK_FIREFIGHT := "firefighting"
+const WORK_ANIMALS := "handling"
+
+const WORKS := {
+	WORK_DEFENSE: {"name": "Défense", "skill": SK_MELEE},
+	WORK_DOCTOR: {"name": "Médecine", "skill": SK_MED},
+	WORK_FIREFIGHT: {"name": "Lutte anti-incendie", "skill": SK_PLANT},
+	WORK_HAUL: {"name": "Manutention", "skill": null},
+	WORK_BUILD: {"name": "Construction", "skill": SK_BUILD},
+	WORK_GROW: {"name": "Agriculture", "skill": SK_PLANT},
+	WORK_CUT: {"name": "Coupe", "skill": SK_PLANT},
+	WORK_MINE: {"name": "Minage", "skill": SK_MINE},
+	WORK_COOK: {"name": "Cuisine", "skill": SK_COOK},
+	WORK_RESEARCH: {"name": "Recherche", "skill": SK_INTELLECT},
+	WORK_CRAFT: {"name": "Fabrication", "skill": SK_BUILD},
+	WORK_HUNT: {"name": "Chasse", "skill": SK_SHOOT},
+	WORK_ANIMALS: {"name": "Animaux", "skill": SK_ANIMALS},
+}
+
+## Ordre de vérification : la défense passe en premier à priorité égale, et
+## la lutte anti-incendie avant tout le reste (comme RimWorld).
+const WORK_ORDER := [WORK_DEFENSE, WORK_DOCTOR, WORK_FIREFIGHT, WORK_HAUL, WORK_BUILD,
+	WORK_GROW, WORK_CUT, WORK_MINE, WORK_COOK, WORK_RESEARCH, WORK_CRAFT, WORK_HUNT,
+	WORK_ANIMALS]
+
+# ---------------------------------------------------------------- recettes (bills)
+## Fabrication aux postes de travail (bills). bench: bâtiment requis,
+## skill: compétence progressée, work: ticks de base, in/out: ingrédients et
+## produits, requires: nœud de recherche, qualifiable: la sortie porte une
+## qualité (f(compétence + inspiration)).
+const RECIPES := {
+	"meal": {"name": "Repas simple (riz)", "bench": B_FIRE, "skill": SK_COOK,
+		"work": 650.0, "in": {RICE: 3}, "out": {MEAL: 1}},
+	"meal_meat": {"name": "Repas simple (viande)", "bench": B_FIRE, "skill": SK_COOK,
+		"work": 650.0, "in": {MEAT: 3}, "out": {MEAL: 1}},
+	"survival_meal": {"name": "Repas de survie", "bench": B_FIRE, "skill": SK_COOK,
+		"work": 800.0, "in": {RICE: 5}, "out": {SURVIVAL: 1}, "requires": "packaged_meals"},
+	"fine_meal": {"name": "Repas fin", "bench": B_FIRE, "skill": SK_COOK,
+		"work": 900.0, "in": {MEAL: 1, BERRIES: 2}, "out": {FINE_MEAL: 1}, "requires": "fine_cooking"},
+	"luxury_meal": {"name": "Repas somptueux", "bench": B_FIRE, "skill": SK_COOK,
+		"work": 1400.0, "in": {FINE_MEAL: 1, BERRIES: 3}, "out": {LUXURY_MEAL: 1}, "requires": "lavish_cooking"},
+	"bandage": {"name": "Bandage de fortune", "bench": B_TABLE, "skill": SK_MED,
+		"work": 700.0, "in": {MED: 1, BERRIES: 2}, "out": {BANDAGE: 1}, "requires": "bandage_making"},
+	"proper_medicine": {"name": "Médecine propre", "bench": B_TABLE, "skill": SK_MED,
+		"work": 1200.0, "in": {MED: 2, BERRIES: 3}, "out": {MED2: 1}, "requires": "industrial_medicine"},
+	"ammo": {"name": "Munitions (×10)", "bench": B_TABLE, "skill": SK_BUILD,
+		"work": 450.0, "in": {STEEL: 2}, "out": {AMMO: 10}, "requires": "gunsmithing"},
+	"bow": {"name": "Arc", "bench": B_TABLE, "skill": SK_BUILD, "qualifiable": true,
+		"work": 900.0, "in": {WOOD: 30}, "out": {"weapon_bow": 1}, "requires": "bowmaking"},
+	"crossbow": {"name": "Arbalète", "bench": B_TABLE, "skill": SK_BUILD, "qualifiable": true,
+		"work": 1200.0, "in": {WOOD: 45, STEEL: 5}, "out": {"weapon_crossbow": 1}, "requires": "crossbow_making"},
+	"pistol": {"name": "Pistolet", "bench": B_TABLE, "skill": SK_BUILD, "qualifiable": true,
+		"work": 1400.0, "in": {STEEL: 30}, "out": {"weapon_pistol": 1}, "requires": "gunsmithing"},
+	"rifle": {"name": "Fusil", "bench": B_TABLE, "skill": SK_BUILD, "qualifiable": true,
+		"work": 1800.0, "in": {STEEL: 50, WOOD: 10}, "out": {"weapon_rifle": 1}, "requires": "advanced_gunsmithing"},
+	"sniper": {"name": "Fusil de précision", "bench": B_TABLE, "skill": SK_BUILD, "qualifiable": true,
+		"work": 2200.0, "in": {STEEL: 70}, "out": {"weapon_sniper": 1}, "requires": "sniper_optics"},
+	"grenade_launcher": {"name": "Lance-grenades", "bench": B_TABLE, "skill": SK_BUILD, "qualifiable": true,
+		"work": 2000.0, "in": {STEEL: 60}, "out": {"weapon_grenade_launcher": 1}, "requires": "advanced_gunsmithing"},
+	# couture & prothèses (vague 9)
+	"tailor_shirt": {"name": "Tunique en laine", "bench": B_TABLE, "skill": SK_BUILD, "qualifiable": true,
+		"work": 600.0, "in": {WOOL: 6}, "out": {APPAREL_SHIRT: 1}},
+	"tailor_pants": {"name": "Pantalon en laine", "bench": B_TABLE, "skill": SK_BUILD, "qualifiable": true,
+		"work": 550.0, "in": {WOOL: 5}, "out": {APPAREL_PANTS: 1}},
+	"tailor_cap": {"name": "Casquette en cuir", "bench": B_TABLE, "skill": SK_BUILD, "qualifiable": true,
+		"work": 500.0, "in": {LEATHER: 5}, "out": {APPAREL_CAP: 1}},
+	"tailor_vest": {"name": "Veste en cuir", "bench": B_TABLE, "skill": SK_BUILD, "qualifiable": true,
+		"work": 900.0, "in": {LEATHER: 10}, "out": {APPAREL_VEST: 1}},
+	"craft_bionic": {"name": "Prothèse bionique", "bench": B_TABLE, "skill": SK_INTELLECT,
+		"work": 1600.0, "in": {STEEL: 25, MED2: 1}, "out": {BIONIC_PART: 1}, "requires": "industrial_medicine"},
+}
+
+# ---------------------------------------------------------------- recherche
+## Arbre condensé (~22 nœuds en 7 branches) : coût en points de travail
+## Intellect. requires: prérequis ; la branche Électricité gate les
+## bâtiments de la vague 5 (déverrouillage automatique à leur arrivée).
+const RESEARCH_TREE := {
+	# Cuisine
+	"fine_cooking": {"name": "Cuisine raffinée", "branch": "Cuisine", "cost": 900,
+		"desc": "Repas fins qui remontent le moral (+12)."},
+	"lavish_cooking": {"name": "Gastronomie", "branch": "Cuisine", "cost": 2200,
+		"requires": ["fine_cooking"], "desc": "Repas somptueux (+20 d'humeur)."},
+	"packaged_meals": {"name": "Conservation", "branch": "Cuisine", "cost": 1500,
+		"desc": "Repas de survie à longue conservation (15 j)."},
+	# Agriculture
+	"potato_cultivation": {"name": "Pomme de terre", "branch": "Agriculture", "cost": 800,
+		"desc": "Nouvelle culture robuste."},
+	"corn_cultivation": {"name": "Maïs", "branch": "Agriculture", "cost": 1400,
+		"requires": ["potato_cultivation"], "desc": "Culture lente mais généreuse."},
+	"fertilization": {"name": "Fertilisation", "branch": "Agriculture", "cost": 2400,
+		"requires": ["corn_cultivation"], "desc": "Les cultures poussent 15 % plus vite."},
+	# Médecine
+	"bandage_making": {"name": "Pansements", "branch": "Médecine", "cost": 1000,
+		"desc": "Bandages de fortune : soins à 42 PV."},
+	"industrial_medicine": {"name": "Médecine industrielle", "branch": "Médecine", "cost": 2400,
+		"requires": ["bandage_making"], "desc": "Médecine propre : soins à 55 PV."},
+	# Armes
+	"bowmaking": {"name": "Arcourerie", "branch": "Armes", "cost": 600,
+		"desc": "Fabriquer des arcs (30 bois)."},
+	"crossbow_making": {"name": "Arbalètes", "branch": "Armes", "cost": 1300,
+		"requires": ["bowmaking"], "desc": "Fabriquer des arbalètes."},
+	"gunsmithing": {"name": "Armurerie", "branch": "Armes", "cost": 2600,
+		"requires": ["crossbow_making"], "desc": "Pistolets et munitions."},
+	"advanced_gunsmithing": {"name": "Armurerie avancée", "branch": "Armes", "cost": 3800,
+		"requires": ["gunsmithing"], "desc": "Fusils et lance-grenades."},
+	"sniper_optics": {"name": "Optique de précision", "branch": "Armes", "cost": 4600,
+		"requires": ["advanced_gunsmithing"], "desc": "Fusils de précision."},
+	# Loisir
+	"recreation_room": {"name": "Salle de détente", "branch": "Loisir", "cost": 1100,
+		"desc": "Table de billard (loisir amélioré)."},
+	"basic_electronics": {"name": "Électronique de base", "branch": "Loisir", "cost": 2600,
+		"requires": ["recreation_room"], "desc": "Télévision (loisir ++)."},
+	# Commerce
+	"trade_negotiation": {"name": "Négociation", "branch": "Commerce", "cost": 1200,
+		"desc": "Meilleurs prix avec les caravanes (±10 %)."},
+	"orbital_beacon": {"name": "Balise orbitale", "branch": "Commerce", "cost": 2400,
+		"requires": ["trade_negotiation"], "desc": "Appeler un marchand orbital (100 argent)."},
+	# Électricité (gate de la vague 5 : déverrouillage automatique des bâtiments)
+	"basic_electricity": {"name": "Électricité de base", "branch": "Électricité", "cost": 1800,
+		"requires": ["basic_electronics"], "desc": "Générateurs et câbles (vague 5)."},
+	"batteries": {"name": "Accumulateurs", "branch": "Électricité", "cost": 2800,
+		"requires": ["basic_electricity"], "desc": "Batteries (vague 5)."},
+	"refrigeration": {"name": "Réfrigération", "branch": "Électricité", "cost": 3600,
+		"requires": ["batteries"], "desc": "Frigo : péremption ralentie ×10 (vague 5)."},
+	"powered_defense": {"name": "Défense motorisée", "branch": "Électricité", "cost": 4400,
+		"requires": ["batteries"], "desc": "Tourelles automatiques (vague 5)."},
+	"hydroponics": {"name": "Hydroponie", "branch": "Électricité", "cost": 5200,
+		"requires": ["refrigeration"], "desc": "Cultures hors-sol (vague 5)."},
+}
+
+# ---------------------------------------------------------------- factions
+## goodwill : -100 (guerre) à +100 (alliée). Les raids viennent des factions
+## hostiles ; les caravanes des factions neutres/amies.
+const FACTIONS := {
+	"pirates": {"name": "Pirates des Terres Rouges", "hostile": true,
+		"start_goodwill": -60.0, "c": Color(0.55, 0.18, 0.14)},
+	"tribe": {"name": "Tribu de la Rivière", "hostile": false,
+		"start_goodwill": 20.0, "c": Color(0.42, 0.55, 0.32)},
+	"merchants": {"name": "Ligue des Colporteurs", "hostile": false,
+		"start_goodwill": 40.0, "c": Color(0.75, 0.62, 0.30)},
+	"empire": {"name": "Ancien Empire", "hostile": false,
+		"start_goodwill": 0.0, "c": Color(0.48, 0.36, 0.60)},
+}
+
+# ---------------------------------------------------------------- traits de personnalité
+## Effets : mood_offset = humeur permanente ; work_mult / move_mult = vitesse de
+## travail / déplacement ; break_shift = seuil de crise mentale décalé (négatif =
+## plus résistant) ; hunger_mult = faim plus rapide ; social_bonus / social_malus
+## = poids des interactions positives/négatives ; conflicts = traits incompatibles.
+const TRAITS := {
+	"sanguine": {"name": "Sanguin", "desc": "Voit toujours le bon côté des choses.", "mood_offset": 12.0},
+	"optimist": {"name": "Optimiste", "desc": "Aborde la vie avec le sourire.", "mood_offset": 8.0},
+	"pessimist": {"name": "Pessimiste", "desc": "S'attend toujours au pire.", "mood_offset": -8.0},
+	"depressive": {"name": "Dépressif", "desc": "Vit sous une chape de plomb.", "mood_offset": -12.0,
+		"conflicts": ["sanguine", "optimist"]},
+	"hardworker": {"name": "Travailleur acharné", "desc": "En fait toujours davantage.", "work_mult": 1.15,
+		"conflicts": ["lazy"]},
+	"lazy": {"name": "Paresseux", "desc": "Évite l'effort autant que possible.", "work_mult": 0.85},
+	"jogger": {"name": "Coureur", "desc": "Se déplace plus vite que les autres.", "move_mult": 1.18},
+	"brave": {"name": "Brave", "desc": "Tiendra bon face au danger.", "break_shift": -10.0,
+		"conflicts": ["coward"]},
+	"coward": {"name": "Lâche", "desc": "Fuit dès que les choses tournent mal.", "break_shift": 10.0},
+	"kind": {"name": "Bienveillant", "desc": "Complimente volontiers ses compagnons.", "social_bonus": 2.0,
+		"social_malus": 0.3, "conflicts": ["abrasive"]},
+	"abrasive": {"name": "Rude", "desc": "Ses remarques piquent plus qu'elles ne flattent.", "social_bonus": 0.3,
+		"social_malus": 2.2},
+	"gourmand": {"name": "Gourmand", "desc": "Aime manger… souvent.", "hunger_mult": 1.25, "mood_offset": 2.0},
+	"pyromaniac": {"name": "Pyromane", "desc": "Aime regarder les flammes. Un peu trop.",
+		"mood_offset": 2.0, "fire_break": true},
+	"night_owl": {"name": "Oiseau de nuit", "desc": "Plein d'énergie une la nuit tombée.", "night_owl": true},
+	"iron_will": {"name": "Volonté de fer", "desc": "Ne cède que très rarement à la panique.",
+		"break_shift": -12.0, "conflicts": ["nervous"]},
+	"nervous": {"name": "Nerveux", "desc": "Cède vite à la panique.", "break_shift": 12.0},
+}
+
+# ---------------------------------------------------------------- histoires (backstories)
+## skills : bonus de départ ; passion : compétence aimée (chance de passion
+## majeure) ; traits_forced : traits possédus ; work_ban : métier jamais priorisé.
+const BACKSTORIES := {
+	"orphan": {"name": "Enfant des rues", "desc": "A grandi seul, à fouiller et survivre.",
+		"skills": {SK_PLANT: 2, SK_MELEE: 1}, "passion": SK_PLANT},
+	"soldier": {"name": "Ancien soldat", "desc": "A servi dans une milice perdue depuis longtemps.",
+		"skills": {SK_SHOOT: 3, SK_MELEE: 2}, "passion": SK_SHOOT, "traits_forced": ["brave"]},
+	"farmer": {"name": "Fermier itinérant", "desc": "A labouré des terres sur trois continents.",
+		"skills": {SK_PLANT: 3, SK_COOK: 1}, "passion": SK_PLANT},
+	"healer": {"name": "Guérisseuse de village", "desc": "Soignait avec des herbes et des prières.",
+		"skills": {SK_MED: 4}, "passion": SK_MED, "traits_forced": ["kind"]},
+	"hunter": {"name": "Traqueur des bois", "desc": "Vivait des forêts et de leur gibier.",
+		"skills": {SK_SHOOT: 2, SK_PLANT: 2}, "passion": SK_SHOOT},
+	"miner": {"name": "Mineur de fond", "desc": "A passé dix ans sous la terre.",
+		"skills": {SK_MINE: 4}, "passion": SK_MINE},
+	"smith": {"name": "Apprenti forgeron", "desc": "Sait faire tenir un mur debout.",
+		"skills": {SK_BUILD: 3, SK_MINE: 1}, "passion": SK_BUILD},
+	"chef": {"name": "Cuisinier de garnison", "desc": "Nourrissait cinquante bouches par jour.",
+		"skills": {SK_COOK: 4}, "passion": SK_COOK},
+	"merchant": {"name": "Colporteur", "desc": "A vendu de tout, un peu partout.",
+		"skills": {SK_COOK: 1, SK_BUILD: 1}, "passion": SK_COOK},
+	"brawler": {"name": "Bagarreur de taverne", "desc": "Encaisse mieux qu'il ne réfléchit.",
+		"skills": {SK_MELEE: 3}, "passion": SK_MELEE, "traits_forced": ["abrasive"]},
+}
+
+# ---------------------------------------------------------------- crises mentales
+## severity : minor (humeur < seuil) ou major (humeur < seuil - 10).
+## duration : durée en ticks. can : condition supplémentaire (pyromanie).
+const MENTAL_BREAKS := {
+	"wander_sad": {"name": "Errance triste", "severity": "minor", "duration": 15000,
+		"desc": "Erre sans but, l'esprit vide."},
+	"hide": {"name": "Repli", "severity": "minor", "duration": 12000,
+		"desc": "Se réfugie et refuse de bouger."},
+	"binge": {"name": "Beuverie", "severity": "minor", "duration": 18000,
+		"desc": "Boit tout ce qu'il trouve pour oublier."},
+	"berserk": {"name": "Furie meurtrière", "severity": "major", "duration": 12000,
+		"desc": "Attaque tout le monde autour de lui !"},
+	"pyromania": {"name": "Pyromanie", "severity": "major", "duration": 9000,
+		"desc": "Met le feu à ce qui l'entoure !", "can": "pyromaniac"},
+	"sadistic": {"name": "Rage sadique", "severity": "major", "duration": 11000,
+		"desc": "S'en prend au colon le plus affaibli."},
+}
+
+# ---------------------------------------------------------------- vêtements (apparel)
+## Slots : head / torso / legs. armor = part des dégâts absorbée. hp = usure.
+## insulate = isolation thermique (°C) contre le froid (vague 4).
+const APPAREL := {
+	"shirt_cloth": {"name": "Tunique de toile", "slot": "torso", "armor": 0.06, "hp": 60.0, "insulate": 1.5, "c": Color("#7a6a52")},
+	"pants_cloth": {"name": "Pantalon de toile", "slot": "legs", "armor": 0.05, "hp": 60.0, "insulate": 1.5, "c": Color("#5d5748")},
+	"cap_leather": {"name": "Casquette de cuir", "slot": "head", "armor": 0.10, "hp": 45.0, "insulate": 2.0, "c": Color("#6d4a2a")},
+	"vest_leather": {"name": "Veste de cuir", "slot": "torso", "armor": 0.16, "hp": 80.0, "insulate": 3.5, "c": Color("#5c3d22")},
+}
+
+## Partie du corps -> slot de vêtement qui la protège.
+const PART_TO_SLOT := {
+	"head": "head", "torso": "torso", "arm_l": "torso", "arm_r": "torso",
+	"leg_l": "legs", "leg_r": "legs", "eye_l": "head", "eye_r": "head",
+}
+
+## Tenues configurables (vague 8 — onglet Assign / Tenues).
+## req : pièces requises dans Pawn.apparel ; gate_work : métier bloqué si tenue incomplète.
+const OUTFITS := {
+	"anything": {"name": "Libre", "desc": "Aucune contrainte vestimentaire.", "req": [], "gate_work": ""},
+	"worker": {"name": "Ouvrier", "desc": "Tunique et pantalon de toile.", "req": ["shirt_cloth", "pants_cloth"], "gate_work": ""},
+	"soldier": {"name": "Combattant", "desc": "Veste et casquette de cuir (requises pour le combat).", "req": ["vest_leather", "cap_leather"], "gate_work": WORK_DEFENSE},
+	"medic": {"name": "Secouriste", "desc": "Tunique de toile (requise pour soigner).", "req": ["shirt_cloth"], "gate_work": WORK_DOCTOR},
+}
+
+# ---------------------------------------------------------------- pensées (humeur)
+const THOUGHTS := {
+	"ate_meal": {"name": "A mangé un bon repas", "mood": 6},
+	"ate_survival": {"name": "A mangé un repas de survie", "mood": 3},
+	"ate_raw": {"name": "A mangé de la nourriture crue", "mood": -6},
+	"ate_berries": {"name": "A mangé des baies", "mood": -2},
+	"slept_bed": {"name": "A dormi dans un lit", "mood": 5},
+	"slept_ground": {"name": "A dormi à même le sol", "mood": -6},
+	"built_something": {"name": "Fierté de bâtisseur", "mood": 2},
+	"harvested": {"name": "Satisfait d'une bonne récolte", "mood": 2},
+	"hunted": {"name": "A abattu du gibier", "mood": 2},
+	"cooked": {"name": "A préparé de bons repas", "mood": 2},
+	"mined": {"name": "Travail de mine accompli", "mood": 1},
+	"chopped": {"name": "Bois abattu", "mood": 1},
+	"hungry": {"name": "Affamé", "mood": -12},
+	"tired": {"name": "Épuisé", "mood": -8},
+	"no_food": {"name": "Aucune nourriture disponible", "mood": -15},
+	"wounded": {"name": "Blessé au combat", "mood": -8},
+	"tended": {"name": "A été soigné", "mood": 6},
+	"won_fight": {"name": "A vaincu un pillard", "mood": 5},
+	"raid_fear": {"name": "Un raid a eu lieu", "mood": -5},
+	"ate_rotten": {"name": "A mangé de la nourriture avariée", "mood": -9},
+	"ate_fine_meal": {"name": "A savouré un repas fin", "mood": 12},
+	"ate_luxury": {"name": "A festoyé d'un repas somptueux", "mood": 20},
+	"crafted": {"name": "Fierté d'artisan", "mood": 3},
+	"traded": {"name": "A conclu une bonne affaire", "mood": 4},
+	"in_pain": {"name": "Souffre le martyre", "mood": -7},
+	"sick": {"name": "Se sent malade", "mood": -8},
+	"recruited": {"name": "A rejoint la colonie", "mood": 8},
+	# --- vague 2 : profondeur sociale, loisir, crises
+	"bored": {"name": "Rongé par l'ennui", "mood": -8},
+	"entertained": {"name": "Bien diverti", "mood": 5},
+	"played_pool": {"name": "A joué au billard", "mood": 8},
+	"played_chess": {"name": "A disputé une partie d'échecs", "mood": 7},
+	"watched_tv": {"name": "A regardé la télévision", "mood": 6},
+	"hangover": {"name": "Gueule de bois", "mood": -6},
+	"chatted": {"name": "A discuté avec un compagnon", "mood": 2},
+	"complimented": {"name": "A reçu un compliment", "mood": 4},
+	"insulted": {"name": "S'est fait insulter", "mood": -5},
+	"flirted": {"name": "A flirté", "mood": 4},
+	"friendship": {"name": "S'est fait un ami proche", "mood": 6},
+	"rivalry": {"name": "Déteste un compagnon", "mood": -6},
+	"love": {"name": "Est amoureux", "mood": 9},
+	"married": {"name": "S'est marié !", "mood": 12},
+	"broke_up": {"name": "A rompu", "mood": -9},
+	"grieved": {"name": "Pleure un ami disparu", "mood": -10},
+	"grieved_spouse": {"name": "A perdu son âme sœur", "mood": -16},
+	"on_fire_mood": {"name": "A admiré les flammes", "mood": 5},
+	# --- vague 4 : environnement (climat)
+	"too_cold": {"name": "Caille ici…", "mood": -8},
+	"too_hot": {"name": "Une chaleur écrasante", "mood": -6},
+	"drenched": {"name": "Trempé jusqu'aux os", "mood": -4},
+	"storm_fear": {"name": "Le tonnerre gronde", "mood": -3},
+	"looted_treasure": {"name": "A mis au jour un trésor ancien", "mood": 6},
+	# --- vague 6 : animaux
+	"nuzzled": {"name": "Un animal est venu le câliner", "mood": 4},
+	"bonded": {"name": "A un compagnon à quatre pattes", "mood": 5},
+	"butchered_friend": {"name": "A perdu un compagnon abattu", "mood": -6},
+	"tamed_animal": {"name": "Fierté de dresseur", "mood": 4},
+	"manhunter_fear": {"name": "Des bêtes enragées rôdent", "mood": -6},
+	"newborn_animal": {"name": "Une naissance à l'enclos !", "mood": 5},
+	# --- vague 7 : menaces avancées
+	"executed_prisoner": {"name": "A exécuté un prisonnier", "mood": -5},
+	"sold_prisoner": {"name": "A vendu un prisonnier", "mood": -4},
+	"infestation_fear": {"name": "Des insectes grouillent sous terre", "mood": -6},
+	"siege_fear": {"name": "Sous le feu d'un siège", "mood": -5},
+	# --- vague 9 : beauté, médecine avancée
+	"beautiful_room": {"name": "Cadre intérieur remarquable", "mood": 4},
+	"installed_bionic": {"name": "Corps augmenté par une prothèse", "mood": 5},
+}
+
+# ---------------------------------------------------------------- pillards (raids)
+## Types de raids (vague 7).
+const RAID_TYPES := {
+	"melee": {"name": "Assaut", "desc": "Pillards au corps à corps."},
+	"snipers": {"name": "Tireurs d'élite", "desc": "Équipés d'arcs et de fusils à longue portée."},
+	"sappers": {"name": "Sapeurs", "desc": "Équipés d'explosifs pour éventrer les murs."},
+	"siege": {"name": "Siège au mortier", "desc": "Bombardent la base à distance avant l'assaut."},
+	"drop_pods": {"name": "Pods de largage", "desc": "Atterrissent directement près de la colonie !"},
+}
+
+## Mécanoïdes (vague 7) : automates de combat blindés, sans peur ni reddition.
+const MECHANOIDS := {
+	"scyther": {"name": "Faucheur mécanoïde", "hp": 115.0, "speed": 0.082,
+		"dmg": 14.0, "cd": 38, "weapon": "", "steel": 24},
+	"lancer": {"name": "Lancier mécanoïde", "hp": 85.0, "speed": 0.068,
+		"dmg": 18.0, "cd": 75, "weapon": W_RIFLE, "steel": 20},
+}
+## Pillards (raids) — pv/dmg calibrés pour que le premier raid soit
+## dangereux mais survivable sans pertes.
+const RAIDER := {
+	"name": "Pillard",
+	"hp": 50.0,
+	"speed": 0.066,
+	"dmg": 5.5,
+	"cd": 50,
+	"loot_steel": [2, 6],
+	"surrender_hp": 0.22,       # sous 22 % de PV : peut se rendre
+	"surrender_chance": 0.5,    # probabilité de reddition au lieu de fuir
+	"surrender_flee_ticks": 45000,  # non capturé après ~18 h : il reprend ses jambes
+	"weapon_loot_chance": 0.35, # laisse parfois son arme au sol
+	"c": Color(0.45, 0.16, 0.12),
+}
+
+# ---------------------------------------------------------------- animaux
+## Vague 6 : faune complète. hp/speed/meat : combat et butin ; hide : cuir.
+## diet : herb (pâture l'herbe) / carn (chasse viande) / omni. predator :
+## chasse pour se nourrir (loups/ours/renards). products : production périodique
+## (lait/laine/œufs) collectée par le métier Animaux. breed : gestation et
+## portée quand deux adultes apprivoisés cohabitent. tameable/tame_diff :
+## apprivoisable au nourrissage (points de progrès par tentative). trainable :
+## dressages possibles — "obey" (errance restreinte, suit son maître) et
+## "guard" (attaque les hostiles près de la colonie). pet : câlin occasionnel
+## (+humeur). biomes : où l'espèce apparaît dans la faune sauvage.
+const ANIMALS := {
+	"deer": {"name": "Cerf", "hp": 70, "speed": 0.062, "meat": 24, "hide": 8,
+		"diet": "herb", "tameable": true, "tame_diff": 11.0, "trainable": [],
+		"breed": {"gestation": 22, "litter": 1}, "adult_days": 12,
+		"biomes": ["temperate", "jungle"], "c": Color("#8f6440")},
+	"rabbit": {"name": "Lapin", "hp": 20, "speed": 0.075, "meat": 8, "hide": 3,
+		"diet": "herb", "tameable": true, "tame_diff": 13.0, "trainable": [],
+		"pet": true, "breed": {"gestation": 8, "litter": 3}, "adult_days": 5,
+		"biomes": ["temperate", "arid", "desert", "tundra"], "c": Color("#a8a29a")},
+	"fox": {"name": "Renard", "hp": 32, "speed": 0.070, "meat": 10, "hide": 6, "dmg": 4.0,
+		"diet": "carn", "predator": true, "prey_max": 40, "tameable": true,
+		"tame_diff": 8.0, "trainable": [], "pet": true,
+		"breed": {"gestation": 14, "litter": 2}, "adult_days": 8,
+		"biomes": ["temperate", "tundra", "arid"], "c": Color("#c8763a")},
+	"boar": {"name": "Sanglier", "hp": 55, "speed": 0.058, "meat": 20, "hide": 8, "dmg": 7.0,
+		"diet": "omni", "predator": true, "prey_max": 30, "tameable": true,
+		"tame_diff": 9.0, "trainable": [], "breed": {"gestation": 16, "litter": 3},
+		"adult_days": 10, "biomes": ["temperate", "jungle", "arid"], "c": Color("#6d5748")},
+	"chicken": {"name": "Poule", "hp": 14, "speed": 0.045, "meat": 5, "hide": 1,
+		"diet": "herb", "tameable": true, "tame_diff": 16.0, "trainable": [],
+		"pet": true, "products": {EGG: {"n": 1, "every_days": 2.0}},
+		"breed": {"gestation": 6, "litter": 2}, "adult_days": 4,
+		"biomes": ["jungle"], "c": Color("#e8d8b0")},
+	"cow": {"name": "Vache", "hp": 100, "speed": 0.042, "meat": 40, "hide": 14,
+		"diet": "herb", "tameable": true, "tame_diff": 9.0, "trainable": [],
+		"products": {MILK: {"n": 12, "every_days": 5.0}},
+		"breed": {"gestation": 24, "litter": 1}, "adult_days": 14,
+		"biomes": [], "c": Color("#7a6a58")},
+	"sheep": {"name": "Mouton", "hp": 60, "speed": 0.050, "meat": 22, "hide": 10,
+		"diet": "herb", "tameable": true, "tame_diff": 10.0, "trainable": [],
+		"products": {WOOL: {"n": 14, "every_days": 10.0}},
+		"breed": {"gestation": 18, "litter": 1}, "adult_days": 10,
+		"biomes": [], "c": Color("#d8d2c4")},
+	"pig": {"name": "Cochon", "hp": 65, "speed": 0.048, "meat": 30, "hide": 8,
+		"diet": "omni", "tameable": true, "tame_diff": 12.0, "trainable": [],
+		"breed": {"gestation": 14, "litter": 4}, "adult_days": 9,
+		"biomes": [], "c": Color("#d8a8a0")},
+	"horse": {"name": "Cheval", "hp": 90, "speed": 0.088, "meat": 30, "hide": 10,
+		"diet": "herb", "tameable": true, "tame_diff": 8.0, "trainable": ["obey"],
+		"breed": {"gestation": 26, "litter": 1}, "adult_days": 15,
+		"biomes": ["arid"], "c": Color("#8a5c34")},
+	"dog": {"name": "Labrador", "hp": 45, "speed": 0.078, "meat": 12, "hide": 4, "dmg": 6.0,
+		"diet": "omni", "tameable": true, "tame_diff": 15.0,
+		"trainable": ["guard", "obey"], "pet": true,
+		"breed": {"gestation": 12, "litter": 3}, "adult_days": 8,
+		"biomes": [], "c": Color("#c8a25c")},
+	"cat": {"name": "Chat", "hp": 22, "speed": 0.066, "meat": 4, "hide": 2, "dmg": 2.0,
+		"diet": "carn", "predator": true, "prey_max": 15, "tameable": true,
+		"tame_diff": 13.0, "trainable": ["obey"], "pet": true,
+		"breed": {"gestation": 10, "litter": 3}, "adult_days": 6,
+		"biomes": [], "c": Color("#9a8a78")},
+	"wolf": {"name": "Loup", "hp": 55, "speed": 0.082, "meat": 14, "hide": 6, "dmg": 8.0,
+		"diet": "carn", "predator": true, "prey_max": 0, "tameable": true,
+		"tame_diff": 6.0, "trainable": ["guard"],
+		"breed": {"gestation": 16, "litter": 3}, "adult_days": 10,
+		"biomes": ["tundra"], "c": Color("#8a8a92")},
+	"bear": {"name": "Ours brun", "hp": 160, "speed": 0.060, "meat": 45, "hide": 18, "dmg": 14.0,
+		"diet": "omni", "predator": true, "prey_max": 0, "tameable": true,
+		"tame_diff": 4.0, "trainable": ["guard"],
+		"breed": {"gestation": 30, "litter": 1}, "adult_days": 18,
+		"biomes": ["tundra"], "c": Color("#6d4a2e")},
+	"muskox": {"name": "Bœuf musqué", "hp": 95, "speed": 0.046, "meat": 34, "hide": 14,
+		"diet": "herb", "tameable": true, "tame_diff": 9.0, "trainable": [],
+		"products": {WOOL: {"n": 10, "every_days": 14.0}},
+		"breed": {"gestation": 26, "litter": 1}, "adult_days": 14,
+		"biomes": ["tundra"], "c": Color("#5d4a3e")},
+	"camel": {"name": "Dromadaire", "hp": 110, "speed": 0.062, "meat": 32, "hide": 12,
+		"diet": "herb", "tameable": true, "tame_diff": 8.0, "trainable": ["obey"],
+		"breed": {"gestation": 28, "litter": 1}, "adult_days": 15,
+		"biomes": ["desert", "arid"], "c": Color("#c8a062")},
+	# --- vague 7 : insectes d'infestation (hostiles, non apprivoisables)
+	"megabeetle": {"name": "Mégascarabée", "hp": 36, "speed": 0.064, "meat": 10, "hide": 0, "dmg": 6.0,
+		"diet": "carn", "predator": true, "insect": true, "tameable": false, "trainable": [],
+		"biomes": [], "c": Color("#706438")},
+	"spelopede": {"name": "Spélopède", "hp": 52, "speed": 0.072, "meat": 14, "hide": 0, "dmg": 8.0,
+		"diet": "carn", "predator": true, "insect": true, "tameable": false, "trainable": [],
+		"biomes": [], "c": Color("#8a7e4a")},
+	"megaspider": {"name": "Mégaraignée", "hp": 105, "speed": 0.068, "meat": 24, "hide": 0, "dmg": 13.0,
+		"diet": "carn", "predator": true, "insect": true, "tameable": false, "trainable": [],
+		"biomes": [], "c": Color("#9a8854")},
+}
+
+## Dressages (champ trainable des espèces).
+const TRAINABLE := {
+	"obey": {"name": "Obéissance", "desc": "L'animal reste près de son maître et respecte les enclos."},
+	"guard": {"name": "Garde", "desc": "Attaque les pillards et prédateurs qui approchent la colonie."},
+}
+
+## Races achetables auprès des caravanes (bétail de départ du joueur).
+const PURCHASABLE_ANIMALS := ["chicken", "cow", "sheep", "pig", "horse", "dog", "cat"]
+
+## Noms donnés aux animaux apprivoisés.
+const ANIMAL_NAMES := ["Belle", "Rusty", "Pompon", "Câlin", "Nuage", "Réglisse",
+	"Cacahuète", "Biscotte", "Frisson", "Troquet", "Mirabelle", "Choupix",
+	"Velours", "Praline", "Bouboule", "Sarriette"]
+
+## Faim des animaux apprivoisés : repas consommé (nut × 100). Les herbivores
+## pâturent l'herbe ; les carnivores chassent ou réclament de la viande.
+const ANIMAL_FOOD_HERB := [RICE, POTATO, CORN, BERRIES, MEAL]
+const ANIMAL_FOOD_CARN := [MEAT, MEAL, SURVIVAL]
+
+# ---------------------------------------------------------------- noms
+const FIRST_NAMES := ["Amandine", "Basile", "Céleste", "Dorian", "Élodie", "Fabrice", "Gaspard",
+	"Hortense", "Isidore", "Juliette", "Karim", "Lucie", "Marceau", "Nadège", "Octave",
+	"Perrine", "Quentin", "Rosalie", "Sylvain", "Thaïs", "Ulysse", "Viviane"]
+const LAST_NAMES := ["Aubert", "Berthier", "Chastain", "Delaunay", "Escande", "Fourrier",
+	"Guibert", "Hervieu", "Imbert", "Joubert", "Kervadec", "Lefort", "Marchand",
+	"Nadaud", "Ollivier", "Perrin", "Quintal", "Roussel", "Sauvage", "Tissier"]
+
+func rand_name(rng: RandomNumberGenerator) -> String:
+	return "%s %s" % [FIRST_NAMES[rng.randi() % FIRST_NAMES.size()],
+			LAST_NAMES[rng.randi() % LAST_NAMES.size()]]
+
+func item_def(id: String) -> Dictionary:
+	return ITEMS[id]
+
+func is_food(id: String) -> bool:
+	return ITEMS.has(id) and ITEMS[id].has("nut")
+
+func food_quality(id: String) -> int:
+	## Pour choisir quoi manger en priorité : 5 somptueux, 4 fin, 3 repas,
+	## 2 baies, 1 cru, 0 avarié.
+	if id == LUXURY_MEAL:
+		return 5
+	if id == FINE_MEAL:
+		return 4
+	if id == MEAL or id == SURVIVAL:
+		return 3
+	if id == BERRIES:
+		return 2
+	if id == ROTTEN:
+		return 0
+	return 1

@@ -1,0 +1,376 @@
+# Colonie — un clone de RimWorld en Godot 4.7
+
+> 📋 **Avancement détaillé** : voir [SUIVI.md](SUIVI.md) — inventaire complet des
+> fonctionnalités implémentées vs RimWorld, avec tests et prochaines étapes.
+
+Un jeu de gestion de colonie type *RimWorld* : quatre colons s'écrasent sur une
+planète sauvage générée procéduralement (5 biomes, saisons, météo). Il faut les
+nourrir, les loger, exploiter la forêt et la mine, cultiver, cuisiner,
+rechercher, commercer, câbler l'électricité — et survivre aux raids, aux hivers
+rigoureux et aux incendies.
+
+**Aucun asset externe** : toutes les textures (terrains, arbres, bâtiments,
+objets, colons, animaux, flammes, lumières) sont générées par code
+(`scripts/render/texture_gen.gd`).
+
+## Lancer le jeu
+
+1. Ouvrir le dossier dans **Godot 4.7** (le projet a été créé avec 4.7.2).
+2. Appuyer sur **F5** (Lancer le projet).
+
+Ou en ligne de commande :
+
+```
+Godot_v4.7.2-stable_win64.exe --path .
+```
+
+## Commandes
+
+| Action | Commande |
+|---|---|
+| Sélectionner (colon, animal, pillard, objet) | Clic gauche (`Maj+Clic` pour une escouade de colons) |
+| Annuler l'outil / désélectionner / Menu | Clic droit ou Échap |
+| Mobiliser / démobiliser un colon ou une escouade (draft) | R sur le colon ou l'escouade sélectionnée |
+| Ordre à un colon mobilisé : déplacer / attaquer / soigner | Clic droit sur la carte / un ennemi / un allié blessé |
+| Vitesse : pause / x1 / x2 / x3 | Espace / 1 / 2 / 3 (bas-droite) |
+| Déplacer la caméra | ZQSD, WASD, flèches ou clic milieu |
+| Zoom | Molette |
+| Suivre un colon / colon suivant | Portrait en haut-gauche ou Tab |
+| Construire | 🔨 Architecte (bas-gauche) → clic pour poser, glisser pour les murs |
+| Ordres (abattre, miner, récolter, démolir, chasser, apprivoiser, abattre bétail, fouiller) | Onglet ⛏ Ordres |
+| Zones (stock, culture, enclos) | Onglet ▤ Zones |
+| Priorités de travail & arborescence | Onglet ✎ Travail — table 1-4, `+` par colon pour déplier ses métiers |
+| Planning horaire par colon (sommeil/travail/loisir) | Onglet ⏰ Plan. — clic sur un bloc d'heure |
+| Tenues / uniformes des colons | Onglet Tenues (Assign) — matrice colons × tenues & pièces requises |
+| Animaux apprivoisés (santé, dressage, gestation, abattage) | Onglet Animaux (avec filtre de recherche) |
+| Restrictions de zones par colon | Onglet Accès — tracer une zone autorisée |
+| Recherche (projet, progression, déverrouillages) | Onglet ◎ Rech. — cliquer un nœud pour le sélectionner |
+| Factions (goodwill, cadeaux, renforts, orbital) | Onglet ⚑ Fact. |
+| Quêtes (livraisons, hospitalité, réfugiés) | Onglet ? Quêtes — bouton Livrer quand le stock le permet |
+| Journal historique de la colonie | Onglet Hist. ou H (filtres par catégorie) |
+| Courbes de statistiques dans le temps | Onglet Stats (nourriture, population, argent, réputation) |
+| Commercer avec une caravane | Sélectionner la caravane → bouton Commercer (achat/vente ×1/×10/tout + filtre) |
+| Fabriquer (repas, bandages, armes…) | Cliquer un poste de travail (feu, table) → bills (filtre, ajouter, quota, pause) |
+| Carte du monde (sites, caravanes, avant-postes) | Onglet 🗺 Monde ou M |
+| Aperçu du réseau électrique (production/consommation, pannes) | P |
+| Menu système (Sauvegardes, Commandes, Aide, Options) | Bouton Menu (bas-droite), Échap, ou F1 pour l'aide |
+| Sauvegarde / Chargement rapide | F5 / F9 ou Menu → Sauvegardes |
+
+## Interface
+
+Disposition inspirée de RimWorld : barre des colons en haut-gauche
+(portraits buste, barres d'humeur et de santé, couleur selon l'état d'esprit),
+lecture des ressources (dont l'Argent) en haut-droite, alertes de colonie cliquables juste
+dessous (blessés, famine, humeur critique — clic = caméra), alerte de raid,
+barre inférieure unifiée sans superposition (Architecte en grille multi-lignes en bas-gauche,
+13 onglets au centre, bloc temps/météo 2 lignes et vitesse/Menu en bas-droite), panneau d'inspection en bas-gauche (portrait, tâche en
+cours, besoins, compétences avec barres d'XP, affections, mobilité/douleur,
+pensées), prénom affiché au-dessus du colon sélectionné, infobulles partout.
+Un menu système modal (F1 ou Échap) regroupe Sauvegardes (emplacements nommés),
+Commandes, Aide & Guide et Partie & Options (graine personnalisée).
+
+## Systèmes de jeu
+
+- **Génération procédurale** : lacs, rivière, montagnes minables (pierre, acier),
+  forêts, buissons à baies, guimauve médicinale, terrain riche, ruines anciennes,
+  complexes anciens multi-tuiles verrouillés, faune selon le biome (15 espèces).
+- **Colons autonomes** : faim, sommeil, joie, humeur (pensées, dont beauté de salle),
+  crises mentales, 9 compétences avec expérience (Construction, Minage, Plantes,
+  Cuisine, Mêlée, Tir, Médecine, Intellect, Animaux).
+- **Personnalité** : chaque colon a une histoire (10 backstories), 1-4 traits de
+  caractère (sanguin, paresseux, brave, pyromane, oiseau de nuit…), des
+  passions (flammes dans l'onglet Travail : XP ×1.5, double flamme ×2.25) et un
+  âge qui avance. Les traits modifient vitesse de travail, humeur, seuil de
+  panique et interactions sociales.
+- **Crises mentales multiples** : sous le seuil personnel d'humeur, un colon
+  craque — errance triste, repli, beuverie près du feu, ou (humeur brisée)
+  furie meurtrière, rage sadique et pyromanie (réservée aux pyromanes : vrais
+  incendies qui se propagent et consument la végétation).
+- **Relations sociales** : les colons proches discutent, complimentent,
+  s'insultent ou flirtent ; les opinions évoluent vers amitiés, rivalités,
+  amours, mariages — et ruptures. Le deuil d'un proche pèse sur les survivants.
+- **Loisir & planning** : le besoin de Joie s'entretient aux bâtiments de
+  loisir (table de billard, échiquier, télévision) ; l'onglet Planning
+  programme chaque heure (Libre/Travail/Sommeil/Loisir) — coucher et lever à
+  heure fixe.
+- **Vêtements & armure** : les colons arrivent habillés (tunique, pantalon,
+  parfois cuir) ; les vêtements absorbent une part des dégâts sur la partie
+  couverte et s'usent jusqu'à la destruction.
+- **Corps détaillé** : 8 parties du corps, coups localisés (le torse encaisse),
+  blessures qui saignent, infections si elles ne sont pas soignées, cicatrices,
+  douleur ; jambes abîmées = déplacement ralenti, bras abîmés = travail ralenti.
+- **13 métiers** avec priorités réglables : Défense, Médecine, Lutte anti-incendie,
+  Manutention (qui ravitaille aussi générateurs et tourelles), Construction,
+  Agriculture, Coupe, Minage, Cuisine, Chasse, Recherche, Fabrication, Animaux — avec
+  réservations de cibles, restrictions de zones et refus des chantiers inaccessibles.
+- **Combat & raids** : des vagues de pillards arrivent à partir du ~6ᵉ jour (taille
+  croissante). Ils pourchassent les colons, percent les murs si le chemin est bloqué,
+  et fuient quand ils sont trop blessés — ou se rendent (butin d'acier et parfois
+  une arme sur les cadavres). Les colons ripostent automatiquement, s'engagent
+  via le métier Défense, fuient gravement blessés. Dégâts flottants, barres de
+  vie, flash de coups.
+- **Armes à distance** : arc, arbalète, pistolet, fusil, fusil de précision,
+  lance-grenades. Un colon ramasse et équipe automatiquement une meilleure arme
+  au sol ; il tire alors à distance (compétence Tir) selon la portée, la ligne
+  de vue (Bresenham), la couverture de la cible et la qualité de l'arme. Les
+  armes à feu consomment des munitions (rechargées depuis les stocks).
+- **Mobilisation (draft)** : R suspend le cerveau automatique d'un colon — il
+  attend les ordres du joueur (clic droit : déplacer, attaquer, soigner un
+  allié). Les besoins vitaux (faim, épuisement) passent toujours en premier.
+  Barre de mobilisation sous la barre des colons.
+- **Prisonniers** : un pillard rendu (drapeau blanc) est capturé par un manœuvre
+  dès qu'un **lit de prison** existe, nourri automatiquement, puis recruté
+  (chance selon les repas reçus — il rejoint alors la colonie) ou libéré.
+  Un prisonnier affamé s'évade ou meurt.
+- **Médecine** : les colons blessés sont soignés par leurs camarades (métier Médecine),
+  deux fois plus efficacement avec de la médecine herbale ; on guérit aussi en dormant.
+- **Recherche** : un arbre de 22 technologies en 7 branches (Cuisine,
+  Agriculture, Médecine, Armes, Loisir, Commerce, Électricité). Un colon
+  affecté au métier Recherche bosse au banc (compétence Intellect) et fait
+  avancer le projet sélectionné ; les nœuds déverrouillent recettes,
+  bâtiments et cultures. La branche Électricité (vague 5) ouvre câbles,
+  générateurs, éoliennes, accumulateurs, puis chauffage, réfrigération,
+  tourelles et hydroponie.
+- **Fabrication & bills** : chaque poste de travail (feu de camp, table)
+  prend des commandes — repas, bandages, médecine propre, munitions, armes de
+  l'arc au fusil de précision. Les colons apportent les ingrédients au poste,
+  travaillent, et le produit sort avec une qualité (Médiocre→Légendaire)
+  selon la compétence du fabricant ; les commandes tournent indéfiniment ou
+  s'arrêtent à un quota.
+- **Économie & commerce** : l'argent s'accumule en piles (trésorerie de
+  départ 250). Des caravanes de la tribu ou des colporteurs arrivent tous
+  les 8-12 jours pour échanger ~2 jours (le marchand vend plus cher qu'il
+  n'achète ; bon goodwill et recherche « Négociation » améliorent les
+  prix). La recherche « Balise orbitale » permet d'appeler un marchand
+  orbital (100 argent, pod de largage le lendemain).
+- **Factions** : Pirates des Terres Rouges (hostiles — c'est d'eux que
+  viennent les raids), Tribu de la Rivière, Ligue des Colporteurs, Ancien
+  Empire. Le goodwill évolue (cadeaux à 50 argent, quêtes remplies, raids
+  repoussés) ; 200 argent achètent deux renforts alliés qui traquent les
+  pillards quelques jours.
+- **Quêtes** : toutes les 2-4 jours — livrer des marchandises (contre
+  argent et réputation), accueillir des visiteurs à nourrir (comme des
+  prisonniers), soigner un réfugié. Récompenses versées au camp, échec si
+  délai dépassé ou visiteurs affamés.
+- **Construction** : murs bois/pierre (drag périmètre), porte, lit, feu de camp,
+  table, tabouret, table de billard, échiquier, télévision. Les plans
+  nécessitent la livraison des matériaux avant le chantier ; les démolitions
+  remboursent la moitié des ressources.
+- **Agriculture** : zones de culture (riz, pomme de terre et maïs via
+  recherche), croissance selon la fertilité du sol, récolte automatique,
+  remplacement de l'herbe.
+- **Cuisine** : 3 riz (ou viande) → 1 repas au feu de camp (meilleure humeur) ;
+  la recherche ajoute les repas fins (+12) et somptueux (+20), et la
+  conservation (repas de survie 15 j).
+- **Péremption** : les aliments vieillissent (riz 30 j, viande 6 j, baies 10 j,
+  repas 5 j) puis se transforment en nourriture avariée — teinte verdâtre quand
+  la fraîcheur touche à sa fin, mangeable en dernier recours (mauvaise humeur,
+  30 % de risque d'intoxication alimentaire).
+- **Chasse** : désignation d'un animal, poursuite au corps à corps, fuite du gibier.
+- **Saisons & météo (vague 4)** : 4 saisons de 15 jours (année de 60 jours) affichées
+  dans la barre de temps ; la météo tire selon biome et saison — ciel dégagé, pluie,
+  neige, brouillard (vision réduite à 12 tuiles), orage (foudre qui allume des
+  incendies), canicule et vague de froid. La pluie éteint les feux, la neige et la
+  pluie ralentissent la marche ; particules et teintes en temps réel.
+- **Température & climat (vague 4)** : chaque biome a ses moyennes par saison, modulées
+  par l'heure et la météo. Sous 4 °C ressentis, un colon attrape l'hypothermie ;
+  au-dessus de 36 °C en canicule, un coup de chaleur. Les murs proches (+5 °C), les
+  feux de camp (+12 °C) et les vêtements (isolation de la veste de cuir, de la
+  casquette) protègent du froid ; pensées associées.
+- **Lutte anti-incendie (vague 4)** : les incendies (pyromanie, foudre, sécheresse)
+  se propagent ; le métier Lutte anti-incendie (priorité 1) envoie les colons
+  éteindre les feux proches de la colonie — alerte « Incendie ! » cliquable.
+- **Biomes (vague 4)** : à la création d'une carte (Menu → Partie & Options),
+  choisissez la Forêt tempérée, le Désert brûlant (sable dominant, torride), la
+  Brousse aride, la Jungle humide (forêt dense, sols fertiles) ou la Toundra gelée
+  (hiver polaire, neige) — chacun module terrains, végétation, roches, faune, météo
+  et températures.
+- **Ruines anciennes (vague 4)** : 3-6 ruines parsèment la carte — murs de pierre
+  ébréchés (démontables) et sarcophages à fouiller (ordre Fouiller) : argent, acier,
+  médecine… mais 18 % de risque de piège explosif ancien.
+- **Carte du monde (vague 4)** : villages alliés, camps de bandits et ruines
+  entourent la colonie. Envoyez une caravane (jusqu'à 3 colons) : mission commerciale
+  au village, fouille de ruine, ou assaut du camp de bandits (quête dédiée) — les
+  colons voyagent, agissent, reviennent avec le butin. Un site épuisé peut devenir
+  un avant-poste (rente d'argent quotidienne).
+- **Électricité (vague 5)** : câblez un **générateur à bois** (ou une **éolienne**,
+  plus productive sous la tempête) vers vos appareils : **lampes** (éclairées la
+  nuit), **chauffage** (+9 °C ressentis) et **climatiseur** (−9 °C) pour dompter
+  les saisons, **réfrigérateur** (péremption ralentie ×10 dans un rayon 3×3),
+  **porte automatique** (passage fluide), **tourelle** (tire seule sur les
+  pillards à portée, munitions apportées par les colons) et **bassin
+  hydroponique** (culture hors-sol ×1.5, ignorer la fertilité du sol en peignant
+  une zone de culture dessus). Les **accumulateurs** tamponnent le surplus ;
+  quand la consommation dépasse production + réserve : **panne de courant**
+  (alerte cliquable). La pluie sur un câble exposé peut provoquer un
+  **court-circuit** incendiaire — couvrez vos réseaux. Touche **P** : aperçu
+  coloré du réseau (bilan par composante). Les colons ravitaillent
+  automatiquement générateurs (bois) et tourelles (munitions).
+- **Cycle jour/nuit** : éclairage chaud à l'aube/crépuscule, lumières des feux
+  de camp et des lampes branchées la nuit.
+- **Animaux avancés (vague 6)** : 15 espèces par biome (cerf, lapin, renard,
+  sanglier, poule, vache, mouton, cochon, cheval, labrador, chat, loup, ours,
+  bœuf musqué, dromadaire). Les herbivores broutent ; les carnivores affamés
+  chassent gibier et bétail ; en mid-game, des meutes enragées attaquent le camp.
+  Apprivoisez la faune ou achetez du bétail aux caravanes (métier Animaux),
+  dressez à l'obéissance et à la garde, récoltez lait/laine/œufs/cuir, élevez
+  en **enclos** (clôtures et portes de clôture) et gérez les portées.
+- **Restrictions de zones (vague 6)** : l'onglet **Accès** permet de confiner
+  les chantiers d'un colon à des zones autorisées (manger/dormir/défendre restent libres).
+- **Menaces avancées (vague 7)** : 5 profils de raids (**assaut, tireurs
+  d'élite, sapeurs aux explosifs, sièges au mortier, pods de largage**),
+  **vaisseaux mécanoïdes** (**Faucheurs** & **Lanciers**), **infestations
+  d'insectes** (ruche + mégascarabées/spélopèdes/mégaraignées), **anciens
+  dangers** en ruines, et gestion complète des **prisonniers** (recrutement
+  social, rançon +75, vente à caravane, exécution, évasion si affamé).
+- **Interface avancée (vague 8)** : onglets **Historique** (H, journal 500 entrées
+  filtrable par type), **Stats** (courbes d'évolution toutes les 6 h) et **Tenues / Assign**
+  (matrice colons × tenues configurables), **filtres de recherche** (Architecte,
+  Animaux, Commerce, bills), **arborescence détaillée** dépliable par colon dans
+  l'onglet Travail et **Options** système (plein écran, volume audio, vitesse par défaut).
+- **Sauvegarde** binaire complète (`user://colonie.save`), version 11 — les
+  sauvegardes plus anciennes (v2 à v10) sont chargées et migrées à la volée.
+
+## Rendu
+
+Tous les visuels sont produits par code (`texture_gen.gd` + shaders) : textures
+haute définition anti-aliasées (ombrées, détourées façon RimWorld), terrain fondu
+par shader GPU (transitions douces entre terrains, eau animée, rivages), murs et
+roches auto-raccordés à leurs voisins, arbres et cultures animés par le vent,
+braises au-dessus des feux de camp, barres de vie, textes de dégâts flottants,
+vignettage, HUD ardoise/laiton avec icônes vectorielles générées.
+
+## Tests automatisés
+
+```
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/smoke.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_gameplay.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_raid.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_items.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_health.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_save_migration.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_menu_saves.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_ranged.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_draft.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_prisoner.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_social.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_traits.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_schedule.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_ui.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_economy.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_research.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_bills.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_factions.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_panels.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_weather.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_temperature.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_biomes.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_worldmap.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_power.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_fridge.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_turret.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_animals.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_raid_types.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_infestation.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_prisoner_full.tscn
+```
+
+- `test_gameplay.tscn` : ~9 jours in-game — stock, construction, agriculture, récolte,
+  cuisine, chasse, raid naturel, sauvegarde/chargement.
+- `test_raid.tscn` : raid forcé de 4 pillards — la colonie doit survivre et soigner
+  ses blessés.
+- `test_items.tscn` : piles d'objets (qualité, péremption, sérialisation).
+- `test_health.tscn` : corps détaillé (dégâts localisés, saignement, soins, mort).
+- `test_save_migration.tscn` : migrations des anciennes sauvegardes (v2 → v7)
+  puis aller-retour v6 complet (personnalité, relations, incendies, bills).
+- `test_menu_saves.tscn` : menu système — sauvegardes nommées multi-emplacements,
+  onglets, pause automatique à l'ouverture.
+- `test_ranged.tscn` : combat à distance — ligne de vue, couverture, précision,
+  munitions, tir sans se rapprocher.
+- `test_draft.tscn` : mobilisation — ordres manuels, cerveau suspendu, besoins
+  vitaux, reprise après démobilisation.
+- `test_prisoner.tscn` : reddition, capture, nourrissage, recrutement, libération,
+  sauvegarde de l'état de captivité.
+- `test_social.tscn` : interactions sociales, opinions, amitié/rivalité/amour/
+  mariage/rupture, deuil, sérialisation des relations.
+- `test_traits.tscn` : passions (XP ×1.5/×2.25), effets de traits, seuils de
+  crise, pyromanie avec incendie, vêtements qui s'usent, furie meurtrière.
+- `test_schedule.tscn` : planning 24 h — sommeil forcé/réveil programmé, heures
+  de loisir avec remontée de Joie.
+- `test_ui.tscn` : onglet Planning, flammes de passion, sections
+  Histoire/Social de l'inspection, loisir de bout en bout.
+- `test_economy.tscn` : trésorerie, caravane (achat/vente, marge du
+  marchand), quête de livraison, cadeau diplomatique, marchand orbital,
+  aller-retour de la save v6.
+- `test_research.tscn` : banc de recherche, progression du projet par un
+  colon, déverrouillage des recettes/bâtiments/cultures, fertilisation,
+  persistance.
+- `test_bills.tscn` : bill « jusqu'à 3 repas » (arrêt au quota), bill en
+  pause, recette verrouillée sans recherche, arc fabriqué avec qualité.
+- `test_factions.tscn` : goodwill de départ, cadeaux, prix selon les
+  relations, raid attribué aux pirates, renforts alliés au combat.
+- `test_panels.tscn` : robustesse UI — chaque onglet et panneau (Recherche,
+  Factions, Quêtes, Commerce, bills, inspection) s'ouvre sans erreur de
+  script ; boutons actionnés ; quêtes/renforts persistés par la save v6.
+- `test_weather.tscn` : saisons dérivées du jour, pluie (vitesse, température),
+  brouillard (vision), pluie qui éteint un feu, foudre qui en allume un, transitions
+  pondérées, aller-retour save v7 (biome + météo).
+- `test_temperature.tscn` : courbe jour/nuit, hypothermie hivernale, feu de camp
+  réchauffant, abri derrière les murs, isolation des vêtements, coup de chaleur en canicule,
+  résorption au frais.
+- `test_biomes.tscn` : désert (sable dominant, torride), toundra (glaciale, arbres
+  rares), jungle (dense et fertile), tempéré équilibré, déterminisme par graine.
+- `test_worldmap.tscn` : sites générés, caravane (départ, fouille de ruine, retour
+  avec butin), quête de camp de bandits accomplie par l'assaut, avant-poste à
+  rente, aller-retour save v7 avec colons embarqués.
+- `test_power.tscn` : réseau électrique — composante productrice, lampe alimentée,
+  blackout au câble coupé, accumulateur tampon puis vidé, éolienne selon la météo,
+  porte automatique fluide ou lourde, court-circuit d'un câble exposé sous la
+  pluie, aller-retour save v8 (charges/combustible restaurés tels quels).
+- `test_fridge.tscn` : viande réfrigérée (péremption ×10 plus lente), viande à
+  l'air libre avariée, zone réfrigérée effacée à la panne.
+- `test_turret.tscn` : tourelle alimentée qui engage seule un pillard à portée,
+  silence sans munitions ou hors de portée, tir dès le retour en portée.
+- `test_animals.tscn` : apprivoisement, lait/laine/œufs, reproduction, prédation,
+  chien de garde, enclos/clôtures, restrictions de zones, achat caravane, save v9.
+- `test_raid_types.tscn` : sapeurs, tireurs d'élite, siège au mortier, pods de
+  largage, vaisseau mécanoïde (faucheur/lancier), save v10.
+- `test_infestation.tscn` : ruche, 3 espèces d'insectes, pillage, renforts,
+  ancien danger, destruction de ruche.
+- `test_prisoner_full.tscn` : rançon, vente caravane, exécution, recrutement, évasion.
+- `test_wave9.tscn` : grippe, prothèse bionique, couture & tenues, sculpture & beauté,
+  meubles qualifiables, serrures de portes, serres chauffées, save v12.
+- `test_wave10.tscn` : complexe ancien multi-tuiles (verrouillé + coffre),
+  sélection/draft multiple d'escouade (`Maj+Clic`), save v13.
+
+## Architecture (GDScript, ~14 000 lignes)
+
+```
+scripts/
+  autoload/   defs.gd (définitions : traits, backstories, crises, pensées, recettes, recherche, factions) · game.gd (boucle de simulation, ticks, raids, draft, prisonniers, incendies, commerce, argent)
+  world/      world.gd (état de la carte, incendies) · worldgen.gd (génération) · pathfinding.gd (A*)
+  things/     plant.gd · building.gd (bills) · item_stack.gd (piles qualité/péremption)
+  entities/   pawn.gd (colons : cerveau, personnalité, planning, crises mentales, armes, fabrication) · health.gd (corps par membre) · hediff.gd (blessures/maladies)
+              animal.gd · raider.gd (pillards : reddition, captivité, renforts alliés) · caravan.gd (caravanes marchandes) · visitor.gd (visiteurs/hospitalité)
+              float_text.gd · tracer.gd (tracés de tir) · explosion.gd (flashes d'explosion)
+  systems/    combat.gd (ligne de vue Bresenham, couverture, tirs, explosions) · social.gd (relations, interactions, mariages)
+              research.gd (arbre, progression, déverrouillages) · factions.gd (goodwill, cadeaux, renforts) · quests.gd (générateur de quêtes)
+              weather.gd (météo saisonnière, foudre, pluie) · world_map.gd (sites, caravanes du joueur, avant-postes)
+              power.gd (réseau électrique : composantes, batteries, blackout, tourelles, court-circuit)
+  jobs/       job_board.gd (recherche de tâches par métier : capture, nourrissage, armes, loisir, recherche, fabrication, ravitaillement élec)
+  render/     texture_gen.gd (textures HD procédurales) · world_view.gd (shaders terrain/eau, vent, braises, lumières, aperçu élec) · camera_rig.gd
+  ui/         hud.gd (interface complète, barre draft, inventaire, Planning, Recherche/Factions/Quêtes, commerce, bills) · system_menu.gd (menu Sauvegardes/Commandes/Aide/Options) · world_map_panel.gd (carte du monde plein écran)
+  util/       save_load.gd (v13, migrations v2→v12, emplacements nommés)
+  main.gd     (point d'entrée : entrées joueur, raccourcis, ordres de mobilisation, cycle jour/nuit)
+```
+
+Boucle de simulation : 60 ticks/s × multiplicateur de vitesse (x1/x2/x3),
+1 jour in-game = 60 000 ticks (~16,7 min à x1, comme RimWorld).
+
+## Pistes d'extension (hors vagues 0–10)
+
+Fog de guerre temps réel, génération multi-cartes simultanées et contenu DLC
+(idéologies, royauté, génétique, anomalies).
+L'architecture (désignations, réservations, machine à états des pions,
+recherche/bills, combat tactique d'escouade, réseau électrique, complexes anciens)
+est prête pour les accueillir.

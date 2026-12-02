@@ -1,0 +1,56 @@
+class_name CameraRig
+extends Camera2D
+## Caméra fluide : zoom molette, pan clavier (ZQSD/WASD/flèches) et bouton milieu.
+
+const PAN_SPEED := 900.0
+var zoom_target := 1.75
+var _mid_dragging := false
+
+func _ready() -> void:
+	make_current()
+	zoom = Vector2(zoom_target, zoom_target)
+
+func _process(delta: float) -> void:
+	# pan clavier (ZQSD + WASD + flèches)
+	var dir := Vector2.ZERO
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_UP):
+		dir.y -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		dir.y += 1.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT):
+		dir.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		dir.x += 1.0
+	if dir != Vector2.ZERO:
+		dir = dir.normalized()
+		position += dir * PAN_SPEED * delta / zoom_target
+	_clamp_to_map()
+	# zoom fluide
+	var z := lerpf(zoom.x, zoom_target, 12.0 * delta)
+	zoom = Vector2(z, z)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var e := event as InputEventMouseButton
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed:
+			zoom_target = clampf(zoom_target * 1.15, 0.55, 4.5)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed:
+			zoom_target = clampf(zoom_target / 1.15, 0.55, 4.5)
+		elif e.button_index == MOUSE_BUTTON_MIDDLE:
+			_mid_dragging = e.pressed
+	elif event is InputEventMouseMotion and _mid_dragging:
+		var m := event as InputEventMouseMotion
+		position -= m.relative / zoom
+		_clamp_to_map()
+
+func center_on(world_px: Vector2) -> void:
+	position = world_px
+	_clamp_to_map()
+
+func _clamp_to_map() -> void:
+	if Game.world == null:
+		return
+	var map_px := Vector2(Game.world.w * Defs.TILE, Game.world.h * Defs.TILE)
+	var half := get_viewport_rect().size * 0.5 / zoom
+	position.x = clampf(position.x, minf(half.x, map_px.x * 0.5), maxf(map_px.x - half.x, map_px.x * 0.5))
+	position.y = clampf(position.y, minf(half.y, map_px.y * 0.5), maxf(map_px.y - half.y, map_px.y * 0.5))

@@ -1,0 +1,366 @@
+class_name PowerGrid
+extends RefCounted
+## Réseau électrique (vague 5) : composantes connexes de bâtiments câblés,
+## production (générateurs à bois, éoliennes), consommation (lampes, frigos,
+## chauffages, clim, tourelles, hydroponie, portes auto), batteries tampon,
+## blackout si la consommation dépasse production + réserve.
+## Un tick réseau = 60 ticks de sim ; un tick tourelle = 15 ticks.
+
+const FUEL_PER_TICK := 0.03 # bois brûlé par tick réseau (1 bois = 2000 ticks)
+## Chance par passe qu'un câble exposé à la pluie prenne feu (court-circuit).
+var shortcircuit_chance := 0.03
+
+var dirty := true                 # topologie à recalculer
+var node_comp := {}               # idx bâtiment élec -> id de composante
+var comps := {}                   # id composante -> {produce, consume, charge, capacity}
+var powered := {}                 # idx -> true : bâtiment alimenté ce tick
+var hydro := {}                   # idx des bassins hydroponiques alimentés
+var charges := {}                 # idx batterie -> charge (persiste entre recalculs)
+var cooldowns := {}               # idx tourelle -> tick du prochain tir possible
+var blackout_tile := Vector2i(-1, -1)  # premier consommateur éteint (alerte HUD)
+
+func mark_dirty() -> void:
+	dirty = true
+
+## Un bâtiment participe-t-il au réseau ? (définition avec champ power)
+static func is_elec(b: Building) -> bool:
+	return b != null and not b.blueprint and b.def().get("power", {}).size() > 0
+
+## Recalcule les composantes connexes (4-voisins entre bâtiments élec).
+## Les charges des batteries survivent (clé = tuile) ; les batteries disparues
+## sont nettoyées.
+func recompute() -> void:
+	dirty = false
+	node_comp.clear()
+	comps.clear()
+	var world := Game.world
+	if world == null:
+		return
+	var to_visit: Array = []
+	for idx in world.buildings:
+		if is_elec(world.buildings[idx]):
+			to_visit.append(idx)
+	var comp_id := 0
+	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	while not to_visit.is_empty():
+		var start: int = to_visit.pop_back()
+		if node_comp.has(start):
+			continue
+		comp_id += 1
+		var stats := {"produce": 0.0, "consume": 0.0, "charge": 0.0, "capacity": 0.0}
+		var stack: Array = [start]
+		node_comp[start] = comp_id
+		while not stack.is_empty():
+			var idx: int = stack.pop_back()
+			var b: Building = world.buildings[idx]
+			var pw: Dictionary = b.def()["power"]
+			if pw.has("produce"):
+				stats.produce += pw.produce
+			if pw.has("consume"):
+				stats.consume += pw.consume
+			if pw.has("battery"):
+				stats.charge += charges.get(idx, 0.0)
+				stats.capacity += pw.battery
+			var v := world.xy(idx)
+			for d in dirs:
+				var n: Vector2i = v + d
+				if not world.in_bounds(n):
+					continue
+				var nidx := world.idx_of(n)
+				var nb: Building = world.buildings.get(nidx)
+				if nb != null and is_elec(nb) and not node_comp.has(nidx):
+					node_comp[nidx] = comp_id
+					stack.append(nidx)
+		comps[comp_id] = stats
+	# les charges des batteries disparues ne traînent pas
+	for idx in charges.keys():
+		if not node_comp.has(idx):
+			charges.erase(idx)
+
+## Puissance d'une éolienne selon la météo courante (vague 4).
+func wind_output() -> float:
+	var w := "clear"
+	if Game.weather_sys != null:
+		w = Game.weather_sys.current
+	match w:
+		"storm":
+			return 900.0
+		"rain":
+			return 600.0
+		"fog":
+			return 300.0
+	return 400.0
+
+## Passe réseau (60 ticks) : production (le bois brûle au passage), batteries,
+## blackout, tuiles réfrigérées, court-circuit sous la pluie.
+func tick() -> void:
+	if dirty:
+		recompute()
+	var world := Game.world
+	if world == null:
+		return
+	powered.clear()
+	blackout_tile = Vector2i(-1, -1)
+	for comp_id in comps:
+		var stats: Dictionary = comps[comp_id]
+		var consume: float = stats.consume
+		var produce := 0.0
+		var batteries: Array = []
+		for idx in node_comp:
+			if node_comp[idx] != comp_id:
+				continue
+			var b: Building = world.buildings[idx]
+			var pw: Dictionary = b.def()["power"]
+			if pw.has("produce"):
+				if b.def().has("fuel_max"):
+					# générateur à bois : ne tourne que s'il reste du combustible
+					if b.fuel > 0.0:
+						produce += pw.produce
+						b.fuel = maxf(0.0, b.fuel - FUEL_PER_TICK)
+				elif b.def_id == Defs.B_WIND:
+					produce += wind_output()
+				else:
+					produce += pw.produce
+			if pw.has("battery"):
+				batteries.append(idx)
+		var balance := produce - consume
+		var black := false
+		if balance >= 0.0:
+			# surplus : recharge des batteries (à tour de rôle, jusqu'à plafond)
+			var left := balance
+			for idx in batteries:
+				if left <= 0.0:
+					break
+				var cap: float = world.buildings[idx].def()["power"]["battery"]
+				var have: float = charges.get(idx, 0.0)
+				var add: float = minf(left, cap - have)
+				if add > 0.0:
+					charges[idx] = have + add
+					left -= add
+		else:
+			# déficit : puiser dans les batteries ; sinon blackout
+			var need := -balance
+			for idx in batteries:
+				if need <= 0.0:
+					break
+				var have: float = charges.get(idx, 0.0)
+				var take: float = minf(need, have)
+				if take > 0.0:
+					charges[idx] = have - take
+					need -= take
+			black = need > 0.01
+		stats.produce = produce
+		stats.charge = 0.0
+		for idx in batteries:
+			stats.charge += charges.get(idx, 0.0)
+		stats["_black"] = black
+		if black:
+			# premier consommateur éteint pour l'alerte cliquable
+			for idx in node_comp:
+				if node_comp[idx] == comp_id and world.buildings[idx].def()["power"].has("consume"):
+					blackout_tile = world.xy(idx)
+					break
+	# états alimentés : producteurs, batteries et câbles toujours actifs ;
+	# les consommateurs s'éteignent si leur composante est en blackout
+	for idx in node_comp:
+		var pw: Dictionary = world.buildings[idx].def()["power"]
+		powered[idx] = not (pw.has("consume") and comps[node_comp[idx]].get("_black", false))
+	_refresh_refrigerated()
+	_refresh_hydro()
+	_shortcircuit()
+
+## Carte des tuiles réfrigérées (3×3 autour de chaque frigo alimenté).
+func _refresh_refrigerated() -> void:
+	var world := Game.world
+	world.refrigerated.fill(0)
+	for idx in powered:
+		if not powered[idx]:
+			continue
+		var b: Building = world.buildings.get(idx)
+		if b == null or b.def_id != Defs.B_FRIDGE:
+			continue
+		var v := world.xy(idx)
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var n := v + Vector2i(dx, dy)
+				if world.in_bounds(n):
+					world.refrigerated[world.idx_of(n)] = 1
+
+## Bassins hydroponiques alimentés (croissance hors-sol accélérée).
+func _refresh_hydro() -> void:
+	hydro.clear()
+	var world := Game.world
+	for idx in powered:
+		if not powered[idx]:
+			continue
+		var b: Building = world.buildings.get(idx)
+		if b != null and b.def_id == Defs.B_HYDRO:
+			hydro[idx] = true
+
+## État initial sans effet de bord (après un chargement) : calcule les états
+## alimentés à partir des charges/combustible tels quels — ne brûle rien, ne
+## recharge rien.
+func prime() -> void:
+	if dirty:
+		recompute()
+	var world := Game.world
+	if world == null:
+		return
+	powered.clear()
+	blackout_tile = Vector2i(-1, -1)
+	for comp_id in comps:
+		var stats: Dictionary = comps[comp_id]
+		var produce := 0.0
+		for idx in node_comp:
+			if node_comp[idx] != comp_id:
+				continue
+			var b: Building = world.buildings[idx]
+			var pw: Dictionary = b.def()["power"]
+			if pw.has("produce"):
+				if b.def().has("fuel_max"):
+					if b.fuel > 0.0:
+						produce += pw.produce
+				elif b.def_id == Defs.B_WIND:
+					produce += wind_output()
+				else:
+					produce += pw.produce
+		stats.produce = produce
+		var deficit: float = stats.consume - produce
+		var black := deficit > float(stats.charge) + 0.01
+		stats["_black"] = black
+		if black:
+			for idx in node_comp:
+				if node_comp[idx] == comp_id and world.buildings[idx].def()["power"].has("consume"):
+					blackout_tile = world.xy(idx)
+					break
+	for idx in node_comp:
+		var pw: Dictionary = world.buildings[idx].def()["power"]
+		powered[idx] = not (pw.has("consume") and comps[node_comp[idx]].get("_black", false))
+	_refresh_refrigerated()
+	_refresh_hydro()
+
+## Court-circuit : la pluie sur un câble non abrité peut déclencher un incendie.
+func _shortcircuit() -> void:
+	if shortcircuit_chance <= 0.0:
+		return
+	var w := "clear"
+	if Game.weather_sys != null:
+		w = Game.weather_sys.current
+	if w != "rain" and w != "storm":
+		return
+	var world := Game.world
+	var exposed: Array = []
+	for idx in powered:
+		if not powered[idx]:
+			continue
+		if world.buildings.get(idx) == null or world.buildings[idx].def_id != Defs.B_CABLE:
+			continue
+		var v := world.xy(idx)
+		if not world.is_sheltered(v):
+			exposed.append(v)
+	if exposed.is_empty():
+		return
+	if Game.rng_event.randf() < shortcircuit_chance:
+		var v: Vector2i = exposed[Game.rng_event.randi() % exposed.size()]
+		world.ignite(v, 3600)
+
+## Un bâtiment est-il alimenté ? (recalcule la topologie si besoin mais ne
+## déclenche jamais une passe réseau — appelé par les coûts de déplacement)
+func is_on(idx: int) -> bool:
+	if dirty:
+		recompute()
+	return powered.get(idx, false)
+
+## Passe tourelle (15 ticks) : les tourelles alimentées avec munitions tirent
+## sur le pillard le plus proche à portée et en ligne de vue.
+func turret_tick() -> void:
+	if dirty:
+		recompute()
+	var world := Game.world
+	if world == null:
+		return
+	var any_hostile := not Game.raiders.is_empty()
+	if not any_hostile:
+		for a: Animal in Game.animals:
+			if not a.dead and (a.manhunter or a.is_insect()):
+				any_hostile = true
+				break
+	if not any_hostile:
+		return
+	for idx in powered:
+		if not powered[idx]:
+			continue
+		var b: Building = world.buildings.get(idx)
+		if b == null or b.def_id != Defs.B_TURRET:
+			continue
+		var d: Dictionary = b.def()
+		if b.ammo <= 0:
+			continue
+		if cooldowns.get(idx, 0) > Game.tick:
+			continue
+		var from := world.xy(idx)
+		var best = null
+		var best_d := 1e9
+		for r in Game.raiders:
+			if r.dead or r.surrendered or r.friendly or r.prisoner:
+				continue
+			var dist: float = r.pos.distance_to(Vector2(from.x + 0.5, from.y + 0.5))
+			if dist <= d.range and dist < best_d and Combat.has_los(world, from, r.tile()):
+				best = r
+				best_d = dist
+		if best == null:
+			for a: Animal in Game.animals:
+				if a.dead or (not a.manhunter and not a.is_insect()):
+					continue
+				var dist: float = a.pos.distance_to(Vector2(from.x + 0.5, from.y + 0.5))
+				if dist <= d.range and dist < best_d and Combat.has_los(world, from, a.tile()):
+					best = a
+					best_d = dist
+		cooldowns[idx] = Game.tick + d.cd
+		if best == null:
+			continue
+		b.ammo -= 1
+		var from_px := Vector2(from.x + 0.5, from.y + 0.5) * Defs.TILE
+		Game.spawn_tracer(from_px, best.pos * Defs.TILE)
+		if Game.rng_event.randf() < d.prec:
+			best.take_damage(d.dmg, null)
+		else:
+			Game.spawn_float_text(best.pos * Defs.TILE + Vector2(0, -18), "raté",
+				Color(0.85, 0.85, 0.85, 0.9))
+
+## Bilan d'une composante pour l'aperçu réseau (touche P).
+func comp_info(idx: int) -> Dictionary:
+	if not node_comp.has(idx):
+		return {}
+	return comps.get(node_comp[idx], {})
+
+## Bâtiments élec ayant besoin d'être réapprovisionnés (bois / munitions).
+func resupply_needs() -> Array:
+	var out: Array = []
+	var world := Game.world
+	if world == null:
+		return out
+	for idx in node_comp:
+		var b: Building = world.buildings.get(idx)
+		if b == null:
+			continue
+		var d: Dictionary = b.def()
+		if d.has("fuel_max") and b.fuel < d.fuel_max * 0.5:
+			out.append({"idx": idx, "item_id": d.fuel_item, "want": int(d.fuel_max - b.fuel)})
+		elif d.has("ammo_max") and b.ammo < d.ammo_max * 0.4:
+			out.append({"idx": idx, "item_id": d.ammo_item, "want": int(d.ammo_max - b.ammo)})
+	return out
+
+# ---------------------------------------------------------------- sérialisation
+
+func serialize() -> Dictionary:
+	var ch := []
+	for idx in charges:
+		ch.append([idx, charges[idx]])
+	return {"charges": ch}
+
+static func deserialize(data: Dictionary) -> PowerGrid:
+	var g := PowerGrid.new()
+	for e in data.get("charges", []):
+		g.charges[e[0]] = e[1]
+	return g

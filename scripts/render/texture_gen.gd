@@ -1,0 +1,1907 @@
+class_name TexGen
+## Fabrique de textures procédurales haute définition — aucun asset externe requis.
+## Génère des sprites lissés (anti-aliasés, ombrés, détourés façon RimWorld)
+## et des icônes d'interface vectorielles en mémoire avec mise en cache.
+
+static var _cache := {}
+
+static func _rng(key: String) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(key)
+	return r
+
+static func _img(w: int, h: int) -> Image:
+	var im := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	im.fill(Color(0, 0, 0, 0))
+	return im
+
+static func _tex(im: Image) -> ImageTexture:
+	return ImageTexture.create_from_image(im)
+
+static func _jitter(c: Color, rng: RandomNumberGenerator, amt: float) -> Color:
+	var f := 1.0 + rng.randf_range(-amt, amt)
+	return Color(clampf(c.r * f, 0.0, 1.0), clampf(c.g * f, 0.0, 1.0), clampf(c.b * f, 0.0, 1.0), c.a)
+
+static func _blend_px(im: Image, x: int, y: int, src: Color) -> void:
+	if src.a <= 0.004 or x < 0 or y < 0 or x >= im.get_width() or y >= im.get_height():
+		return
+	if src.a >= 0.996:
+		im.set_pixel(x, y, src)
+		return
+	var dst := im.get_pixel(x, y)
+	var out_a := src.a + dst.a * (1.0 - src.a)
+	if out_a <= 0.001:
+		return
+	var inv := 1.0 / out_a
+	im.set_pixel(x, y, Color(
+		(src.r * src.a + dst.r * dst.a * (1.0 - src.a)) * inv,
+		(src.g * src.a + dst.g * dst.a * (1.0 - src.a)) * inv,
+		(src.b * src.a + dst.b * dst.a * (1.0 - src.a)) * inv,
+		out_a
+	))
+
+static func _aa_circle(im: Image, cx: float, cy: float, r: float, c: Color) -> void:
+	var x0 := maxi(0, int(floor(cx - r - 1.5)))
+	var x1 := mini(im.get_width() - 1, int(ceil(cx + r + 1.5)))
+	var y0 := maxi(0, int(floor(cy - r - 1.5)))
+	var y1 := mini(im.get_height() - 1, int(ceil(cy + r + 1.5)))
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var d := Vector2(x + 0.5 - cx, y + 0.5 - cy).length() - r
+			var cov := clampf(0.5 - d, 0.0, 1.0)
+			if cov > 0.0:
+				_blend_px(im, x, y, Color(c.r, c.g, c.b, c.a * cov))
+
+static func _aa_ellipse(im: Image, cx: float, cy: float, rx: float, ry: float, c: Color) -> void:
+	if rx <= 0.1 or ry <= 0.1:
+		return
+	var x0 := maxi(0, int(floor(cx - rx - 1.5)))
+	var x1 := mini(im.get_width() - 1, int(ceil(cx + rx + 1.5)))
+	var y0 := maxi(0, int(floor(cy - ry - 1.5)))
+	var y1 := mini(im.get_height() - 1, int(ceil(cy + ry + 1.5)))
+	var min_r := minf(rx, ry)
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var nx := (x + 0.5 - cx) / rx
+			var ny := (y + 0.5 - cy) / ry
+			var d := (sqrt(nx * nx + ny * ny) - 1.0) * min_r
+			var cov := clampf(0.5 - d, 0.0, 1.0)
+			if cov > 0.0:
+				_blend_px(im, x, y, Color(c.r, c.g, c.b, c.a * cov))
+
+static func _aa_rrect(im: Image, x: float, y: float, w: float, h: float, rad: float, c: Color) -> void:
+	var r := minf(rad, minf(w, h) * 0.5)
+	var cx := x + w * 0.5
+	var cy := y + h * 0.5
+	var bx := w * 0.5 - r
+	var by := h * 0.5 - r
+	var x0 := maxi(0, int(floor(x - 1.5)))
+	var x1 := mini(im.get_width() - 1, int(ceil(x + w + 1.5)))
+	var y0 := maxi(0, int(floor(y - 1.5)))
+	var y1 := mini(im.get_height() - 1, int(ceil(y + h + 1.5)))
+	for py in range(y0, y1 + 1):
+		for px in range(x0, x1 + 1):
+			var qx := absf(px + 0.5 - cx) - bx
+			var qy := absf(py + 0.5 - cy) - by
+			var d := Vector2(maxf(qx, 0.0), maxf(qy, 0.0)).length() + minf(maxf(qx, qy), 0.0) - r
+			var cov := clampf(0.5 - d, 0.0, 1.0)
+			if cov > 0.0:
+				_blend_px(im, px, py, Color(c.r, c.g, c.b, c.a * cov))
+
+static func _aa_capsule(im: Image, p0: Vector2, p1: Vector2, r: float, c: Color) -> void:
+	var ab := p1 - p0
+	var ab_len2 := ab.length_squared()
+	var x0 := maxi(0, int(floor(minf(p0.x, p1.x) - r - 1.5)))
+	var x1 := mini(im.get_width() - 1, int(ceil(maxf(p0.x, p1.x) + r + 1.5)))
+	var y0 := maxi(0, int(floor(minf(p0.y, p1.y) - r - 1.5)))
+	var y1 := mini(im.get_height() - 1, int(ceil(maxf(p0.y, p1.y) + r + 1.5)))
+	for py in range(y0, y1 + 1):
+		for px in range(x0, x1 + 1):
+			var p := Vector2(px + 0.5, py + 0.5)
+			var h := clampf((p - p0).dot(ab) / ab_len2, 0.0, 1.0) if ab_len2 > 0.0001 else 0.0
+			var d := (p - (p0 + ab * h)).length() - r
+			var cov := clampf(0.5 - d, 0.0, 1.0)
+			if cov > 0.0:
+				_blend_px(im, px, py, Color(c.r, c.g, c.b, c.a * cov))
+
+static func _aa_arc(im: Image, center: Vector2, radius: float, ang_from: float,
+		ang_to: float, steps: int, c: Color, thickness := 2.0) -> void:
+	## Arc anti-aliasé : segment épais courbé (arcs d'armes, poignées).
+	var prev := center + Vector2(cos(ang_from), sin(ang_from)) * radius
+	for i in range(1, steps + 1):
+		var a := lerpf(ang_from, ang_to, float(i) / steps)
+		var p := center + Vector2(cos(a), sin(a)) * radius
+		_aa_capsule(im, prev, p, thickness * 0.5, c)
+		prev = p
+
+static func _fill_rect(im: Image, x: int, y: int, w: int, h: int, c: Color) -> void:
+	var rx0 := maxi(0, x)
+	var ry0 := maxi(0, y)
+	var rx1 := mini(im.get_width(), x + w)
+	var ry1 := mini(im.get_height(), y + h)
+	if rx1 <= rx0 or ry1 <= ry0:
+		return
+	im.fill_rect(Rect2i(rx0, ry0, rx1 - rx0, ry1 - ry0), c)
+
+static func _aa_outline(im: Image, col: Color, radius := 1.4) -> void:
+	## Contour lissé autour des silhouettes (style RimWorld).
+	var w := im.get_width()
+	var h := im.get_height()
+	var src: Image = im.duplicate()
+	var ri := int(ceil(radius))
+	for y in h:
+		for x in w:
+			var cur := src.get_pixel(x, y)
+			if cur.a >= 0.98:
+				continue
+			var max_nb := 0.0
+			for dy in range(-ri, ri + 1):
+				var ny := y + dy
+				if ny < 0 or ny >= h:
+					continue
+				for dx in range(-ri, ri + 1):
+					var nx := x + dx
+					if nx < 0 or nx >= w:
+						continue
+					var d := sqrt(float(dx * dx + dy * dy))
+					if d > radius + 0.5:
+						continue
+					var na := src.get_pixel(nx, ny).a
+					if na > 0.15:
+						var falloff := clampf(1.0 - maxf(0.0, d - radius + 0.5), 0.0, 1.0)
+						max_nb = maxf(max_nb, na * falloff)
+			if max_nb > 0.05:
+				var out_c := Color(col.r, col.g, col.b, col.a * max_nb)
+				# Dessiner le contour DERRIÈRE les pixels semi-transparents existants
+				var a_out := cur.a + out_c.a * (1.0 - cur.a)
+				if a_out > 0.001:
+					var inv := 1.0 / a_out
+					im.set_pixel(x, y, Color(
+						(cur.r * cur.a + out_c.r * out_c.a * (1.0 - cur.a)) * inv,
+						(cur.g * cur.a + out_c.g * out_c.a * (1.0 - cur.a)) * inv,
+						(cur.b * cur.a + out_c.b * out_c.a * (1.0 - cur.a)) * inv,
+						a_out
+					))
+
+static func _shade(im: Image, top := 0.10, bottom := 0.14) -> void:
+	## Éclairage directionnel doux haut-gauche -> bas-droite.
+	var w := im.get_width()
+	var h := im.get_height()
+	for y in h:
+		var yf := float(y) / float(maxi(1, h))
+		for x in w:
+			var c := im.get_pixel(x, y)
+			if c.a < 0.05:
+				continue
+			var xf := float(x) / float(maxi(1, w))
+			var light := 1.0 + top * (1.0 - yf * 0.7 - xf * 0.3) - bottom * (yf * 0.75 + xf * 0.25)
+			im.set_pixel(x, y, Color(
+				clampf(c.r * light, 0.0, 1.0),
+				clampf(c.g * light, 0.0, 1.0),
+				clampf(c.b * light, 0.0, 1.0),
+				c.a
+			))
+
+# ================================================================ TERRAIN (fallback CPU)
+
+static func terrain(id: int, variant: int) -> Texture2D:
+	var key := "t32_%d_%d" % [id, variant]
+	if _cache.has(key):
+		return _cache[key]
+	var rng := _rng(key)
+	var im := _img(32, 32)
+	var base: Color = Defs.T[id].c
+	im.fill(base)
+	for y in 32:
+		for x in 32:
+			if rng.randf() < 0.35:
+				im.set_pixel(x, y, _jitter(base, rng, 0.07))
+	if id == Defs.WATER:
+		for i in 5:
+			_aa_capsule(im, Vector2(rng.randf_range(2, 16), rng.randf_range(4, 28)),
+					Vector2(rng.randf_range(16, 30), rng.randf_range(4, 28)), 0.7, base.lightened(0.2))
+	elif id == Defs.GRAVEL:
+		for i in 14:
+			_aa_circle(im, rng.randf_range(2, 30), rng.randf_range(2, 30),
+					rng.randf_range(1.2, 2.5), _jitter(base.lightened(0.14), rng, 0.12))
+	elif id == Defs.SOIL or id == Defs.RICH:
+		var grass := Color("#6a7d3f") if id == Defs.SOIL else Color("#52662e")
+		for i in 10:
+			var gx := rng.randf_range(2, 30)
+			var gy := rng.randf_range(4, 30)
+			_aa_capsule(im, Vector2(gx, gy), Vector2(gx + rng.randf_range(-1.5, 1.5), gy - rng.randf_range(2, 4)), 0.6, grass)
+	_cache[key] = _tex(im)
+	return _cache[key]
+
+# ================================================================ PLANTES
+
+static func plant(def_id: String, stage: int = 4, variant: int = 0) -> Texture2D:
+	var key := "p_hd_%s_%d_%d" % [def_id, stage, variant]
+	if _cache.has(key):
+		return _cache[key]
+	var im: Image
+	var rng := _rng(key)
+	match def_id:
+		Defs.P_OAK, Defs.P_BIRCH:
+			im = _img(64, 84)
+			var is_oak := def_id == Defs.P_OAK
+			var lean := (variant % 3 - 1) * 2.5
+			var bark := Color("#5b3d24") if is_oak else Color("#dfd8ca")
+			var bark_d := bark.darkened(0.28)
+			var bark_l := bark.lightened(0.14)
+			var leaf := Color("#3e6e2b") if is_oak else Color("#639441")
+			var leaf_d := leaf.darkened(0.28)
+			var leaf_m := leaf
+			var leaf_l := leaf.lightened(0.22)
+			var leaf_hi := leaf.lightened(0.36)
+
+			# Racines & tronc organique
+			_aa_capsule(im, Vector2(28, 76), Vector2(32 + lean * 0.4, 62), 3.6, bark_d)
+			_aa_capsule(im, Vector2(36, 76), Vector2(32 + lean * 0.4, 62), 3.4, bark_d)
+			_aa_capsule(im, Vector2(32, 74), Vector2(32 + lean, 34), 4.8 if is_oak else 3.6, bark)
+			_aa_capsule(im, Vector2(30.5, 72), Vector2(30.5 + lean, 36), 1.8 if is_oak else 1.4, bark_l)
+			# Branches sous la canopée
+			_aa_capsule(im, Vector2(32 + lean * 0.8, 44), Vector2(21 + lean, 32), 2.0, bark_d)
+			_aa_capsule(im, Vector2(32 + lean * 0.8, 42), Vector2(43 + lean, 31), 2.0, bark_d)
+			if not is_oak:
+				for i in 8:
+					var by := 42.0 + i * 3.8
+					var bx := 32.0 + lean * (1.0 - (by - 34.0) / 40.0)
+					_aa_capsule(im, Vector2(bx - 2.4, by), Vector2(bx + 1.2, by + 0.5), 0.7, Color("#3a3933"))
+
+			# Houppier multi-couches façon RimWorld (ombre profonde -> corps -> lumière -> touches)
+			var cx := 32.0 + lean
+			var blobs := [
+				[cx - 10, 32, 13.0], [cx + 11, 31, 12.5], [cx, 25, 16.5],
+				[cx - 14, 24, 11.5], [cx + 13, 23, 11.5], [cx - 4, 16, 13.5], [cx + 6, 17, 12.5],
+			]
+			for b in blobs:
+				_aa_circle(im, b[0], b[1] + 2.5, b[2], leaf_d)
+			for b in blobs:
+				_aa_circle(im, b[0] - 0.8, b[1], b[2] * 0.88, leaf_m)
+			# Touffes éclairées haut-gauche
+			_aa_circle(im, cx - 10, 21, 9.5, leaf_l)
+			_aa_circle(im, cx + 1, 15, 10.5, leaf_l)
+			_aa_circle(im, cx + 10, 20, 7.8, leaf_l)
+			_aa_circle(im, cx - 3, 12, 6.2, leaf_hi)
+			_aa_circle(im, cx - 11, 18, 4.6, leaf_hi)
+			# Texture feuillage discrète
+			for i in 22:
+				var fx := cx + rng.randf_range(-17.0, 17.0)
+				var fy := 23.0 + rng.randf_range(-12.0, 12.0)
+				_aa_circle(im, fx, fy, rng.randf_range(1.4, 2.6),
+						leaf_hi if fy < 21 else leaf_d)
+			_aa_outline(im, Color(0.11, 0.08, 0.05, 0.88), 1.3)
+
+		Defs.P_BERRY:
+			im = _img(48, 40)
+			var d := Color("#2c4f1d")
+			var m := Color("#3f6f2b")
+			var l := Color("#558b3c")
+			_aa_ellipse(im, 24, 26, 17.5, 10.5, d)
+			_aa_circle(im, 14, 22, 8.5, d)
+			_aa_circle(im, 34, 22, 8.5, d)
+			_aa_ellipse(im, 23, 22, 15.0, 8.5, m)
+			_aa_circle(im, 15, 19, 7.0, m)
+			_aa_circle(im, 32, 19, 7.0, m)
+			_aa_ellipse(im, 21, 16, 10.0, 6.0, l)
+			_aa_circle(im, 15, 16, 4.5, l)
+			for i in 10:
+				var a := TAU * i / 10.0 + rng.randf_range(-0.2, 0.2)
+				var rr := rng.randf_range(0.35, 0.85)
+				var bx := 24.0 + cos(a) * 12.0 * rr
+				var by := 21.0 + sin(a) * 7.0 * rr
+				_aa_circle(im, bx, by, 2.3, Color("#a82838"))
+				_aa_circle(im, bx - 0.5, by - 0.5, 1.5, Color("#db4252"))
+				_aa_circle(im, bx - 0.9, by - 0.9, 0.65, Color(1, 0.9, 0.92, 0.85))
+			_aa_outline(im, Color(0.10, 0.11, 0.06, 0.85), 1.2)
+
+		Defs.P_HEAL:
+			im = _img(44, 44)
+			var leaf := Color("#4e8040")
+			var leaf_l := Color("#6ca358")
+			for i in 7:
+				var a := -PI * 0.85 + (PI * 0.7) * (float(i) / 6.0)
+				var tip := Vector2(22, 34) + Vector2(cos(a), sin(a) * 1.15) * rng.randf_range(13.0, 17.0)
+				_aa_capsule(im, Vector2(22, 35), tip, 1.9, leaf if i % 2 == 0 else leaf_l)
+				if i % 2 == 1:
+					_aa_circle(im, tip.x, tip.y, 2.2, Color("#d9a4c8"))
+			# Fleur centrale
+			for i in 6:
+				var a := TAU * i / 6.0
+				_aa_circle(im, 22 + cos(a) * 3.8, 17 + sin(a) * 3.8, 2.8, Color("#f2e4f4"))
+			_aa_circle(im, 22, 17, 2.7, Color("#c75395"))
+			_aa_circle(im, 21.3, 16.3, 1.1, Color("#f7d4ea"))
+			_aa_outline(im, Color(0.10, 0.12, 0.07, 0.82), 1.1)
+
+		Defs.P_GRASS:
+			im = _img(36, 36)
+			var base := Color("#5c7a34") if variant % 2 == 0 else Color("#6a883d")
+			for i in 8:
+				var bx := 7.0 + i * 3.0 + rng.randf_range(-1.2, 1.2)
+				var gh := rng.randf_range(7.0, 15.0)
+				var lean := rng.randf_range(-4.5, 4.5)
+				_aa_capsule(im, Vector2(bx, 31), Vector2(bx + lean, 31 - gh), 0.75, base.darkened(0.12))
+				_aa_capsule(im, Vector2(bx, 29), Vector2(bx + lean * 0.9, 31 - gh), 0.55, base.lightened(0.16))
+			if variant % 5 == 3:
+				for i in 3:
+					var fx := rng.randf_range(9, 27)
+					var fy := rng.randf_range(16, 25)
+					_aa_circle(im, fx, fy, 2.0, Color("#f0ead4"))
+					_aa_circle(im, fx, fy, 0.85, Color("#e0b83a"))
+			elif variant % 5 == 4:
+				var fx := rng.randf_range(11, 25)
+				var fy := rng.randf_range(16, 24)
+				_aa_circle(im, fx, fy, 1.8, Color("#c6a8e8"))
+				_aa_circle(im, fx, fy, 0.7, Color("#f4e89a"))
+
+		Defs.P_RICE:
+			im = _img(44, 48)
+			var frac := clampf(float(stage) / 4.0, 0.0, 1.0)
+			var stem_c := Color("#5b8c38").lerp(Color("#b69f44"), clampf((stage - 1) / 3.0, 0.0, 1.0))
+			var stem_hi := stem_c.lightened(0.18)
+			var h_px := 5.0 + stage * 6.5
+			if stage == 0:
+				for i in 3:
+					var x := 14.0 + i * 8.0
+					_aa_capsule(im, Vector2(x, 42), Vector2(x + rng.randf_range(-1.5, 1.5), 35), 1.0, stem_hi)
+			else:
+				for i in 6:
+					var x := 9.0 + i * 5.2
+					var bend := (3.5 if stage >= 3 else 1.5) * (1.0 if i % 2 == 0 else -0.6)
+					var top := Vector2(x + bend, 42.0 - h_px)
+					_aa_capsule(im, Vector2(x, 43), top, 1.15, stem_c.darkened(0.18))
+					_aa_capsule(im, Vector2(x, 42), top, 0.75, stem_hi)
+					if stage >= 3:
+						var grain := Color("#dbc363") if stage == 4 else Color("#b8b454")
+						_aa_capsule(im, top, top + Vector2(bend * 0.7, 5.5), 2.1, grain)
+						_aa_circle(im, top.x + 0.5, top.y + 1.0, 1.2, Color("#f2de88"))
+			if stage > 0:
+				_aa_outline(im, Color(0.11, 0.13, 0.06, 0.55 * frac + 0.2), 1.0)
+
+		Defs.P_POTATO_PLANT:
+			# Feuillage bas et touffu, tubercules affleurant le sol
+			im = _img(44, 48)
+			var leaf_c := Color("#3f7a2e").lerp(Color("#7a9c3a"), float(stage) / 4.0)
+			var bush_r := 5.0 + stage * 2.6
+			for i in 5 + stage * 2:
+				var a := TAU * i / float(5 + stage * 2) + rng.randf_range(-0.2, 0.2)
+				var cx := 22.0 + cos(a) * bush_r * rng.randf_range(0.55, 1.0)
+				var cy := 36.0 - absf(sin(a)) * (3.0 + stage * 2.2)
+				_aa_ellipse(im, cx, cy, rng.randf_range(3.2, 5.4), rng.randf_range(2.2, 3.6),
+					_jitter(leaf_c, rng, 0.10))
+			if stage >= 3:
+				for pt in [Vector2(15, 41), Vector2(25, 42), Vector2(31, 40)]:
+					_aa_ellipse(im, pt.x, pt.y, 2.8, 2.2, Color("#8a6a3c"))
+					_aa_ellipse(im, pt.x, pt.y - 0.5, 2.0, 1.4, Color("#a5854f"))
+			_aa_outline(im, Color(0.11, 0.13, 0.06, 0.6), 1.0)
+
+		Defs.P_CORN_PLANT:
+			# Grandes feuilles en arc, épis dorés à maturité
+			im = _img(44, 56)
+			var corn_c := Color("#4c8a30").lerp(Color("#8aa03e"), float(stage) / 4.0)
+			var stem_h := 8.0 + stage * 8.0
+			for i in 5:
+				var x := 10.0 + i * 6.0
+				var top := Vector2(x + rng.randf_range(-2.0, 2.0), 50.0 - stem_h * rng.randf_range(0.7, 1.0))
+				_aa_capsule(im, Vector2(x, 50), top, 1.1, corn_c.darkened(0.15))
+				var leaf_dir := 1.0 if i % 2 == 0 else -1.0
+				var mid := Vector2(x, 50.0 - stem_h * 0.45)
+				_aa_capsule(im, mid, mid + Vector2(leaf_dir * 6.5, -3.5), 1.3, corn_c.lightened(0.12))
+				if stage >= 3:
+					var cob := Color("#e8c448") if stage == 4 else Color("#c8b03e")
+					_aa_capsule(im, top, top + Vector2(1.2, 7.0), 2.0, cob)
+					_aa_capsule(im, top + Vector2(0.2, 2.0), top + Vector2(1.4, 4.0), 1.2, Color("#f2dc7a"))
+			_aa_outline(im, Color(0.11, 0.13, 0.06, 0.6), 1.0)
+		_:
+			im = _img(32, 32)
+			im.fill(Color.MAGENTA)
+	_cache[key] = _tex(im)
+	return _cache[key]
+
+# ================================================================ BÂTIMENTS
+
+static func building(def_id: String, blueprint := false, mask := 0) -> Texture2D:
+	## mask : bitmask 4-voisins (N=1, E=2, S=4, W=8) pour raccorder murs et roches.
+	var key := "b_hd_%s_%d_%d" % [def_id, int(blueprint), mask]
+	if _cache.has(key):
+		return _cache[key]
+	var im := _img(48, 48)
+	var rng := _rng("b_" + def_id + "_" + str(mask))
+	var has_n := (mask & 1) != 0
+	var has_e := (mask & 2) != 0
+	var has_s := (mask & 4) != 0
+	var has_w := (mask & 8) != 0
+
+	match def_id:
+		Defs.ROCK, Defs.ORE_STEEL:
+			var is_ore := def_id == Defs.ORE_STEEL
+			var base := Color("#6a6b65") if not is_ore else Color("#66707a")
+			var dark := base.darkened(0.32)
+			var mid := base
+			var light := base.lightened(0.18)
+			# Emprise connectée selon les voisins
+			var x0 := 0.0 if has_w else 3.0
+			var x1 := 48.0 if has_e else 45.0
+			var y0 := 0.0 if has_n else 3.0
+			var y1 := 48.0 if has_s else 45.0
+			var rad := 0.0 if (has_n and has_e and has_s and has_w) else 7.0
+			if not has_s:
+				# Ombre portée de falaise au pied
+				_aa_rrect(im, x0 + 1, y1 - 4, x1 - x0 - 2, 7.0, 4.0, Color(0, 0, 0, 0.35))
+			_aa_rrect(im, x0, y0, x1 - x0, y1 - y0, rad, dark)
+			_aa_rrect(im, x0 + (0.0 if has_w else 2.0), y0 + (0.0 if has_n else 2.0),
+					x1 - x0 - (0.0 if has_w else 2.0) - (0.0 if has_e else 2.0),
+					y1 - y0 - (0.0 if has_n else 2.0) - (0.0 if has_s else 5.0),
+					maxf(0.0, rad - 2.0), mid)
+			# Facettes rocheuses organiques
+			for i in 9:
+				var cx := rng.randf_range(x0 + 5, x1 - 5)
+				var cy := rng.randf_range(y0 + 5, y1 - 7)
+				_aa_ellipse(im, cx, cy, rng.randf_range(4.0, 8.5), rng.randf_range(3.0, 6.0),
+						_jitter(light if i % 2 == 0 else dark, rng, 0.12))
+			# Arête éclairée en haut
+			if not has_n:
+				_aa_capsule(im, Vector2(x0 + 4, y0 + 3), Vector2(x1 - 4, y0 + 3), 1.5, light.lightened(0.14))
+			# Fissures
+			for i in 3:
+				var p0 := Vector2(rng.randf_range(8, 36), rng.randf_range(8, 36))
+				var p1 := p0 + Vector2(rng.randf_range(-10, 10), rng.randf_range(-6, 8))
+				_aa_capsule(im, p0, p1, 0.65, dark.darkened(0.25))
+			if is_ore:
+				# Filons métalliques brillants
+				for i in 5:
+					var p0 := Vector2(rng.randf_range(9, 34), rng.randf_range(9, 34))
+					var p1 := p0 + Vector2(rng.randf_range(5, 11), rng.randf_range(-4, 5))
+					_aa_capsule(im, p0, p1, 2.0, Color("#495562"))
+					_aa_capsule(im, p0, p1, 1.3, Color("#a8b9c9"))
+					_aa_capsule(im, p0, p0.lerp(p1, 0.65), 0.7, Color("#e4eef6"))
+			if not (has_n and has_e and has_s and has_w):
+				_aa_outline(im, Color(0.10, 0.09, 0.08, 0.85), 1.2)
+
+		Defs.B_WALL_WOOD:
+			var wood := Color("#8c6234")
+			var wood_d := Color("#5d3e1d")
+			var wood_l := Color("#b3844e")
+			var x0 := 0.0 if has_w else 5.0
+			var x1 := 48.0 if has_e else 43.0
+			var y0 := 0.0 if has_n else 5.0
+			var y1 := 48.0 if has_s else 43.0
+			if not has_s:
+				_aa_rrect(im, x0 + 1, y1 - 2, x1 - x0 - 2, 6.0, 2.0, Color(0, 0, 0, 0.32))
+			_aa_rrect(im, x0, y0, x1 - x0, y1 - y0, 3.0, wood_d)
+			_aa_rrect(im, x0 + (0.0 if has_w else 2.5), y0 + (0.0 if has_n else 2.5),
+					x1 - x0 - (0.0 if has_w else 2.5) - (0.0 if has_e else 2.5),
+					y1 - y0 - (0.0 if has_n else 2.5) - (0.0 if has_s else 3.5),
+					2.0, wood)
+			# Planches & chanfreins
+			for px in [12.0, 24.0, 36.0]:
+				if px > x0 + 3 and px < x1 - 3:
+					_aa_capsule(im, Vector2(px, y0 + 2), Vector2(px, y1 - 3), 0.7, wood_d)
+			_aa_capsule(im, Vector2(x0 + 3, y0 + 3.5), Vector2(x1 - 3, y0 + 3.5), 1.2, wood_l)
+			# Poteau d'angle
+			if not (has_n and has_s) or not (has_e and has_w):
+				_aa_rrect(im, 14, 14, 20, 20, 3.0, wood_l.darkened(0.08))
+				_aa_rrect(im, 16, 16, 16, 16, 2.0, wood)
+
+		Defs.B_WALL_STONE:
+			var st := Color("#8b8b83")
+			var st_d := Color("#5c5c56")
+			var st_l := Color("#b0b0a6")
+			var x0 := 0.0 if has_w else 4.0
+			var x1 := 48.0 if has_e else 44.0
+			var y0 := 0.0 if has_n else 4.0
+			var y1 := 48.0 if has_s else 44.0
+			if not has_s:
+				_aa_rrect(im, x0 + 1, y1 - 2, x1 - x0 - 2, 6.0, 2.0, Color(0, 0, 0, 0.35))
+			_aa_rrect(im, x0, y0, x1 - x0, y1 - y0, 2.5, st_d)
+			_aa_rrect(im, x0 + (0.0 if has_w else 2.0), y0 + (0.0 if has_n else 2.0),
+					x1 - x0 - (0.0 if has_w else 2.0) - (0.0 if has_e else 2.0),
+					y1 - y0 - (0.0 if has_n else 2.0) - (0.0 if has_s else 3.5),
+					1.5, st)
+			# Appareillage de pierres taillées
+			for row in 3:
+				var ry := 4.0 + row * 14.0
+				if ry > y0 + 2 and ry < y1 - 2:
+					_aa_capsule(im, Vector2(x0 + 2, ry), Vector2(x1 - 2, ry), 0.75, st_d)
+				var off := 0.0 if row % 2 == 0 else 12.0
+				for bx in [off + 12.0, off + 36.0]:
+					var bxx := fposmod(bx, 48.0)
+					if bxx > x0 + 3 and bxx < x1 - 3:
+						_aa_capsule(im, Vector2(bxx, maxf(y0 + 2, ry)), Vector2(bxx, minf(y1 - 2, ry + 13)), 0.75, st_d)
+			_aa_capsule(im, Vector2(x0 + 3, y0 + 3), Vector2(x1 - 3, y0 + 3), 1.3, st_l)
+
+		Defs.B_DOOR:
+			# Cadre en bois massif + battant central + ferrure + poignée laiton
+			_aa_rrect(im, 3, 2, 42, 44, 3.0, Color(0, 0, 0, 0.30))
+			_aa_rrect(im, 4, 2, 40, 42, 3.0, Color("#56391b"))
+			_aa_rrect(im, 7, 5, 34, 36, 2.0, Color("#966c3b"))
+			for y in [14.0, 23.0, 32.0]:
+				_aa_capsule(im, Vector2(8, y), Vector2(40, y), 0.7, Color("#734f27"))
+			_aa_capsule(im, Vector2(8, 7), Vector2(40, 7), 1.2, Color("#b88a52"))
+			# Pentures en fer forgé
+			_aa_rrect(im, 7, 10, 14, 3.5, 1.0, Color("#3f444a"))
+			_aa_rrect(im, 7, 31, 14, 3.5, 1.0, Color("#3f444a"))
+			# Poignée laiton
+			_aa_circle(im, 34, 23, 3.2, Color("#56391b"))
+			_aa_circle(im, 34, 23, 2.3, Color("#e8c362"))
+			_aa_circle(im, 33.3, 22.3, 0.9, Color("#fff2b8"))
+
+		Defs.B_FENCE:
+			var f_wood := Color("#9a7a4e")
+			var f_dark := Color("#5d4425")
+			var f_light := Color("#be9966")
+			# Traverses vers les voisins connectés
+			if has_w:
+				_aa_rrect(im, 0, 18, 24, 5, 1.0, f_dark)
+				_aa_rrect(im, 0, 19, 24, 3, 0.8, f_wood)
+				_aa_rrect(im, 0, 30, 24, 5, 1.0, f_dark)
+				_aa_rrect(im, 0, 31, 24, 3, 0.8, f_wood)
+			if has_e:
+				_aa_rrect(im, 24, 18, 24, 5, 1.0, f_dark)
+				_aa_rrect(im, 24, 19, 24, 3, 0.8, f_wood)
+				_aa_rrect(im, 24, 30, 24, 5, 1.0, f_dark)
+				_aa_rrect(im, 24, 31, 24, 3, 0.8, f_wood)
+			if has_n:
+				_aa_rrect(im, 21, 0, 6, 24, 1.0, f_dark)
+				_aa_rrect(im, 22, 0, 4, 24, 0.8, f_wood)
+			if has_s:
+				_aa_rrect(im, 21, 24, 6, 24, 1.0, f_dark)
+				_aa_rrect(im, 22, 24, 4, 24, 0.8, f_wood)
+			if not (has_w or has_e or has_n or has_s):
+				_aa_rrect(im, 8, 20, 32, 5, 1.0, f_dark)
+				_aa_rrect(im, 8, 21, 32, 3, 0.8, f_wood)
+			# Poteau central
+			_aa_rrect(im, 18, 12, 12, 26, 2.5, f_dark)
+			_aa_rrect(im, 19.5, 13.5, 9, 23, 2.0, f_wood)
+			_aa_rrect(im, 20.5, 13.5, 7, 4, 1.2, f_light)
+
+		Defs.B_FENCE_GATE:
+			# Poteaux + battant à claire-voie + loquet
+			_aa_rrect(im, 6, 12, 8, 26, 2.0, Color("#5d4425"))
+			_aa_rrect(im, 34, 12, 8, 26, 2.0, Color("#5d4425"))
+			_aa_rrect(im, 7, 13, 6, 24, 1.5, Color("#8a6a40"))
+			_aa_rrect(im, 35, 13, 6, 24, 1.5, Color("#8a6a40"))
+			for gy in [18.0, 25.0, 32.0]:
+				_aa_rrect(im, 12, gy, 24, 4, 1.0, Color("#a88352"))
+			_aa_capsule(im, Vector2(14, 17), Vector2(34, 34), 1.6, Color("#7a5c34"))
+			_aa_circle(im, 32, 24, 2.0, Color("#d8b45a"))
+
+		Defs.B_BED:
+			# Ombre au sol
+			_aa_rrect(im, 4, 6, 42, 40, 5.0, Color(0, 0, 0, 0.28))
+			# Cadre bois + tête de lit
+			_aa_rrect(im, 4, 4, 40, 39, 4.5, Color("#5d3e1d"))
+			_aa_rrect(im, 6, 6, 36, 35, 3.0, Color("#8c6234"))
+			# Drap crème
+			_aa_rrect(im, 8, 8, 32, 31, 2.5, Color("#e8e2d5"))
+			# Oreiller moelleux
+			_aa_rrect(im, 9, 9, 15, 13, 3.5, Color("#d4cec0"))
+			_aa_rrect(im, 10, 9.5, 13, 11, 3.0, Color("#faf8f2"))
+			# Couverture rouge RimWorld avec pli
+			_aa_rrect(im, 8, 21, 32, 18, 2.5, Color("#962626"))
+			_aa_rrect(im, 8, 20, 32, 16, 2.5, Color("#be3535"))
+			_aa_rrect(im, 8, 20, 32, 4, 1.5, Color("#db5252"))
+			_aa_outline(im, Color(0.12, 0.08, 0.05, 0.78), 1.0)
+
+		Defs.B_BED_PRISON:
+			# Lit de prison : cadre bois, couverture orange, barreaux en tête
+			_aa_rrect(im, 4, 6, 42, 40, 5.0, Color(0, 0, 0, 0.28))
+			_aa_rrect(im, 4, 4, 40, 39, 4.5, Color("#5d3e1d"))
+			_aa_rrect(im, 6, 6, 36, 35, 3.0, Color("#8c6234"))
+			_aa_rrect(im, 8, 8, 32, 31, 2.5, Color("#e8e2d5"))
+			_aa_rrect(im, 9, 9, 15, 13, 3.5, Color("#d4cec0"))
+			_aa_rrect(im, 10, 9.5, 13, 11, 3.0, Color("#faf8f2"))
+			# couverture orange captivité
+			_aa_rrect(im, 8, 21, 32, 18, 2.5, Color("#a4560e"))
+			_aa_rrect(im, 8, 20, 32, 16, 2.5, Color("#c06a20"))
+			_aa_rrect(im, 8, 20, 32, 4, 1.5, Color("#d8843a"))
+			# barreaux en tête de lit
+			for bx in [12.0, 17.0, 22.0, 27.0, 32.0]:
+				_aa_capsule(im, Vector2(bx, 10), Vector2(bx, 18), 1.1, Color("#5a6068"))
+			_aa_capsule(im, Vector2(10, 14), Vector2(34, 14), 1.0, Color("#6d7580"))
+			_aa_outline(im, Color(0.12, 0.08, 0.05, 0.78), 1.0)
+
+		Defs.B_FIRE:
+			# Lit de cendres chaudes + anneau de pierres de rivière + bûches croisées
+			_aa_circle(im, 24, 25, 18.0, Color(0, 0, 0, 0.25))
+			_aa_circle(im, 24, 24, 12.0, Color("#2c2520"))
+			_aa_circle(im, 24, 24, 7.5, Color("#6e321a"))
+			_aa_circle(im, 24, 24, 4.0, Color("#c7561e"))
+			for i in 10:
+				var a := TAU * i / 10.0
+				var sx := 24.0 + cos(a) * 15.0
+				var sy := 24.0 + sin(a) * 15.0
+				var st_c := Color("#8a8880") if i % 2 == 0 else Color("#727069")
+				_aa_circle(im, sx, sy, 4.8, st_c.darkened(0.25))
+				_aa_circle(im, sx - 0.5, sy - 0.7, 3.8, st_c)
+				_aa_circle(im, sx - 1.2, sy - 1.4, 1.6, st_c.lightened(0.22))
+			_aa_capsule(im, Vector2(13, 30), Vector2(35, 18), 2.5, Color("#4a301a"))
+			_aa_capsule(im, Vector2(35, 30), Vector2(13, 18), 2.5, Color("#5c3d22"))
+			_aa_capsule(im, Vector2(17, 29), Vector2(30, 21), 1.4, Color("#8a4b24"))
+
+		Defs.B_TABLE:
+			_aa_rrect(im, 4, 6, 42, 40, 4.0, Color(0, 0, 0, 0.30))
+			_aa_rrect(im, 3, 3, 42, 40, 4.0, Color("#5d3e1d"))
+			_aa_rrect(im, 5, 5, 38, 36, 3.0, Color("#9e733e"))
+			_aa_rrect(im, 5, 5, 38, 5, 2.0, Color("#be9157"))
+			# Lignes de planches
+			for y in [16.0, 25.0, 34.0]:
+				_aa_capsule(im, Vector2(6, y), Vector2(42, y), 0.65, Color("#7c562c"))
+			_aa_outline(im, Color(0.12, 0.08, 0.05, 0.75), 1.0)
+
+		Defs.B_STOOL:
+			_aa_circle(im, 24, 26, 14.0, Color(0, 0, 0, 0.28))
+			_aa_circle(im, 24, 24, 13.5, Color("#5d3e1d"))
+			_aa_circle(im, 24, 23, 11.8, Color("#966c3b"))
+			_aa_circle(im, 22, 21, 7.2, Color("#b0834d"))
+			_aa_circle(im, 24, 23, 3.0, Color("#7d572d"))
+
+		Defs.B_POOL:
+			# Table de billard : tapis vert, bandes bois, six poches, boules
+			_aa_rrect(im, 3, 8, 42, 34, 5.0, Color(0, 0, 0, 0.30))
+			_aa_rrect(im, 2, 5, 44, 36, 5.0, Color("#4a3018"))
+			_aa_rrect(im, 5, 8, 38, 30, 3.5, Color("#2e7d4f"))
+			_aa_rrect(im, 5, 8, 38, 5, 2.0, Color("#3d9a63"))
+			# poches
+			for pocket in [Vector2(9, 12), Vector2(39, 12), Vector2(9, 34),
+					Vector2(39, 34), Vector2(24, 10), Vector2(24, 36)]:
+				_aa_circle(im, pocket.x, pocket.y, 2.6, Color("#1a1410"))
+			# boules
+			_aa_circle(im, 17, 22, 2.4, Color("#efe8dc"))
+			_aa_circle(im, 24, 24, 2.4, Color("#e8b448"))
+			_aa_circle(im, 31, 20, 2.4, Color("#c23b2e"))
+			_aa_circle(im, 28, 29, 2.4, Color("#3a62a8"))
+			_aa_outline(im, Color(0.10, 0.08, 0.05, 0.75), 1.0)
+
+		Defs.B_CHESS:
+			# Échiquier : plateau damier sur pieds + pièces opposées
+			_aa_rrect(im, 5, 10, 38, 30, 3.0, Color(0, 0, 0, 0.28))
+			_aa_rrect(im, 4, 7, 40, 32, 3.0, Color("#5d3e1d"))
+			var light_sq := Color("#cfc7b2")
+			var dark_sq := Color("#6e6152")
+			for cy in 4:
+				for cx in 5:
+					var sq_c := light_sq if (cx + cy) % 2 == 0 else dark_sq
+					_aa_rrect(im, 7.0 + cx * 6.8, 9.0 + cy * 7.0, 6.8, 7.0, 0.5, sq_c)
+			# pièces : deux camps
+			_aa_capsule(im, Vector2(13, 17), Vector2(13, 12), 2.2, Color("#e8e0d0"))
+			_aa_circle(im, 13, 11, 2.0, Color("#efe8dc"))
+			_aa_capsule(im, Vector2(35, 31), Vector2(35, 26), 2.2, Color("#3a342c"))
+			_aa_circle(im, 35, 25, 2.0, Color("#2c261e"))
+			_aa_outline(im, Color(0.10, 0.08, 0.05, 0.75), 1.0)
+
+		Defs.B_TV:
+			# Télévision : caisse bois, écran bleuté, antennes
+			_aa_rrect(im, 6, 14, 36, 26, 3.0, Color(0, 0, 0, 0.30))
+			_aa_rrect(im, 5, 12, 38, 28, 3.0, Color("#3d3a34"))
+			_aa_rrect(im, 8, 15, 32, 20, 2.0, Color("#14161a"))
+			_aa_rrect(im, 9, 16, 30, 17, 1.5, Color("#3f6d8e"))
+			_aa_rrect(im, 9, 16, 30, 6, 1.5, Color("#6b9bc0"))
+			_aa_capsule(im, Vector2(20, 12), Vector2(16, 5), 1.1, Color("#8a8880"))
+			_aa_capsule(im, Vector2(28, 12), Vector2(33, 5), 1.1, Color("#8a8880"))
+			# boutons
+			_aa_circle(im, 13, 37, 1.4, Color("#c9a44a"))
+			_aa_circle(im, 18, 37, 1.4, Color("#8f8a80"))
+			_aa_outline(im, Color(0.10, 0.10, 0.10, 0.8), 1.0)
+
+		Defs.B_RESEARCH:
+			# Banc de recherche : pupitre, manuscrits, lunette, fioles
+			_aa_rrect(im, 3, 16, 42, 26, 4.0, Color(0, 0, 0, 0.30))
+			_aa_rrect(im, 2, 12, 44, 30, 4.0, Color("#4a3a5c"))
+			_aa_rrect(im, 4, 14, 40, 24, 3.0, Color("#7a6a9a"))
+			_aa_rrect(im, 4, 14, 40, 5, 2.0, Color("#9584b8"))
+			# plateau de travail clair
+			_aa_rrect(im, 7, 21, 34, 15, 2.0, Color("#c8bfa8"))
+			# manuscrit ouvert
+			_aa_rrect(im, 10, 23, 14, 10, 1.5, Color("#efe8d4"))
+			_aa_capsule(im, Vector2(17, 28), Vector2(17, 28), 0.8, Color("#8a8068"))
+			for ly in [25.0, 27.5, 30.0]:
+				_aa_capsule(im, Vector2(11, ly), Vector2(17, ly), 0.5, Color("#6a6048"))
+			_aa_capsule(im, Vector2(17, 24), Vector2(23, 24), 0.5, Color("#5a5038"))
+			# fioles
+			for fx in [27.0, 31.0, 35.0]:
+				_aa_capsule(im, Vector2(fx, 33), Vector2(fx, 27), 1.6, Color("#9adcf0"))
+				_aa_capsule(im, Vector2(fx, 33), Vector2(fx, 30.5), 1.3, Color("#4aa8c8"))
+			# lunette de brassage
+			_aa_capsule(im, Vector2(38, 26), Vector2(33, 22), 1.1, Color("#b0a8c8"))
+			_aa_circle(im, 32.5, 21.5, 1.6, Color("#d8d2e8"))
+			_aa_outline(im, Color(0.13, 0.10, 0.18, 0.8), 1.0)
+
+		Defs.B_CABLE:
+			# Câble au sol : gaine sombre raccordée aux voisins (mask 4-voisins)
+			var cb := Color("#39445a")
+			var cl := Color("#5e6c86")
+			var cx := 24.0
+			var cy := 24.0
+			var ends: Array = []
+			if has_n:
+				ends.append([Vector2(cx, cy), Vector2(cx, 0)])
+			if has_e:
+				ends.append([Vector2(cx, cy), Vector2(48, cy)])
+			if has_s:
+				ends.append([Vector2(cx, cy), Vector2(cx, 48)])
+			if has_w:
+				ends.append([Vector2(cx, cy), Vector2(0, cy)])
+			if ends.is_empty():
+				ends.append([Vector2(cx, cy), Vector2(cx + 6, cy - 6)])
+			for e in ends:
+				_aa_capsule(im, e[0], e[1], 2.6, cb)
+				_aa_capsule(im, e[0], e[1], 1.2, cl)
+			# boîtier de jonction
+			_aa_rrect(im, 19, 19, 10, 10, 2.0, Color("#2c3448"))
+			_aa_rrect(im, 21, 21, 6, 6, 1.5, cl.lightened(0.25))
+
+		Defs.B_GENERATOR:
+			# Générateur à bois : chaudière rivetée, tuyau d'échappement, bûches
+			_aa_rrect(im, 4, 15, 40, 28, 3.0, Color(0, 0, 0, 0.30))
+			_aa_rrect(im, 5, 14, 38, 28, 3.0, Color("#6b5136"))
+			_aa_rrect(im, 7, 16, 34, 22, 2.5, Color("#a8845a"))
+			for ry in [22.0, 29.0]:
+				_aa_capsule(im, Vector2(8, ry), Vector2(40, ry), 0.8, Color("#7a5f3e"))
+			# rivets
+			for px in [11.0, 24.0, 37.0]:
+				_aa_circle(im, px, 19, 1.0, Color("#d8c8a8"))
+			# échappement
+			_aa_rrect(im, 30, 4, 7, 12, 2.5, Color("#4c4a46"))
+			_aa_ellipse(im, 33.5, 4, 4.4, 2.2, Color("#3a3835"))
+			# bûches en réserve
+			for ly in [36.0, 40.0]:
+				_aa_capsule(im, Vector2(12, ly), Vector2(20, ly), 2.0, Color("#8a6134"))
+				_aa_capsule(im, Vector2(12, ly), Vector2(20, ly), 0.8, Color("#c89a5e"))
+			_aa_outline(im, Color(0.14, 0.10, 0.06, 0.85), 1.1)
+
+		Defs.B_WIND:
+			# Éolienne : mât élancé, nacelle, trois pales
+			_aa_capsule(im, Vector2(24, 44), Vector2(24, 14), 2.6, Color("#aab6c2"))
+			_aa_capsule(im, Vector2(24, 44), Vector2(24, 14), 1.2, Color("#dce6ee"))
+			_aa_ellipse(im, 24, 43, 5.0, 2.6, Color("#8b98a6"))
+			_aa_rrect(im, 20, 9, 9, 8, 2.5, Color("#cdd8e2"))
+			for ang in [-0.5, 1.6, 2.7]:
+				var p2 := Vector2(24, 12) + Vector2(cos(ang), sin(ang)) * 15.0
+				_aa_capsule(im, Vector2(24, 12), p2, 2.2, Color("#e8eef4"))
+				_aa_capsule(im, Vector2(24, 12), p2, 0.9, Color("#b6c4d0"))
+			_aa_circle(im, 24, 12, 2.4, Color("#7a8a96"))
+			_aa_outline(im, Color(0.12, 0.14, 0.18, 0.8), 1.0)
+
+		Defs.B_BATTERY:
+			# Accumulateur : caisson sombre, jauge de charge, bornes
+			_aa_rrect(im, 5, 12, 38, 30, 3.0, Color(0, 0, 0, 0.30))
+			_aa_rrect(im, 6, 13, 36, 28, 3.0, Color("#2c3840"))
+			_aa_rrect(im, 8, 15, 32, 24, 2.5, Color("#3e4e56"))
+			# jauge
+			_aa_rrect(im, 11, 20, 26, 12, 1.5, Color("#222c32"))
+			for i in 4:
+				_aa_rrect(im, 12 + i * 6.5, 22, 5, 8, 1.0,
+					Color("#ffd24a") if i < 3 else Color("#5e6a72"))
+			# bornes laiton
+			_aa_rrect(im, 12, 8, 5, 6, 1.5, Color("#c8a44a"))
+			_aa_rrect(im, 31, 8, 5, 6, 1.5, Color("#c8a44a"))
+			_aa_outline(im, Color(0.06, 0.08, 0.10, 0.9), 1.1)
+
+		Defs.B_LAMP:
+			# Lampe sur pied : pied lourd, tige, abat-jour diffus allumé
+			_aa_ellipse(im, 24, 42, 7.5, 3.2, Color("#4a4438"))
+			_aa_capsule(im, Vector2(24, 42), Vector2(24, 22), 1.6, Color("#6a6456"))
+			_aa_rrect(im, 14, 8, 20, 15, 6.0, Color("#e8d890"))
+			_aa_rrect(im, 16, 10, 16, 11, 4.5, Color("#fff4c0"))
+			_aa_capsule(im, Vector2(15, 22), Vector2(33, 22), 1.4, Color("#8a8272"))
+			_aa_circle(im, 24, 16, 2.2, Color.WHITE)
+			_aa_outline(im, Color(0.15, 0.13, 0.08, 0.8), 1.0)
+
+		Defs.B_DOOR_AUTO:
+			# Porte automatique : battant métal + capteur lumineux en haut
+			_aa_rrect(im, 3, 2, 42, 44, 3.0, Color(0, 0, 0, 0.30))
+			_aa_rrect(im, 4, 2, 40, 42, 3.0, Color("#43505c"))
+			_aa_rrect(im, 7, 5, 34, 36, 2.0, Color("#6a7a86"))
+			for y in [12.0, 21.0, 30.0]:
+				_aa_capsule(im, Vector2(8, y), Vector2(40, y), 0.7, Color("#55616c"))
+			_aa_capsule(im, Vector2(8, 7), Vector2(40, 7), 1.2, Color("#8fa0ac"))
+			# voyant du capteur
+			_aa_circle(im, 24, 10, 2.0, Color("#57e07a"))
+			_aa_circle(im, 23.4, 9.4, 0.7, Color("#d2ffd9"))
+			_aa_outline(im, Color(0.08, 0.10, 0.12, 0.85), 1.1)
+
+		Defs.B_HEATER:
+			# Chauffage : radiateur à ailettes, lueur orangée
+			_aa_rrect(im, 4, 14, 40, 26, 3.0, Color(0, 0, 0, 0.30))
+			_aa_rrect(im, 5, 15, 38, 24, 3.0, Color("#8a4a2a"))
+			_aa_rrect(im, 7, 17, 34, 20, 2.0, Color("#d07a4a"))
+			for fx in [12.0, 18.0, 24.0, 30.0, 36.0]:
+				_aa_capsule(im, Vector2(fx, 20), Vector2(fx, 34), 1.5, Color("#e8a468"))
+			# lueur chaude au-dessus
+			_aa_ellipse(im, 24, 12, 12.0, 3.5, Color(1.0, 0.65, 0.3, 0.28))
+			_aa_outline(im, Color(0.16, 0.07, 0.04, 0.85), 1.1)
+
+		Defs.B_COOLER:
+			# Climatiseur : caisson ventillé, grille bleutée
+			_aa_rrect(im, 4, 12, 40, 28, 3.0, Color(0, 0, 0, 0.30))
+			_aa_rrect(im, 5, 13, 38, 26, 3.0, Color("#3c5468"))
+			_aa_rrect(im, 7, 15, 34, 22, 2.5, Color("#6ab0c8"))
+			# hélice
+			_aa_circle(im, 18, 24, 7.5, Color("#2a4258"))
+			for ang in [0.4, 2.5, 4.6]:
+				var b2 := Vector2(18, 24) + Vector2(cos(ang), sin(ang)) * 6.5
+				_aa_capsule(im, Vector2(18, 24), b2, 1.8, Color("#a8d8e8"))
+			_aa_circle(im, 18, 24, 1.6, Color("#e8f6fc"))
+			# grilles d'extraction froide
+			for gy in [18.0, 23.0, 28.0, 33.0]:
+				_aa_capsule(im, Vector2(29, gy), Vector2(38, gy), 1.0, Color("#9adcf0"))
+			_aa_outline(im, Color(0.05, 0.10, 0.14, 0.85), 1.1)
+
+		Defs.B_FRIDGE:
+			# Réfrigérateur : armoire blanche, poignée, givre
+			_aa_rrect(im, 5, 4, 38, 41, 3.0, Color(0, 0, 0, 0.30))
+			_aa_rrect(im, 6, 4, 36, 40, 3.0, Color("#9aa8b0"))
+			_aa_rrect(im, 8, 6, 32, 36, 2.5, Color("#d8e2e8"))
+			# porte + charnière
+			_aa_capsule(im, Vector2(24, 6), Vector2(24, 42), 0.8, Color("#aebcc4"))
+			_aa_rrect(im, 12, 10, 3, 12, 1.2, Color("#5e6c74"))
+			_aa_rrect(im, 12, 26, 3, 12, 1.2, Color("#5e6c74"))
+			# givre
+			for fx in [16.0, 21.0, 28.0, 33.0]:
+				_aa_circle(im, fx, 14 + fposmod(fx, 9.0), 1.0, Color(0.75, 0.92, 1.0, 0.65))
+			_aa_outline(im, Color(0.10, 0.13, 0.16, 0.85), 1.1)
+
+		Defs.B_TURRET:
+			# Tourelle : socle blindé, tourelle orientable, canon
+			_aa_ellipse(im, 24, 38, 13.0, 5.5, Color("#4c5660"))
+			_aa_ellipse(im, 24, 36, 12.0, 5.0, Color("#7a8a96"))
+			_aa_circle(im, 24, 28, 8.0, Color("#5e6c78"))
+			_aa_circle(im, 24, 28, 6.0, Color("#8b9aa6"))
+			# canon vers le haut-droite + bouclier
+			_aa_rrect(im, 26, 8, 6, 22, 2.0, Color("#4c5660"))
+			_aa_circle(im, 29, 7, 3.0, Color("#39434e"))
+			_aa_circle(im, 29, 7, 1.6, Color("#5e6c78"))
+			_aa_rrect(im, 21, 20, 14, 4, 2.0, Color("#39434e"))
+			# voyant prêt à tirer
+			_aa_circle(im, 19, 25, 1.6, Color("#e0563c"))
+			_aa_outline(im, Color(0.08, 0.10, 0.12, 0.9), 1.1)
+
+		Defs.B_HYDRO:
+			# Bassin hydroponique : bac d'eau, radeaux de culture, bulles
+			_aa_rrect(im, 3, 12, 42, 30, 3.0, Color(0, 0, 0, 0.30))
+			_aa_rrect(im, 4, 13, 40, 28, 3.0, Color("#3c5a54"))
+			_aa_rrect(im, 6, 15, 36, 24, 2.5, Color("#5aa89a"))
+			# eau
+			_aa_rrect(im, 8, 17, 32, 20, 2.0, Color("#4a9ac0"))
+			# radeaux avec plants
+			for rx in [12.0, 24.0, 36.0]:
+				_aa_rrect(im, rx - 4, 19, 8, 16, 1.5, Color("#c8bfa8"))
+				_aa_ellipse(im, rx, 19, 3.2, 1.8, Color("#6ac06a"))
+				_aa_capsule(im, Vector2(rx, 21), Vector2(rx, 26), 0.8, Color("#4a9a4a"))
+			# bulles
+			for i in 3:
+				_aa_circle(im, 10.0 + i * 2.2, 30.0 + i * 1.6, 0.8,
+					Color(0.85, 0.97, 1.0, 0.7))
+			_aa_outline(im, Color(0.05, 0.12, 0.10, 0.85), 1.1)
+
+		Defs.B_HIVE:
+			# Ruche d'insectes organique cireuse + alvéoles sombres
+			_aa_ellipse(im, 24, 34, 17.0, 9.0, Color(0, 0, 0, 0.30))
+			_aa_ellipse(im, 24, 28, 15.0, 12.0, Color("#8a7438"))
+			_aa_ellipse(im, 24, 21, 12.0, 11.0, Color("#b69b4e"))
+			_aa_ellipse(im, 23, 14, 7.5, 6.5, Color("#d4b868"))
+			for hx in [Vector2(18, 22), Vector2(28, 20), Vector2(23, 28), Vector2(17, 30), Vector2(30, 29)]:
+				_aa_circle(im, hx.x, hx.y, 2.8, Color("#3e3116"))
+				_aa_circle(im, hx.x, hx.y, 1.6, Color("#1f180b"))
+			_aa_outline(im, Color(0.14, 0.11, 0.04, 0.90), 1.2)
+
+		Defs.B_SARCOPHAGUS:
+			# Sarcophage ancien : dalle sculptée en pierre moussue + reliefs dorés
+			_aa_rrect(im, 8, 6, 32, 36, 4.0, Color("#5e636a"))
+			_aa_rrect(im, 10, 8, 28, 32, 3.0, Color("#858b94"))
+			_aa_rrect(im, 14, 12, 20, 24, 2.0, Color("#6e747c"))
+			_aa_capsule(im, Vector2(24, 15), Vector2(24, 33), 1.4, Color("#c8a84e"))
+			_aa_capsule(im, Vector2(18, 21), Vector2(30, 21), 1.3, Color("#c8a84e"))
+			_aa_outline(im, Color(0.10, 0.11, 0.12, 0.90), 1.2)
+
+		Defs.B_SCULPTURE:
+			# Sculpture en pierre taillée sur socle de bois
+			_aa_rrect(im, 11, 32, 26, 11, 2.5, Color("#7a5530"))
+			_aa_rrect(im, 14, 30, 20, 4, 1.5, Color("#9a7044"))
+			_aa_ellipse(im, 24, 21, 9.0, 12.0, Color("#c6beb0"))
+			_aa_ellipse(im, 21, 16, 5.0, 7.0, Color("#e0d8c8"))
+			_aa_circle(im, 27, 13, 4.2, Color("#dcd4c4"))
+			_aa_outline(im, Color(0.12, 0.10, 0.08, 0.88), 1.2)
+
+		_:
+			im.fill(Color.MAGENTA)
+
+	if not (def_id in [Defs.ROCK, Defs.ORE_STEEL, Defs.B_WALL_WOOD, Defs.B_WALL_STONE]):
+		_shade(im, 0.06, 0.07)
+
+	if blueprint:
+		var w := im.get_width()
+		var h := im.get_height()
+		for y in h:
+			for x in w:
+				var c := im.get_pixel(x, y)
+				if c.a > 0.05:
+					var edge := (x < 3 or x >= w - 3 or y < 3 or y >= h - 3)
+					var lum := (c.r + c.g + c.b) / 3.0
+					if edge:
+						im.set_pixel(x, y, Color(0.45, 0.85, 1.0, 0.85))
+					else:
+						im.set_pixel(x, y, Color(0.28 + lum * 0.25, 0.62 + lum * 0.25, 0.98, c.a * 0.56))
+	_cache[key] = _tex(im)
+	return _cache[key]
+
+static func flame_frame(i: int) -> Texture2D:
+	var key := "flame_hd_%d" % i
+	if _cache.has(key):
+		return _cache[key]
+	var rng := _rng(key)
+	var im := _img(36, 48)
+	var wob := sin(float(i) * TAU / 8.0) * 3.0
+	var wob2 := cos(float(i) * TAU / 4.0) * 2.0
+	# Halo orangé doux
+	_aa_ellipse(im, 18 + wob * 0.3, 30, 12.0, 15.0, Color(1.0, 0.45, 0.08, 0.32))
+	# Flamme extérieure rouge-orange
+	_aa_capsule(im, Vector2(18, 37), Vector2(18 + wob, 13 + wob2), 6.2, Color(0.96, 0.38, 0.06, 0.90))
+	_aa_ellipse(im, 18 + wob * 0.4, 32, 8.2, 9.5, Color(0.98, 0.44, 0.08, 0.92))
+	# Flamme médiane ambre
+	_aa_capsule(im, Vector2(18, 37), Vector2(18 + wob * 0.8, 17 - wob2 * 0.5), 4.2, Color(1.0, 0.72, 0.14, 0.95))
+	_aa_ellipse(im, 18 + wob * 0.2, 33, 5.4, 6.8, Color(1.0, 0.78, 0.20, 0.96))
+	# Coeur blanc-jaune
+	_aa_ellipse(im, 18, 35, 3.0, 4.2, Color(1.0, 0.96, 0.68, 0.98))
+	# Braises montantes
+	for s in 5:
+		var sx := 18.0 + rng.randf_range(-8.0, 8.0)
+		var sy := rng.randf_range(4.0, 18.0)
+		_aa_circle(im, sx, sy, rng.randf_range(0.9, 1.7), Color(1.0, 0.82, 0.3, 0.85))
+	_cache[key] = _tex(im)
+	return _cache[key]
+
+# ================================================================ OBJETS
+
+static func item(item_id: String, quality := -1) -> Texture2D:
+	var key := "i_hd_%s_q%d" % [item_id, quality]
+	if _cache.has(key):
+		return _cache[key]
+	var rng := _rng(key)
+	var im := _img(44, 44)
+	match item_id:
+		"food":
+			# Icône composite Nourriture pour le HUD (assiette dorée + pomme/viande + épi)
+			_aa_circle(im, 22, 24, 15.0, Color("#8b8374"))
+			_aa_circle(im, 22, 23, 13.0, Color("#ebe5d8"))
+			_aa_ellipse(im, 18, 22, 6.5, 5.0, Color("#c74636"))
+			_aa_circle(im, 16.5, 20.5, 2.2, Color("#f08070"))
+			_aa_ellipse(im, 27, 25, 6.0, 4.5, Color("#d4a74a"))
+			_aa_circle(im, 26, 23.5, 2.2, Color("#f2d57e"))
+			_aa_circle(im, 22, 16, 3.2, Color("#56943c"))
+		Defs.WOOD:
+			# Fagot de 3 bûches avec cernes de coupe
+			for log_p in [[Vector2(10, 29), Vector2(30, 19), Color("#7d562c")],
+					[Vector2(13, 33), Vector2(34, 24), Color("#946939")],
+					[Vector2(10, 21), Vector2(29, 12), Color("#a87944")]]:
+				_aa_capsule(im, log_p[0], log_p[1], 4.2, log_p[2])
+				_aa_capsule(im, log_p[0] + Vector2(0, -1.2), log_p[1] + Vector2(0, -1.2), 1.6, log_p[2].lightened(0.2))
+				_aa_circle(im, log_p[1].x, log_p[1].y, 3.8, Color("#dcb678"))
+				_aa_circle(im, log_p[1].x, log_p[1].y, 1.8, Color("#b88a4a"))
+		Defs.STONE:
+			# Blocs de pierre taillés
+			_aa_rrect(im, 8, 19, 18, 13, 3.0, Color("#7c7c74"))
+			_aa_rrect(im, 9, 19, 16, 6, 2.0, Color("#9e9e95"))
+			_aa_rrect(im, 19, 14, 17, 13, 3.0, Color("#8e8e86"))
+			_aa_rrect(im, 20, 14, 15, 6, 2.0, Color("#b8b8ae"))
+			_aa_rrect(im, 14, 24, 16, 11, 3.0, Color("#9a9a91"))
+			_aa_rrect(im, 15, 24, 14, 5, 2.0, Color("#c7c7be"))
+		Defs.STEEL:
+			# Lingots d'acier empilés avec reflets métalliques
+			for b in [[9, 24, 22, 9, Color("#7d8996"), Color("#b3c0cc")],
+					[14, 14, 21, 9, Color("#8d9aa8"), Color("#d2dee8")]]:
+				_aa_rrect(im, b[0], b[1], b[2], b[3], 2.0, b[4])
+				_aa_rrect(im, b[0] + 1, b[1] + 1, b[2] - 2, 3.5, 1.2, b[5])
+				_aa_capsule(im, Vector2(b[0] + 4, b[1] + 2), Vector2(b[0] + 10, b[1] + 2), 0.9, Color("#eef5fa"))
+		Defs.SILVER:
+			for c in [[16, 26, 7.5, Color("#9ea5ad"), Color("#e0e4e8")],
+					[28, 25, 7.5, Color("#8a9199"), Color("#ccd2d8")],
+					[22, 17, 7.5, Color("#aeb5bd"), Color("#f2f5f7")]]:
+				_aa_circle(im, c[0], c[1], c[2], c[3])
+				_aa_circle(im, c[0] - 0.5, c[1] - 0.8, c[2] * 0.72, c[4])
+				_aa_circle(im, c[0] - 2.0, c[1] - 2.2, 1.5, Color.WHITE)
+		Defs.RICE:
+			# Bol/sac de grains dorés
+			_aa_ellipse(im, 22, 26, 13.0, 9.5, Color("#8c6e3b"))
+			_aa_ellipse(im, 22, 23, 12.0, 8.0, Color("#cfb76d"))
+			for i in 18:
+				var rx := 22.0 + rng.randf_range(-8.5, 8.5)
+				var ry := 22.0 + rng.randf_range(-5.0, 4.5)
+				_aa_ellipse(im, rx, ry, 2.0, 1.1, Color("#f2e3a4") if i % 2 == 0 else Color("#d9be6a"))
+		Defs.MEAT:
+			_aa_ellipse(im, 22, 24, 13.5, 9.5, Color("#8c2d25"))
+			_aa_ellipse(im, 21, 22, 11.0, 7.5, Color("#c94a3e"))
+			_aa_ellipse(im, 19, 20, 6.5, 4.0, Color("#e37b6d"))
+			_aa_circle(im, 28, 25, 3.2, Color("#f4e8dc"))
+			_aa_capsule(im, Vector2(14, 19), Vector2(24, 24), 1.1, Color("#f5dcd6"))
+		Defs.BERRIES:
+			for i in 6:
+				var a := TAU * i / 6.0
+				var bx := 22.0 + cos(a) * 7.5
+				var by := 23.0 + sin(a) * 6.5
+				_aa_circle(im, bx, by, 4.5, Color("#992434"))
+				_aa_circle(im, bx - 0.5, by - 0.6, 3.3, Color("#d43f52"))
+				_aa_circle(im, bx - 1.5, by - 1.5, 1.2, Color(1, 0.85, 0.88, 0.9))
+			_aa_circle(im, 22, 23, 4.4, Color("#c93446"))
+			_aa_circle(im, 21, 22, 1.4, Color(1, 0.85, 0.88, 0.9))
+			_aa_capsule(im, Vector2(22, 14), Vector2(24, 9), 1.4, Color("#4c7d36"))
+		Defs.MEAL:
+			_aa_circle(im, 22, 23, 14.5, Color("#9e988a"))
+			_aa_circle(im, 22, 22, 12.5, Color("#f2eee4"))
+			_aa_ellipse(im, 19, 21, 5.8, 4.2, Color("#c98d44"))
+			_aa_ellipse(im, 26, 24, 4.8, 3.5, Color("#9e6228"))
+			_aa_circle(im, 26, 18, 3.0, Color("#739c44"))
+			_aa_circle(im, 16, 25, 2.2, Color("#d9c25e"))
+		Defs.SURVIVAL:
+			_aa_rrect(im, 9, 12, 26, 20, 3.5, Color("#8b949c"))
+			_aa_rrect(im, 10, 12, 24, 17, 3.0, Color("#d0d7dc"))
+			_aa_rrect(im, 10, 18, 24, 6, 0.0, Color("#556d82"))
+			_aa_rrect(im, 19, 13, 6, 15, 1.0, Color("#eef4f7"))
+		Defs.MED:
+			_aa_rrect(im, 10, 11, 24, 22, 4.0, Color("#3a7848"))
+			_aa_rrect(im, 11, 11, 22, 19, 3.5, Color("#e8f2ea"))
+			_aa_rrect(im, 19.5, 14, 5, 13, 1.0, Color("#33a352"))
+			_aa_rrect(im, 15.5, 18, 13, 5, 1.0, Color("#33a352"))
+		Defs.ROTTEN:
+			_aa_ellipse(im, 22, 24, 12.5, 9.0, Color("#495722"))
+			_aa_ellipse(im, 20, 22, 9.5, 6.5, Color("#6e7f3a"))
+			_aa_circle(im, 16, 20, 2.5, Color("#b8cf8e"))
+			_aa_circle(im, 27, 25, 2.2, Color("#b8cf8e"))
+			_aa_circle(im, 23, 17, 1.8, Color("#374219"))
+		"weapon_bow":
+			# Arc en bois avec corde tendue et flèche encochée
+			_aa_arc(im, Vector2(30, 22), 13.0, -1.25, 1.25, 5, Color("#8a6134"), 3)
+			_aa_capsule(im, Vector2(34, 11), Vector2(34, 33), 0.7, Color("#e8dfae"))
+			_aa_capsule(im, Vector2(20, 22), Vector2(31, 22), 0.9, Color("#a37b4a"))
+			_aa_circle(im, 31, 22, 1.5, Color("#c9cdd2"))
+			_aa_capsule(im, Vector2(12, 22), Vector2(17, 22), 1.1, Color("#d97a6c"))
+		"weapon_crossbow":
+			# Arbalète : arbrier bois, arc acier en travers
+			_aa_rrect(im, 10, 20, 24, 5, 2.0, Color("#6d5a2e"))
+			_aa_rrect(im, 12, 24, 20, 3, 1.2, Color("#57481f"))
+			_aa_arc(im, Vector2(22, 22), 11.0, -1.1, 1.1, 5, Color("#8f9aa6"), 2.6)
+			_aa_capsule(im, Vector2(13, 13), Vector2(31, 13), 0.6, Color("#c9cdd2"))
+			_aa_capsule(im, Vector2(13, 31), Vector2(31, 31), 0.6, Color("#c9cdd2"))
+			_aa_capsule(im, Vector2(33, 22), Vector2(36, 22), 1.2, Color("#57481f"))
+		"weapon_pistol":
+			# Pistolet : canon court, poignée inclinée
+			_aa_rrect(im, 9, 17, 26, 6, 2.0, Color("#7a828e"))
+			_aa_rrect(im, 10, 18, 22, 2.2, 0.8, Color("#aab4bd"))
+			_aa_rrect(im, 12, 22, 8, 12, 2.5, Color("#574f45"))
+			_aa_rrect(im, 13, 23, 5, 9, 2.0, Color("#6d6459"))
+			_aa_rrect(im, 31, 18, 4, 3, 1.0, Color("#4a4f58"))
+		"weapon_rifle":
+			# Fusil : long canon, crosse bois, visée
+			_aa_rrect(im, 6, 19, 32, 5, 2.0, Color("#5d6672"))
+			_aa_rrect(im, 7, 20, 28, 1.8, 0.7, Color("#98a4b0"))
+			_aa_rrect(im, 34, 20, 7, 8, 2.5, Color("#8a6134"))
+			_aa_rrect(im, 35, 21, 5, 5, 1.8, Color("#9a713d"))
+			_aa_rrect(im, 12, 24, 6, 5, 2.0, Color("#4a4f58"))
+			_aa_rrect(im, 18, 16, 8, 3, 1.0, Color("#3a3f46"))
+		"weapon_sniper":
+			# Fusil de précision : très long canon, lunette
+			_aa_rrect(im, 4, 20, 36, 4.5, 2.0, Color("#4a5260"))
+			_aa_rrect(im, 5, 21, 32, 1.6, 0.6, Color("#8f9aa6"))
+			_aa_rrect(im, 36, 20, 8, 8, 2.5, Color("#6d5a2e"))
+			_aa_rrect(im, 37, 21, 6, 5, 1.8, Color("#7d6a38"))
+			_aa_rrect(im, 16, 15, 11, 4, 1.6, Color("#2f333c"))
+			_aa_circle(im, 16, 17, 2.0, Color("#5f7f9f"))
+			_aa_circle(im, 27, 17, 2.0, Color("#5f7f9f"))
+		"weapon_grenade_launcher":
+			# Lance-grenades : gros canon court, chargeur tambour
+			_aa_rrect(im, 8, 18, 30, 8, 3.0, Color("#5a4a3a"))
+			_aa_rrect(im, 9, 19, 26, 3, 1.0, Color("#7d6a54"))
+			_aa_circle(im, 22, 28, 6.5, Color("#4a3d30"))
+			_aa_circle(im, 22, 28, 4.5, Color("#6d5a46"))
+			_aa_circle(im, 22, 28, 2.0, Color("#2f261e"))
+			_aa_rrect(im, 36, 17, 5, 6, 1.5, Color("#3a3f46"))
+		Defs.AMMO:
+			# Chargeur de munitions avec balles dorées
+			_aa_rrect(im, 12, 16, 20, 16, 3.0, Color("#6d5a2e"))
+			_aa_rrect(im, 13, 17, 18, 14, 2.0, Color("#8a713d"))
+			for p in [[17, 13], [23, 13], [29, 13]]:
+				_aa_capsule(im, Vector2(p[0], 24), Vector2(p[0], 14), 2.0, Color("#d8b45a"))
+				_aa_circle(im, p[0], 13.5, 1.6, Color("#f0d88a"))
+		Defs.MILK:
+			# Bidon/bouteille de lait crème
+			_aa_rrect(im, 14, 16, 16, 18, 4.0, Color("#cfd5db"))
+			_aa_rrect(im, 15, 17, 14, 15, 3.5, Color("#f5f3ea"))
+			_aa_rrect(im, 17, 10, 10, 7, 2.0, Color("#e4e6e8"))
+			_aa_rrect(im, 16, 8, 12, 3.5, 1.2, Color("#5682b5"))
+			_aa_capsule(im, Vector2(18, 19), Vector2(18, 29), 1.2, Color.WHITE)
+		Defs.WOOL:
+			# Pelote/touffe de laine moelleuse
+			var wc := Color("#e8e4da")
+			var wd := Color("#c6c0b2")
+			_aa_ellipse(im, 22, 24, 12.0, 9.0, wd)
+			for pt in [Vector2(17, 21), Vector2(26, 21), Vector2(22, 17), Vector2(22, 26), Vector2(15, 25), Vector2(28, 25)]:
+				_aa_circle(im, pt.x, pt.y, 5.2, wc)
+			_aa_circle(im, 21, 20, 4.0, Color("#f7f4ec"))
+		Defs.EGG:
+			# Couvée de 3 œufs crème
+			for ep in [Vector2(16, 25), Vector2(27, 25), Vector2(22, 19)]:
+				_aa_ellipse(im, ep.x, ep.y, 5.2, 6.8, Color("#d8ceb0"))
+				_aa_ellipse(im, ep.x - 0.6, ep.y - 0.8, 4.2, 5.6, Color("#f4ecd2"))
+				_aa_circle(im, ep.x - 1.5, ep.y - 2.2, 1.4, Color(1, 1, 1, 0.7))
+		Defs.LEATHER:
+			# Rouleau de cuir tanné
+			_aa_rrect(im, 9, 16, 26, 14, 4.5, Color("#735234"))
+			_aa_rrect(im, 10, 17, 24, 11, 4.0, Color("#a8815a"))
+			_aa_ellipse(im, 33, 22, 3.5, 6.0, Color("#c69c72"))
+			_aa_ellipse(im, 33, 22, 1.6, 3.2, Color("#5c3f26"))
+		Defs.POTATO:
+			for pp in [Vector2(17, 25), Vector2(26, 23), Vector2(21, 18)]:
+				_aa_ellipse(im, pp.x, pp.y, 6.5, 4.8, Color("#8a683a"))
+				_aa_ellipse(im, pp.x - 0.5, pp.y - 0.7, 5.4, 3.8, Color("#c9a874"))
+		Defs.CORN:
+			_aa_capsule(im, Vector2(14, 31), Vector2(29, 13), 5.0, Color("#e2c465"))
+			_aa_capsule(im, Vector2(15, 29), Vector2(27, 15), 3.2, Color("#f5dc82"))
+			_aa_capsule(im, Vector2(12, 32), Vector2(20, 21), 2.5, Color("#5b8c38"))
+			_aa_capsule(im, Vector2(15, 33), Vector2(25, 25), 2.5, Color("#4c7d30"))
+		Defs.FINE_MEAL:
+			_aa_circle(im, 22, 23, 15.0, Color("#c9a349"))
+			_aa_circle(im, 22, 22, 13.0, Color("#faf6ec"))
+			_aa_ellipse(im, 19, 21, 6.2, 4.4, Color("#b84b36"))
+			_aa_ellipse(im, 27, 24, 5.0, 3.6, Color("#e8c460"))
+			_aa_circle(im, 26, 17, 3.0, Color("#58963e"))
+		Defs.LUXURY_MEAL:
+			_aa_circle(im, 22, 23, 15.5, Color("#e8c362"))
+			_aa_circle(im, 22, 22, 13.0, Color("#fffaf0"))
+			_aa_ellipse(im, 22, 22, 8.0, 5.5, Color("#a8342a"))
+			_aa_circle(im, 17, 18, 2.8, Color("#f2d048"))
+			_aa_circle(im, 27, 19, 2.8, Color("#68a848"))
+			_aa_circle(im, 22, 26, 2.4, Color("#f4e2a0"))
+		Defs.BANDAGE:
+			_aa_rrect(im, 10, 14, 24, 16, 4.0, Color("#b8a88a"))
+			_aa_rrect(im, 11, 14, 22, 13, 3.5, Color("#e8dec8"))
+			_aa_rrect(im, 19.5, 16, 5, 9, 0.8, Color("#c44238"))
+			_aa_rrect(im, 17.5, 18, 9, 5, 0.8, Color("#c44238"))
+		Defs.MED2:
+			_aa_rrect(im, 10, 11, 24, 22, 4.0, Color("#3a6a9a"))
+			_aa_rrect(im, 11, 11, 22, 19, 3.5, Color("#edf6fa"))
+			_aa_rrect(im, 19.5, 14, 5, 13, 1.0, Color("#3678c4"))
+			_aa_rrect(im, 15.5, 18, 13, 5, 1.0, Color("#3678c4"))
+		Defs.BIONIC_PART:
+			_aa_rrect(im, 8, 12, 28, 20, 4.0, Color("#304458"))
+			_aa_rrect(im, 10, 14, 24, 16, 3.0, Color("#a8c2d8"))
+			_aa_circle(im, 17, 22, 4.2, Color("#4098e8"))
+			_aa_capsule(im, Vector2(22, 22), Vector2(31, 18), 2.0, Color("#dce6f0"))
+		Defs.APPAREL_SHIRT, Defs.APPAREL_VEST:
+			var tc: Color = Color("#7a6a52") if item_id == Defs.APPAREL_SHIRT else Color("#5c3d22")
+			_aa_rrect(im, 13, 12, 18, 22, 2.5, tc)
+			_aa_rrect(im, 7, 12, 8, 10, 2.0, tc.darkened(0.12))
+			_aa_rrect(im, 29, 12, 8, 10, 2.0, tc.darkened(0.12))
+			_aa_capsule(im, Vector2(22, 13), Vector2(22, 32), 1.0, tc.lightened(0.22))
+		Defs.APPAREL_PANTS:
+			_aa_rrect(im, 13, 10, 18, 10, 2.0, Color("#5d5748"))
+			_aa_rrect(im, 13, 18, 8, 16, 2.0, Color("#514c3e"))
+			_aa_rrect(im, 23, 18, 8, 16, 2.0, Color("#514c3e"))
+		Defs.APPAREL_CAP:
+			_aa_ellipse(im, 21, 22, 11.0, 8.0, Color("#6d4a2a"))
+			_aa_rrect(im, 16, 24, 18, 5, 2.0, Color("#4d321a"))
+		_:
+			im.fill(Color.MAGENTA)
+
+	if quality >= 0:
+		var qc := Defs.quality_color(quality)
+		_aa_circle(im, 35, 9, 5.2, Color(0.08, 0.07, 0.06, 0.9))
+		_aa_circle(im, 35, 9, 4.0, qc)
+		_aa_circle(im, 34, 8, 1.5, Color(1, 1, 1, 0.7))
+	_aa_outline(im, Color(0.09, 0.07, 0.05, 0.85), 1.2)
+	_cache[key] = _tex(im)
+	return _cache[key]
+
+# ================================================================ CRÉATURES
+
+static func pawn(shirt: Color, skin: Color, hair: Color, hair_style := 0, is_raider := false) -> Texture2D:
+	var key := "pawn_hd_%s_%s_%s_%d_%d" % [shirt.to_html(), skin.to_html(), hair.to_html(), hair_style, int(is_raider)]
+	if _cache.has(key):
+		return _cache[key]
+	var im := _img(48, 64)
+	var shirt_d := shirt.darkened(0.28)
+	var shirt_l := shirt.lightened(0.18)
+	var skin_d := skin.darkened(0.18)
+	var skin_l := skin.lightened(0.12)
+	var hair_d := hair.darkened(0.25)
+	var hair_l := hair.lightened(0.18)
+
+	# Bottes & jambes
+	_aa_rrect(im, 15, 52, 7, 6, 2.5, Color("#332921"))
+	_aa_rrect(im, 26, 52, 7, 6, 2.5, Color("#332921"))
+	_aa_rrect(im, 16, 45, 6, 9, 2.0, Color("#453d37"))
+	_aa_rrect(im, 26, 45, 6, 9, 2.0, Color("#453d37"))
+
+	# Torse arrondi iconique RimWorld (large aux épaules/hanches)
+	_aa_ellipse(im, 24, 37, 13.5, 13.0, shirt_d)
+	_aa_ellipse(im, 23.5, 35.5, 12.2, 11.5, shirt)
+	_aa_ellipse(im, 22.0, 31.5, 9.0, 7.0, shirt_l)
+	# Ceinture & boucle
+	_aa_rrect(im, 12, 41, 24, 3.6, 1.5, Color("#3a2b1d"))
+	_aa_rrect(im, 22, 41, 4, 3.6, 0.8, Color("#c9a349") if not is_raider else Color("#8a3028"))
+	# Col de chemise
+	_aa_ellipse(im, 24, 26, 6.0, 3.2, skin_d)
+
+	# Bras & mains
+	_aa_capsule(im, Vector2(11.5, 31), Vector2(10.5, 41), 3.2, shirt_d)
+	_aa_capsule(im, Vector2(36.5, 31), Vector2(37.5, 41), 3.2, shirt_d)
+	_aa_circle(im, 10.5, 42, 2.9, skin)
+	_aa_circle(im, 37.5, 42, 2.9, skin)
+
+	# Tête ronde RimWorld
+	_aa_circle(im, 24, 17, 10.5, skin_d)
+	_aa_circle(im, 23.6, 16.5, 9.8, skin)
+	_aa_ellipse(im, 21.5, 13.5, 5.5, 4.0, skin_l)
+	# Joues légèrement rosées
+	_aa_circle(im, 17.8, 19.5, 2.1, Color(0.85, 0.42, 0.36, 0.25))
+	_aa_circle(im, 30.2, 19.5, 2.1, Color(0.85, 0.42, 0.36, 0.25))
+	# Yeux expressifs (orientés légèrement selon facing = +1 droite)
+	_aa_ellipse(im, 21.0, 17.2, 1.3, 1.7, Color(0.11, 0.09, 0.08))
+	_aa_ellipse(im, 28.2, 17.2, 1.3, 1.7, Color(0.11, 0.09, 0.08))
+	_aa_circle(im, 20.6, 16.5, 0.55, Color(1, 1, 1, 0.8))
+	_aa_circle(im, 27.8, 16.5, 0.55, Color(1, 1, 1, 0.8))
+
+	if is_raider:
+		# Sourcils froncés + bandeau/cagoule menaçante de pillard
+		_aa_capsule(im, Vector2(18.5, 14.5), Vector2(22.5, 15.8), 0.9, Color(0.15, 0.08, 0.07))
+		_aa_capsule(im, Vector2(30.5, 14.5), Vector2(26.5, 15.8), 0.9, Color(0.15, 0.08, 0.07))
+		_aa_rrect(im, 14, 10, 20, 4.5, 2.0, Color("#751a16"))
+		_aa_capsule(im, Vector2(14, 12.2), Vector2(8, 15.5), 1.4, Color("#5c1310"))
+	else:
+		# Coiffure variée
+		match hair_style % 6:
+			0:  # Courte soignée
+				_aa_ellipse(im, 24, 10.0, 10.6, 6.2, hair)
+				_aa_ellipse(im, 22, 8.8, 6.5, 3.2, hair_l)
+				_aa_ellipse(im, 15.5, 13.5, 2.5, 4.0, hair_d)
+			1:  # Cheveux longs
+				_aa_capsule(im, Vector2(14.5, 12), Vector2(13.0, 26), 3.4, hair_d)
+				_aa_capsule(im, Vector2(33.5, 12), Vector2(35.0, 26), 3.4, hair_d)
+				_aa_ellipse(im, 24, 10.0, 10.8, 6.2, hair)
+				_aa_ellipse(im, 22, 8.8, 6.5, 3.2, hair_l)
+			2:  # Hérissés dynamiques
+				_aa_ellipse(im, 24, 10.2, 10.4, 5.6, hair)
+				for s in 5:
+					var sx := 15.5 + s * 4.2
+					_aa_capsule(im, Vector2(sx, 9.0), Vector2(sx + (s - 2) * 1.6, 2.5 + (s % 2) * 1.5), 2.1, hair)
+					_aa_capsule(im, Vector2(sx, 8.0), Vector2(sx + (s - 2) * 1.2, 4.0 + (s % 2)), 1.0, hair_l)
+			3:  # Chignon haut
+				_aa_circle(im, 23, 5.2, 4.4, hair_d)
+				_aa_circle(im, 22.5, 4.8, 3.6, hair)
+				_aa_ellipse(im, 24, 10.4, 10.5, 5.4, hair)
+				_aa_ellipse(im, 22, 9.2, 6.0, 2.6, hair_l)
+			4:  # Carré ondulé
+				_aa_capsule(im, Vector2(14.5, 12), Vector2(14.0, 21), 3.6, hair)
+				_aa_capsule(im, Vector2(33.5, 12), Vector2(34.0, 21), 3.6, hair)
+				_aa_ellipse(im, 24, 9.8, 10.8, 6.0, hair)
+				_aa_ellipse(im, 23, 8.5, 7.0, 3.0, hair_l)
+			5:  # Mèche balayée
+				_aa_ellipse(im, 24, 10.0, 10.5, 5.8, hair)
+				_aa_capsule(im, Vector2(17, 8), Vector2(30, 13.5), 2.8, hair_l)
+
+	_aa_outline(im, Color(0.09, 0.07, 0.05, 0.92), 1.4)
+	_cache[key] = _tex(im)
+	return _cache[key]
+
+static func pawn_portrait(shirt: Color, skin: Color, hair: Color, hair_style := 0) -> Texture2D:
+	## Portrait buste cadré sur tête + épaules pour la barre de colons et l'inspecteur.
+	var key := "port_%s_%s_%s_%d" % [shirt.to_html(), skin.to_html(), hair.to_html(), hair_style]
+	if _cache.has(key):
+		return _cache[key]
+	var full := pawn(shirt, skin, hair, hair_style, false).get_image()
+	var port := _img(40, 40)
+	port.blit_rect(full, Rect2i(4, 1, 40, 40), Vector2i.ZERO)
+	_cache[key] = _tex(port)
+	return _cache[key]
+
+static func animal(def_id: String) -> Texture2D:
+	var key := "a_hd_" + def_id
+	if _cache.has(key):
+		return _cache[key]
+	var im: Image
+	match def_id:
+		"deer":
+			im = _img(64, 54)
+			var c := Color("#966942")
+			var cd := c.darkened(0.30)
+			var cl := c.lightened(0.18)
+			# Pattes fines
+			for lx in [15.0, 21.0, 35.0, 40.0]:
+				_aa_capsule(im, Vector2(lx, 32), Vector2(lx + (1.0 if lx > 30 else -1.0), 47), 2.1, cd)
+			# Corps + croupion clair + dos
+			_aa_ellipse(im, 27, 27, 17.5, 9.5, c)
+			_aa_ellipse(im, 25, 24, 13.0, 6.0, cl)
+			_aa_ellipse(im, 12, 26, 4.5, 4.0, Color("#efe8dc"))
+			# Cou & tête
+			_aa_capsule(im, Vector2(40, 26), Vector2(47, 16), 4.4, c)
+			_aa_ellipse(im, 50, 15, 6.2, 4.8, c)
+			_aa_ellipse(im, 54, 16, 3.0, 2.2, cd)
+			_aa_circle(im, 56, 15.5, 1.2, Color("#201c1a"))  # truffe
+			_aa_circle(im, 50.5, 14.2, 1.3, Color("#1a1715")) # oeil
+			_aa_circle(im, 50.2, 13.7, 0.5, Color.WHITE)
+			# Bois ramifiés
+			_aa_capsule(im, Vector2(47, 11), Vector2(41, 3), 1.3, Color("#cab99e"))
+			_aa_capsule(im, Vector2(45, 8), Vector2(49, 2), 1.2, Color("#cab99e"))
+			_aa_capsule(im, Vector2(48, 11), Vector2(54, 4), 1.3, Color("#cab99e"))
+		"rabbit":
+			im = _img(44, 40)
+			var c := Color("#aba49c")
+			var cd := c.darkened(0.24)
+			var cl := c.lightened(0.18)
+			_aa_circle(im, 9, 26, 3.6, Color("#f2eee8"))  # queue pompon
+			_aa_ellipse(im, 19, 25, 10.5, 7.2, c)
+			_aa_ellipse(im, 18, 23, 7.2, 4.8, cl)
+			_aa_ellipse(im, 14, 30, 4.2, 2.4, cd)
+			_aa_ellipse(im, 28, 30, 2.8, 2.0, cd)
+			# Oreilles
+			_aa_capsule(im, Vector2(27, 17), Vector2(23, 6), 2.3, cd)
+			_aa_capsule(im, Vector2(31, 17), Vector2(31, 6), 2.3, c)
+			_aa_capsule(im, Vector2(31, 16), Vector2(31, 8), 1.1, Color("#e0b2b2"))
+			# Tête
+			_aa_circle(im, 30, 20, 5.4, c)
+			_aa_circle(im, 31.8, 19.2, 1.2, Color("#1c1a18"))
+			_aa_circle(im, 31.4, 18.8, 0.45, Color.WHITE)
+			_aa_circle(im, 35.0, 20.8, 1.1, Color("#e0a6a6"))
+		"fox":
+			im = _img(52, 44)
+			var c := Color("#c8763a")
+			var cd := c.darkened(0.28)
+			# Queue touffue à bout blanc
+			_aa_capsule(im, Vector2(14, 24), Vector2(5, 17), 4.2, c)
+			_aa_circle(im, 5, 16, 3.2, Color("#f4efe8"))
+			for lx in [17.0, 22.0, 31.0, 35.0]:
+				_aa_capsule(im, Vector2(lx, 27), Vector2(lx, 38), 1.9, Color("#2b231e"))
+			_aa_ellipse(im, 26, 24, 13.0, 7.0, c)
+			_aa_ellipse(im, 25, 22, 9.0, 4.5, c.lightened(0.16))
+			_aa_capsule(im, Vector2(36, 17), Vector2(34, 9), 2.1, c)
+			_aa_capsule(im, Vector2(39, 17), Vector2(40, 9), 2.1, cd)
+			_aa_circle(im, 38, 19, 5.6, c)
+			_aa_ellipse(im, 43, 21, 3.4, 2.2, Color("#f4efe8"))
+			_aa_circle(im, 45.5, 20.5, 1.1, Color("#1c1917"))
+			_aa_circle(im, 39.5, 18.0, 1.1, Color("#1c1917"))
+		"boar":
+			im = _img(56, 46)
+			var c := Color("#6d5748")
+			var cd := c.darkened(0.30)
+			for lx in [16.0, 22.0, 34.0, 39.0]:
+				_aa_capsule(im, Vector2(lx, 28), Vector2(lx, 40), 2.4, cd)
+			_aa_ellipse(im, 27, 25, 16.0, 10.5, c)
+			_aa_ellipse(im, 26, 21, 11.5, 6.0, c.lightened(0.14))
+			_aa_circle(im, 40, 23, 7.2, c)
+			_aa_ellipse(im, 46, 25, 3.2, 2.6, Color("#9a7062"))
+			_aa_capsule(im, Vector2(44, 27), Vector2(48, 22), 1.2, Color("#f2ece0"))  # défense
+			_aa_circle(im, 41, 20.5, 1.2, Color("#181512"))
+		"chicken":
+			im = _img(40, 38)
+			var c := Color("#efe2be")
+			_aa_capsule(im, Vector2(17, 27), Vector2(16, 33), 1.0, Color("#d49238"))
+			_aa_capsule(im, Vector2(22, 27), Vector2(22, 33), 1.0, Color("#d49238"))
+			_aa_ellipse(im, 18, 22, 9.5, 7.0, c)
+			_aa_ellipse(im, 11, 18, 4.5, 3.5, c.darkened(0.10))  # queue
+			_aa_circle(im, 26, 15, 4.6, c)
+			_aa_ellipse(im, 26, 10, 3.0, 2.2, Color("#cc3830"))  # crête
+			_aa_capsule(im, Vector2(29, 15), Vector2(33, 16), 1.4, Color("#e29c34"))  # bec
+			_aa_circle(im, 27, 14.5, 1.0, Color("#1a1816"))
+		"cow":
+			im = _img(68, 56)
+			var c := Color("#f0ece4")
+			var spot := Color("#4e423a")
+			for lx in [17.0, 23.0, 40.0, 46.0]:
+				_aa_capsule(im, Vector2(lx, 32), Vector2(lx, 49), 2.8, Color("#5e544c"))
+			_aa_ellipse(im, 31, 26, 20.0, 12.0, c)
+			_aa_ellipse(im, 24, 23, 7.5, 5.5, spot)
+			_aa_ellipse(im, 37, 28, 6.0, 5.0, spot)
+			_aa_ellipse(im, 31, 37, 5.0, 3.2, Color("#e8b6b4"))  # pis
+			_aa_circle(im, 49, 20, 8.0, spot)
+			_aa_ellipse(im, 54, 23, 4.5, 3.6, Color("#d9a29e"))  # mufle
+			_aa_capsule(im, Vector2(46, 13), Vector2(43, 8), 1.4, Color("#e4dcc8"))
+			_aa_capsule(im, Vector2(52, 13), Vector2(56, 8), 1.4, Color("#e4dcc8"))
+			_aa_circle(im, 51, 18, 1.3, Color("#181512"))
+		"sheep":
+			im = _img(54, 48)
+			var wool := Color("#ebe6dc")
+			var face := Color("#4c453e")
+			for lx in [17.0, 22.0, 31.0, 36.0]:
+				_aa_capsule(im, Vector2(lx, 30), Vector2(lx, 42), 2.0, face)
+			for pt in [Vector2(20, 24), Vector2(28, 22), Vector2(33, 25), Vector2(25, 27), Vector2(16, 26)]:
+				_aa_circle(im, pt.x, pt.y, 7.8, wool)
+			_aa_circle(im, 25, 22, 6.2, Color("#f7f4ec"))
+			_aa_ellipse(im, 39, 21, 5.8, 4.6, face)
+			_aa_ellipse(im, 36, 18, 3.2, 1.8, face.darkened(0.2))
+			_aa_circle(im, 41, 20, 1.1, Color("#151311"))
+		"pig":
+			im = _img(54, 46)
+			var c := Color("#e0a8a2")
+			var cd := c.darkened(0.22)
+			for lx in [16.0, 21.0, 33.0, 37.0]:
+				_aa_capsule(im, Vector2(lx, 28), Vector2(lx, 39), 2.2, cd)
+			_aa_ellipse(im, 27, 25, 15.0, 10.0, c)
+			_aa_ellipse(im, 26, 22, 11.0, 6.5, c.lightened(0.14))
+			_aa_circle(im, 39, 23, 6.8, c)
+			_aa_ellipse(im, 45, 24, 2.8, 3.2, Color("#d48680"))  # groin
+			_aa_circle(im, 40.5, 21, 1.1, Color("#1c1816"))
+			_aa_capsule(im, Vector2(36, 17), Vector2(34, 12), 1.8, cd)
+		"horse":
+			im = _img(66, 56)
+			var c := Color("#8a5c34")
+			var cd := Color("#3a2818")
+			_aa_capsule(im, Vector2(12, 24), Vector2(6, 36), 2.4, cd)  # queue
+			for lx in [17.0, 22.0, 37.0, 42.0]:
+				_aa_capsule(im, Vector2(lx, 31), Vector2(lx, 50), 2.3, c.darkened(0.22))
+			_aa_ellipse(im, 29, 25, 17.5, 9.5, c)
+			_aa_capsule(im, Vector2(41, 24), Vector2(48, 12), 4.6, c)
+			_aa_capsule(im, Vector2(40, 21), Vector2(46, 11), 2.2, cd)  # crinière
+			_aa_ellipse(im, 53, 14, 6.5, 4.2, c)
+			_aa_capsule(im, Vector2(49, 10), Vector2(48, 5), 1.4, c)
+			_aa_circle(im, 52.5, 12.5, 1.2, Color("#181512"))
+		"dog":
+			im = _img(52, 46)
+			var c := Color("#c8a25c")
+			var cd := c.darkened(0.24)
+			_aa_capsule(im, Vector2(14, 22), Vector2(7, 15), 2.1, c)
+			for lx in [17.0, 21.0, 31.0, 35.0]:
+				_aa_capsule(im, Vector2(lx, 27), Vector2(lx, 39), 2.0, cd)
+			_aa_ellipse(im, 25, 24, 12.5, 7.2, c)
+			_aa_circle(im, 37, 18, 6.2, c)
+			_aa_ellipse(im, 34, 20, 2.5, 4.0, cd)  # oreille tombante
+			_aa_ellipse(im, 42, 20, 3.2, 2.4, c.lightened(0.12))
+			_aa_circle(im, 44.5, 19.5, 1.2, Color("#1a1614"))
+			_aa_circle(im, 38.5, 17.0, 1.1, Color("#1a1614"))
+			_aa_rrect(im, 33, 21, 5, 2.5, 1.0, Color("#cc3d32"))  # collier
+		"cat":
+			im = _img(44, 40)
+			var c := Color("#9a8a78")
+			var cd := c.darkened(0.25)
+			_aa_capsule(im, Vector2(11, 24), Vector2(6, 12), 1.6, c)
+			for lx in [15.0, 19.0, 26.0, 29.0]:
+				_aa_capsule(im, Vector2(lx, 26), Vector2(lx, 35), 1.5, cd)
+			_aa_ellipse(im, 22, 24, 9.5, 5.8, c)
+			_aa_circle(im, 30, 18, 5.0, c)
+			_aa_capsule(im, Vector2(27, 14), Vector2(26, 9), 1.4, cd)
+			_aa_capsule(im, Vector2(32, 14), Vector2(33, 9), 1.4, cd)
+			_aa_circle(im, 31.5, 17.5, 1.0, Color("#62b84a"))
+		"wolf":
+			im = _img(56, 48)
+			var c := Color("#8a8a92")
+			var cd := c.darkened(0.30)
+			_aa_capsule(im, Vector2(13, 23), Vector2(5, 29), 2.8, cd)
+			for lx in [17.0, 22.0, 34.0, 38.0]:
+				_aa_capsule(im, Vector2(lx, 28), Vector2(lx, 41), 2.2, cd)
+			_aa_ellipse(im, 27, 24, 14.0, 7.8, c)
+			_aa_ellipse(im, 34, 21, 7.5, 6.2, c.lightened(0.12))
+			_aa_circle(im, 40, 18, 6.0, c)
+			_aa_capsule(im, Vector2(37, 13), Vector2(36, 7), 1.7, cd)
+			_aa_capsule(im, Vector2(41, 13), Vector2(42, 7), 1.7, cd)
+			_aa_ellipse(im, 45, 20, 3.6, 2.2, c.darkened(0.15))
+			_aa_circle(im, 41.5, 17, 1.2, Color("#e8c848"))
+		"bear":
+			im = _img(68, 58)
+			var c := Color("#6d4a2e")
+			var cd := c.darkened(0.32)
+			for lx in [17.0, 24.0, 39.0, 46.0]:
+				_aa_capsule(im, Vector2(lx, 32), Vector2(lx, 50), 3.8, cd)
+			_aa_ellipse(im, 31, 27, 20.0, 14.0, c)
+			_aa_ellipse(im, 29, 22, 14.0, 9.0, c.lightened(0.14))
+			_aa_circle(im, 48, 22, 9.0, c)
+			_aa_circle(im, 44, 14, 3.0, cd)
+			_aa_circle(im, 51, 14, 3.0, cd)
+			_aa_ellipse(im, 55, 25, 4.0, 3.2, Color("#9a7250"))
+			_aa_circle(im, 57.5, 24.5, 1.5, Color("#161210"))
+			_aa_circle(im, 50.5, 20.5, 1.3, Color("#161210"))
+		"muskox":
+			im = _img(64, 54)
+			var c := Color("#5d4a3e")
+			var cd := c.darkened(0.32)
+			for lx in [16.0, 22.0, 37.0, 42.0]:
+				_aa_capsule(im, Vector2(lx, 32), Vector2(lx, 47), 2.8, cd)
+			_aa_ellipse(im, 29, 27, 19.0, 13.0, c)
+			_aa_ellipse(im, 28, 22, 13.0, 8.0, Color("#7d6858"))
+			_aa_circle(im, 46, 22, 8.0, cd)
+			_aa_capsule(im, Vector2(45, 14), Vector2(39, 20), 2.0, Color("#dcd2bc"))  # cornes
+			_aa_capsule(im, Vector2(48, 14), Vector2(53, 21), 2.0, Color("#dcd2bc"))
+			_aa_circle(im, 48, 21, 1.2, Color("#181412"))
+		"camel":
+			im = _img(66, 58)
+			var c := Color("#c8a062")
+			var cd := c.darkened(0.24)
+			for lx in [18.0, 23.0, 37.0, 42.0]:
+				_aa_capsule(im, Vector2(lx, 32), Vector2(lx, 52), 2.2, cd)
+			_aa_ellipse(im, 29, 27, 16.0, 9.5, c)
+			_aa_ellipse(im, 28, 18, 7.5, 7.0, c.lightened(0.10))  # bosse
+			_aa_capsule(im, Vector2(41, 27), Vector2(49, 15), 3.8, c)
+			_aa_ellipse(im, 53, 15, 5.8, 4.0, c)
+			_aa_circle(im, 54, 14, 1.2, Color("#181512"))
+		"megabeetle":
+			im = _img(44, 40)
+			var c := Color("#706438")
+			for lx in [-1, 1]:
+				for oy in [19.0, 24.0, 29.0]:
+					_aa_capsule(im, Vector2(22 + lx * 7, oy), Vector2(22 + lx * 13, oy + 2), 1.3, c.darkened(0.3))
+			_aa_ellipse(im, 22, 24, 10.5, 8.0, c)
+			_aa_ellipse(im, 20, 22, 7.0, 5.0, c.lightened(0.16))
+			_aa_circle(im, 31, 22, 4.2, c.darkened(0.2))
+			_aa_circle(im, 33, 21, 1.0, Color("#e84238"))
+		"spelopede":
+			im = _img(52, 46)
+			var c := Color("#8a7e4a")
+			for lx in [14.0, 20.0, 26.0, 32.0]:
+				_aa_capsule(im, Vector2(lx, 26), Vector2(lx - 3, 38), 1.6, c.darkened(0.25))
+				_aa_capsule(im, Vector2(lx, 26), Vector2(lx + 4, 38), 1.6, c.darkened(0.25))
+			_aa_ellipse(im, 24, 23, 14.0, 7.5, c)
+			_aa_ellipse(im, 23, 21, 9.0, 4.8, c.lightened(0.14))
+			_aa_circle(im, 38, 21, 5.2, c.darkened(0.18))
+			_aa_capsule(im, Vector2(41, 23), Vector2(46, 20), 1.3, Color("#dcd2b4"))
+			_aa_circle(im, 40, 19.5, 1.2, Color("#e84238"))
+		"megaspider":
+			im = _img(64, 54)
+			var c := Color("#9a8854")
+			var cd := c.darkened(0.32)
+			for i in 4:
+				var bx := 18.0 + i * 7.0
+				_aa_capsule(im, Vector2(bx, 27), Vector2(bx - 6, 44), 2.0, cd)
+				_aa_capsule(im, Vector2(bx, 27), Vector2(bx + 7, 44), 2.0, cd)
+			_aa_ellipse(im, 20, 24, 11.5, 9.5, c)
+			_aa_ellipse(im, 36, 25, 10.0, 7.5, c.lightened(0.12))
+			_aa_capsule(im, Vector2(43, 27), Vector2(51, 23), 1.8, Color("#e6dcc0"))
+			_aa_capsule(im, Vector2(43, 29), Vector2(50, 31), 1.6, Color("#e6dcc0"))
+			_aa_circle(im, 42, 22, 1.4, Color("#f03c30"))
+			_aa_circle(im, 45, 24, 1.1, Color("#f03c30"))
+		_:
+			im = _img(32, 32)
+			im.fill(Color.MAGENTA)
+	_aa_outline(im, Color(0.10, 0.08, 0.06, 0.88), 1.3)
+	_cache[key] = _tex(im)
+	return _cache[key]
+
+static func mechanoid(mech_type: String) -> Texture2D:
+	## Texture procédurale HD pour les mécanoïdes (scyther / lancer).
+	var key := "mech_hd_" + mech_type
+	if _cache.has(key):
+		return _cache[key]
+	var im := _img(52, 62)
+	var steel := Color("#b6c0c8")
+	var steel_d := Color("#5b646e")
+	var white := Color("#e4eaef")
+	# jambes articulées
+	_aa_capsule(im, Vector2(20, 40), Vector2(16, 56), 2.8, steel_d)
+	_aa_capsule(im, Vector2(32, 40), Vector2(36, 56), 2.8, steel_d)
+	# châssis blindé
+	_aa_ellipse(im, 26, 31, 12.0, 12.0, steel_d)
+	_aa_ellipse(im, 26, 29, 10.5, 10.0, white)
+	_aa_rrect(im, 19, 26, 14, 5, 1.5, steel)
+	# tête capteur + œil rouge
+	_aa_circle(im, 26, 14, 7.2, steel_d)
+	_aa_circle(im, 26, 13.5, 6.0, white)
+	_aa_circle(im, 28, 13.5, 2.2, Color("#e8382e"))
+	_aa_circle(im, 27.5, 13.0, 0.8, Color("#ffb0a8"))
+	if mech_type == "scyther":
+		# lames de faucheur aux deux bras
+		_aa_capsule(im, Vector2(14, 27), Vector2(5, 42), 2.2, steel)
+		_aa_capsule(im, Vector2(38, 27), Vector2(47, 42), 2.2, steel)
+		_aa_capsule(im, Vector2(46, 38), Vector2(49, 48), 1.2, Color("#f2f6fa"))
+	else:
+		# fusil énergétique intégré
+		_aa_rrect(im, 32, 24, 16, 5, 1.5, steel_d)
+		_aa_rrect(im, 34, 25, 12, 2.2, 0.8, Color("#68a8d8"))
+	_aa_outline(im, Color(0.08, 0.10, 0.12, 0.92), 1.3)
+	_cache[key] = _tex(im)
+	return _cache[key]
+
+# ================================================================ ICÔNES UI
+
+static func passion_icon(major := false) -> Texture2D:
+	## Petite flamme de passion (une ou deux langues) pour l'onglet Travail.
+	var key := "passion_%d" % int(major)
+	if _cache.has(key):
+		return _cache[key]
+	var im := _img(14, 14)
+	var c1 := Color("#ff9a3c") if major else Color("#ffb84d")
+	var c2 := Color("#ff5a26") if major else Color("#ff8c2e")
+	# corps de la flamme
+	_aa_ellipse(im, 7.0, 8.6, 3.6, 4.4, c2)
+	_aa_ellipse(im, 7.0, 9.4, 2.6, 3.2, c1)
+	# pointe
+	_aa_ellipse(im, 7.0, 4.6, 1.7, 2.6, c2)
+	_aa_ellipse(im, 7.0, 5.4, 1.1, 1.8, Color("#ffd88a"))
+	# seconde langue si passion majeure
+	if major:
+		_aa_ellipse(im, 4.4, 7.4, 1.3, 2.2, c2)
+		_aa_ellipse(im, 4.4, 8.0, 0.8, 1.4, c1)
+	_aa_outline(im, Color(0.35, 0.12, 0.04, 0.6), 0.8)
+	return _tex_and_cache(key, im)
+
+static func _tex_and_cache(key: String, im: Image) -> Texture2D:
+	## Texture mise en cache (pour les icônes composites récentes).
+	var t := _tex(im)
+	_cache[key] = t
+	return t
+
+static func ui_icon(icon_name: String) -> Texture2D:
+	var key := "ui_" + icon_name
+	if _cache.has(key):
+		return _cache[key]
+	var im := _img(28, 28)
+	var gold := Color("#e8c362")
+	var cream := Color("#ebe4d4")
+	var steel := Color("#b6c3cf")
+	var red := Color("#e25548")
+	var green := Color("#6ed470")
+	var wood := Color("#b5834b")
+
+	match icon_name:
+		"architect":
+			# Marteau & règle d'architecte
+			_aa_capsule(im, Vector2(7, 21), Vector2(19, 9), 2.0, wood)
+			_aa_rrect(im, 14, 4, 10, 6, 1.5, steel)
+			_aa_capsule(im, Vector2(5, 10), Vector2(22, 22), 1.3, gold)
+		"orders":
+			# Pioche croisée
+			_aa_capsule(im, Vector2(6, 22), Vector2(20, 8), 1.8, wood)
+			_aa_capsule(im, Vector2(11, 5), Vector2(23, 17), 2.0, steel)
+		"zones":
+			# Grille de zone
+			_aa_rrect(im, 4, 4, 20, 20, 2.5, Color(0.9, 0.78, 0.42, 0.28))
+			_aa_capsule(im, Vector2(5, 5), Vector2(23, 5), 1.3, gold)
+			_aa_capsule(im, Vector2(23, 5), Vector2(23, 23), 1.3, gold)
+			_aa_capsule(im, Vector2(23, 23), Vector2(5, 23), 1.3, gold)
+			_aa_capsule(im, Vector2(5, 23), Vector2(5, 5), 1.3, gold)
+			_aa_rrect(im, 9, 9, 10, 10, 1.5, green)
+		"work":
+			# Presse-papiers / liste de priorités
+			_aa_rrect(im, 6, 5, 16, 19, 2.5, wood)
+			_aa_rrect(im, 8, 7, 12, 15, 1.5, cream)
+			_aa_rrect(im, 10, 3, 8, 4, 1.0, steel)
+			_aa_capsule(im, Vector2(10, 12), Vector2(18, 12), 1.0, Color("#4a7c44"))
+			_aa_capsule(im, Vector2(10, 16), Vector2(18, 16), 1.0, Color("#c79b36"))
+			_aa_capsule(im, Vector2(10, 20), Vector2(16, 20), 1.0, Color("#6b665d"))
+		"pause":
+			_aa_rrect(im, 7, 6, 4.5, 16, 1.2, cream)
+			_aa_rrect(im, 16.5, 6, 4.5, 16, 1.2, cream)
+		"play1":
+			for y in range(6, 23):
+				var half := (1.0 - absf(y - 14.0) / 8.5) * 12.0
+				_aa_capsule(im, Vector2(9, y), Vector2(9 + half, y), 0.7, cream)
+		"play2":
+			for ox in [5.0, 14.5]:
+				for y in range(7, 22):
+					var half := (1.0 - absf(y - 14.0) / 7.5) * 8.0
+					_aa_capsule(im, Vector2(ox, y), Vector2(ox + half, y), 0.7, cream)
+		"play3":
+			for ox in [3.0, 10.5, 18.0]:
+				for y in range(8, 21):
+					var half := (1.0 - absf(y - 14.0) / 6.5) * 6.0
+					_aa_capsule(im, Vector2(ox, y), Vector2(ox + half, y), 0.7, cream)
+		"chop":
+			_aa_capsule(im, Vector2(6, 22), Vector2(20, 8), 1.8, wood)
+			_aa_rrect(im, 15, 5, 8, 9, 2.0, gold)
+		"mine":
+			_aa_capsule(im, Vector2(6, 22), Vector2(20, 8), 1.8, wood)
+			_aa_capsule(im, Vector2(10, 6), Vector2(22, 18), 2.0, Color("#7ab4f5"))
+		"harvest":
+			_aa_circle(im, 11, 17, 4.2, green)
+			_aa_circle(im, 17, 17, 4.2, green)
+			_aa_circle(im, 14, 12, 4.2, green.lightened(0.15))
+			_aa_circle(im, 11, 17, 1.8, red)
+			_aa_circle(im, 17, 16, 1.8, red)
+		"deconstruct":
+			_aa_capsule(im, Vector2(7, 7), Vector2(21, 21), 2.2, red)
+			_aa_capsule(im, Vector2(21, 7), Vector2(7, 21), 2.2, red)
+		"loot":
+			# Coffre ancien entrouvert : trésor doré
+			_aa_rrect(im, 5, 11, 18, 11, 2.2, wood)
+			_aa_rrect(im, 6, 7, 16, 6, 2.2, Color("#8a6a3c"))
+			_aa_capsule(im, Vector2(13, 9), Vector2(13, 13), 1.2, gold)
+			_aa_circle(im, 13, 13, 1.8, gold.lightened(0.2))
+		"fire":
+			# Flammes de lutte anti-incendie
+			_aa_ellipse(im, 14, 18, 6.5, 4.5, Color("#d4622a"))
+			_aa_ellipse(im, 14, 15, 4.2, 5.0, Color("#e8943a"))
+			_aa_ellipse(im, 14, 13, 2.4, 4.2, Color("#f2c14a"))
+		"power":
+			# Éclair : panne de courant / réseau électrique
+			_aa_rrect(im, 10, 4, 9, 13, 2.0, gold)
+			_aa_rrect(im, 10, 4, 4, 8, 1.5, Color("#ffef9e"))
+			_aa_capsule(im, Vector2(14, 5), Vector2(9, 15), 1.0, gold.darkened(0.2))
+			_aa_rrect(im, 9, 18, 11, 4, 1.5, Color("#8a6a3c"))
+		"hunt":
+			_aa_circle(im, 14, 14, 8.5, Color(0, 0, 0, 0))
+			for a in [0.0, PI * 0.5, PI, PI * 1.5]:
+				_aa_capsule(im, Vector2(14 + cos(a) * 4, 14 + sin(a) * 4),
+						Vector2(14 + cos(a) * 11, 14 + sin(a) * 11), 1.3, red)
+			_aa_circle(im, 14, 14, 2.2, gold)
+		"tame":
+			# Cœur bleu acier / lasso d'apprivoisement
+			_aa_circle(im, 10.5, 11.5, 4.2, Color("#76b8f5"))
+			_aa_circle(im, 17.5, 11.5, 4.2, Color("#76b8f5"))
+			_aa_ellipse(im, 14, 15.5, 6.2, 5.2, Color("#76b8f5"))
+			_aa_circle(im, 14, 14, 2.0, Color("#d8eeff"))
+		"slaughter":
+			# Couperet rouge
+			_aa_capsule(im, Vector2(6, 22), Vector2(14, 14), 1.8, wood)
+			_aa_rrect(im, 12, 6, 10, 11, 2.0, red)
+			_aa_capsule(im, Vector2(13, 6), Vector2(21, 6), 1.2, cream)
+		"animals":
+			# Empreinte de patte dorée
+			_aa_ellipse(im, 14, 17, 5.2, 4.2, gold)
+			for p in [Vector2(8, 10), Vector2(12, 8), Vector2(16.5, 8), Vector2(20, 10)]:
+				_aa_circle(im, p.x, p.y, 2.1, gold)
+		"pen":
+			# Poteaux de clôture
+			_aa_rrect(im, 6, 7, 4, 14, 1.0, wood)
+			_aa_rrect(im, 18, 7, 4, 14, 1.0, wood)
+			_aa_rrect(im, 4, 11, 20, 2.5, 0.8, gold)
+			_aa_rrect(im, 4, 16, 20, 2.5, 0.8, gold)
+		"restrictions":
+			# Bouclier / périmètre autorisé
+			_aa_rrect(im, 5, 5, 18, 18, 3.0, Color(0.28, 0.65, 0.85, 0.35))
+			_aa_capsule(im, Vector2(6, 6), Vector2(22, 6), 1.4, Color("#6ad2f5"))
+			_aa_capsule(im, Vector2(22, 6), Vector2(22, 22), 1.4, Color("#6ad2f5"))
+			_aa_capsule(im, Vector2(22, 22), Vector2(6, 22), 1.4, Color("#6ad2f5"))
+			_aa_capsule(im, Vector2(6, 22), Vector2(6, 6), 1.4, Color("#6ad2f5"))
+			_aa_circle(im, 14, 14, 3.0, cream)
+		"cancel":
+			_aa_circle(im, 14, 14, 9.5, Color(0.85, 0.25, 0.22, 0.25))
+			_aa_capsule(im, Vector2(8, 8), Vector2(20, 20), 2.0, red)
+			_aa_capsule(im, Vector2(20, 8), Vector2(8, 20), 2.0, red)
+		"stock":
+			_aa_rrect(im, 5, 7, 18, 15, 2.5, wood)
+			_aa_capsule(im, Vector2(6, 13), Vector2(22, 13), 1.2, Color("#61411f"))
+			_aa_capsule(im, Vector2(14, 7), Vector2(14, 21), 1.2, Color("#61411f"))
+		"grow":
+			_aa_capsule(im, Vector2(14, 23), Vector2(14, 10), 1.5, green)
+			_aa_ellipse(im, 9, 13, 4.5, 2.5, green.lightened(0.15))
+			_aa_ellipse(im, 19, 13, 4.5, 2.5, green)
+		"warning":
+			_aa_capsule(im, Vector2(14, 5), Vector2(5, 22), 2.0, gold)
+			_aa_capsule(im, Vector2(14, 5), Vector2(23, 22), 2.0, gold)
+			_aa_capsule(im, Vector2(5, 22), Vector2(23, 22), 2.0, gold)
+			_aa_capsule(im, Vector2(14, 10), Vector2(14, 16), 1.4, cream)
+			_aa_circle(im, 14, 19.5, 1.4, cream)
+		"med":
+			_aa_rrect(im, 11, 5, 6, 18, 1.5, Color("#e8524a"))
+			_aa_rrect(im, 5, 11, 18, 6, 1.5, Color("#e8524a"))
+		"sword":
+			_aa_capsule(im, Vector2(7, 21), Vector2(21, 7), 1.8, steel)
+			_aa_capsule(im, Vector2(7, 15), Vector2(13, 21), 1.6, gold)
+		"sleep":
+			_aa_capsule(im, Vector2(7, 9), Vector2(14, 9), 1.2, Color("#88b8ff"))
+			_aa_capsule(im, Vector2(14, 9), Vector2(7, 16), 1.2, Color("#88b8ff"))
+			_aa_capsule(im, Vector2(7, 16), Vector2(14, 16), 1.2, Color("#88b8ff"))
+			_aa_capsule(im, Vector2(15, 14), Vector2(21, 14), 1.1, Color("#88b8ff"))
+			_aa_capsule(im, Vector2(21, 14), Vector2(15, 20), 1.1, Color("#88b8ff"))
+			_aa_capsule(im, Vector2(15, 20), Vector2(21, 20), 1.1, Color("#88b8ff"))
+		"sun":
+			_aa_circle(im, 14, 14, 5.2, gold)
+			for i in 8:
+				var a := TAU * i / 8.0
+				_aa_capsule(im, Vector2(14 + cos(a) * 7.5, 14 + sin(a) * 7.5),
+						Vector2(14 + cos(a) * 10.5, 14 + sin(a) * 10.5), 1.1, gold)
+		"moon":
+			for y in 28:
+				for x in 28:
+					var d1 := Vector2(x + 0.5 - 14.0, y + 0.5 - 14.0).length()
+					var d2 := Vector2(x + 0.5 - 18.0, y + 0.5 - 11.0).length()
+					if d1 < 8.0 and d2 > 6.2:
+						var cov := clampf((8.0 - d1) * 1.4, 0.0, 1.0) * clampf((d2 - 6.2) * 1.4, 0.0, 1.0)
+						_blend_px(im, x, y, Color(0.78, 0.86, 0.98, cov))
+		"menu":
+			# Engrenage / menu système
+			_aa_circle(im, 14, 14, 7.2, steel)
+			for i in 8:
+				var a := TAU * i / 8.0
+				_aa_capsule(im, Vector2(14 + cos(a) * 6.5, 14 + sin(a) * 6.5),
+						Vector2(14 + cos(a) * 9.8, 14 + sin(a) * 9.8), 1.9, steel)
+			_aa_circle(im, 14, 14, 3.6, Color(0.11, 0.12, 0.14))
+		"help":
+			_aa_circle(im, 14, 14, 10.5, Color(0.22, 0.36, 0.52))
+			_aa_circle(im, 14, 14, 9.0, Color(0.32, 0.56, 0.82))
+			_aa_capsule(im, Vector2(11, 10), Vector2(14.5, 8.5), 1.4, cream)
+			_aa_capsule(im, Vector2(14.5, 8.5), Vector2(17, 11), 1.4, cream)
+			_aa_capsule(im, Vector2(17, 11), Vector2(14, 14.5), 1.4, cream)
+			_aa_capsule(im, Vector2(14, 14.5), Vector2(14, 16.5), 1.4, cream)
+			_aa_circle(im, 14, 20.0, 1.5, cream)
+		"save":
+			_aa_rrect(im, 5, 5, 18, 18, 2.5, Color("#4976a8"))
+			_aa_rrect(im, 8, 5, 11, 7, 1.0, cream)
+			_aa_rrect(im, 8, 14, 12, 9, 1.0, Color("#e4dfd2"))
+			_aa_rrect(im, 14, 6, 3, 4, 0.5, Color("#4976a8"))
+		"load":
+			_aa_rrect(im, 4, 9, 20, 14, 2.5, gold)
+			_aa_rrect(im, 5, 6, 9, 4, 1.5, gold)
+			_aa_rrect(im, 6, 11, 16, 10, 1.5, Color("#f2d479"))
+		"trash":
+			_aa_rrect(im, 8, 9, 12, 14, 2.0, red)
+			_aa_rrect(im, 6, 6, 16, 3, 1.0, cream)
+			_aa_rrect(im, 11, 4, 6, 2, 0.8, cream)
+		"target":
+			for a in [0.0, PI * 0.5, PI, PI * 1.5]:
+				_aa_capsule(im, Vector2(14 + cos(a) * 5, 14 + sin(a) * 5),
+						Vector2(14 + cos(a) * 10, 14 + sin(a) * 10), 1.4, gold)
+			_aa_circle(im, 14, 14, 2.4, cream)
+		"keyboard":
+			_aa_rrect(im, 4, 7, 20, 14, 2.5, steel)
+			for kx in [7, 11, 15, 19]:
+				_aa_rrect(im, kx, 10, 2.5, 2.5, 0.5, Color("#20242a"))
+				_aa_rrect(im, kx, 14, 2.5, 2.5, 0.5, Color("#20242a"))
+			_aa_rrect(im, 9, 18, 10, 2, 0.5, Color("#20242a"))
+		"map":
+			_aa_rrect(im, 5, 6, 18, 16, 2.5, Color("#85ab64"))
+			_aa_capsule(im, Vector2(6, 16), Vector2(16, 10), 1.6, Color("#4c82b8"))
+			_aa_capsule(im, Vector2(16, 10), Vector2(22, 15), 1.6, Color("#4c82b8"))
+			_aa_circle(im, 14, 12, 2.4, red)
+		"schedule":
+			# Horloge 24 h : cadran + aiguilles
+			_aa_circle(im, 14, 14, 10.5, steel)
+			_aa_circle(im, 14, 14, 8.6, Color("#20242a"))
+			_aa_circle(im, 14, 14, 1.6, cream)
+			# graduations 0/6/12/18 h
+			for a in [0.0, PI * 0.5, PI, PI * 1.5]:
+				_aa_capsule(im, Vector2(14 + cos(a - PI * 0.5) * 7.2, 14 + sin(a - PI * 0.5) * 7.2),
+					Vector2(14 + cos(a - PI * 0.5) * 8.6, 14 + sin(a - PI * 0.5) * 8.6), 0.8, cream)
+			_aa_capsule(im, Vector2(14, 14), Vector2(14, 8.0), 1.2, gold)
+			_aa_capsule(im, Vector2(14, 14), Vector2(19.0, 16.5), 1.0, red)
+		"assign":
+			_aa_rrect(im, 8, 6, 12, 16, 2.0, Color("#5a82a8"))
+			_aa_rrect(im, 5, 6, 5, 7, 1.5, Color("#5a82a8"))
+			_aa_rrect(im, 18, 6, 5, 7, 1.5, Color("#5a82a8"))
+			_aa_capsule(im, Vector2(14, 7), Vector2(14, 21), 1.0, cream)
+		"history":
+			_aa_rrect(im, 6, 5, 16, 18, 2.0, cream)
+			_aa_capsule(im, Vector2(9, 10), Vector2(19, 10), 1.1, Color("#3a424d"))
+			_aa_capsule(im, Vector2(9, 14), Vector2(19, 14), 1.1, Color("#3a424d"))
+			_aa_capsule(im, Vector2(9, 18), Vector2(16, 18), 1.1, Color("#3a424d"))
+		"stats":
+			_aa_rrect(im, 5, 16, 4, 7, 1.0, Color("#4c82b8"))
+			_aa_rrect(im, 12, 11, 4, 12, 1.0, green)
+			_aa_rrect(im, 19, 6, 4, 17, 1.0, gold)
+		_:
+			_aa_circle(im, 14, 14, 7.0, gold)
+
+	_cache[key] = _tex(im)
+	return _cache[key]
+
+# ================================================================ DIVERS
+
+static func shadow() -> Texture2D:
+	if _cache.has("shadow_hd"):
+		return _cache["shadow_hd"]
+	var im := _img(48, 32)
+	for y in 32:
+		for x in 48:
+			var nx := (x + 0.5 - 24.0) / 22.0
+			var ny := (y + 0.5 - 16.0) / 13.0
+			var d := sqrt(nx * nx + ny * ny)
+			if d < 1.0:
+				var a := pow(1.0 - d, 1.5) * 0.42
+				im.set_pixel(x, y, Color(0.03, 0.02, 0.01, a))
+	_cache["shadow_hd"] = _tex(im)
+	return _cache["shadow_hd"]
+
+static func light_glow() -> Texture2D:
+	if _cache.has("glow_hd"):
+		return _cache["glow_hd"]
+	var im := _img(128, 128)
+	var c := Vector2(64, 64)
+	for y in 128:
+		for x in 128:
+			var d := Vector2(x, y).distance_to(c) / 64.0
+			if d < 1.0:
+				var a := pow(1.0 - d, 1.65)
+				im.set_pixel(x, y, Color(1.0, 0.78, 0.46, a * 0.92))
+	_cache["glow_hd"] = _tex(im)
+	return _cache["glow_hd"]
+
+static func vignette() -> Texture2D:
+	## Vignettage doux cinématique.
+	if _cache.has("vignette_hd"):
+		return _cache["vignette_hd"]
+	var im := _img(256, 256)
+	for y in 256:
+		for x in 256:
+			var d := Vector2(x, y).distance_to(Vector2(128, 128)) / 181.0
+			if d > 0.52:
+				var a := clampf((d - 0.52) / 0.48, 0.0, 1.0) * 0.34
+				im.set_pixel(x, y, Color(0.03, 0.02, 0.02, a))
+	_cache["vignette_hd"] = _tex(im)
+	return _cache["vignette_hd"]
