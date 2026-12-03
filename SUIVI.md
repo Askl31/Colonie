@@ -25,7 +25,8 @@ développement.
 | Combat & menaces | **100 %** | ✅ mêlée, armes à distance (LOS/couverture/munitions), **draft individuel ou multiple (Maj+Clic / escouade)**, raids variés (assaut, tireurs d'élite, sapeurs explosifs, sièges au mortier, pods de largage), factions, renforts alliés, médecine, dégâts localisés, incendies/pompiers, tourelles, chiens/loups/ours de garde, prisonniers complets, infestations d'insectes, mécanoïdes, anciens dangers |
 | Économie & progression | **100 %** | ✅ argent, commerce (caravanes + bétail + orbital + bioniques/tenues), recherche (22 nœuds, 7 branches), bills/qualité, **artisanat avancé (sculpture, couture, prothèse bionique, beauté des salles)**, factions (4), quêtes (4 types), carte du monde, caravanes du joueur, avant-postes |
 | Interface | **100 %** | ✅ HUD RimWorld complet, alertes cliquables (incendie, panne de courant, bêtes enragées, infestation), barre de mobilisation (individuelle & escouade), inventaire, onglets Planning/Animaux/Accès/Recherche/Factions/Quêtes/Monde/Tenues/Historique/Stats, filtres de recherche, arborescence priorités par colon, inspecteur (prothèse bionique, qualité/beauté, verrou de porte), menu système + Options, aperçu réseau élec (P) |
-| **Global (hors DLC)** | **100 %** | **vagues 0 à 10 complètes** — toutes les fonctionnalités hors DLC implémentées et testées (save v13) |
+| **Vagues 0–11 (hors DLC)** | **100 %** | vagues 0 à 11 complètes — implémentées et testées (save v14) |
+| **Vagues 12–15 (prévues)** | **0 %** | écarts restants vs RimWorld Wiki (analyse déc. 2026), listés 🔴 ci-dessous et détaillés dans [PLAN.md](PLAN.md) « Vagues 12–15 — PRÉVUES » |
 
 ---
 
@@ -63,6 +64,7 @@ développement.
   mission commerciale / fouille / assaut), fondation d'avant-postes à rente
   d'argent ; panneau plein écran (touche M ou onglet Monde)
 - ✅ **Structures complexes multi-tuiles (vague 10)** : avant-poste ancien 9×7 multi-pièces (salle d'entrée avec table, sculpture et batterie, salle forte séparée avec porte verrouillée et sarcophage ancien), butin (acier, médecine avancée, prothèse bionique, munitions), génération déterministe à distance du départ (`complex_sites`)
+- 🔴 **Prévu vague 12** : relief/collines (coût de déplacement, bonus défense), geysers de vapeur + générateur géothermique, **moisture pump** (assèche marais/eau peu profonde), **ponts** & moulin à eau, **minage profond** (foreuse + ground/long-range scanners, filons cachés) avec minerais avancés (composant, or, jade, plasteel, uranium, chemfuel), routes & landmarks sur la carte du monde
 
 ## 2. Colons & besoins
 
@@ -111,6 +113,8 @@ développement.
   au retour d'une température clémente
 - ✅ **Grippe saisonnière (vague 9)** : épidémies d'automne/hiver (`flu`) ou événement dédié, immobilisation partielle et soin médical ; **prothèses bioniques (vague 9)** : objet `bionic_part` (fabriqué ou acheté) implantable via l'inspecteur (`install_bionic_on`), bonus permanent +15 % mobilité / manipulation / vue + pensée positive (`installed_bionic`)
 - ✅ **Tenues complètes (vague 9)** : chemise, pantalon, casquette et gilet pare-balles fabriqués en couture ou achetés, équipement automatique depuis le stock selon la tenue assignée (`equip_outfit_from_stock`)
+- ✅ **Besoins d'environnement (vague 11)** : **Confort** (qualité du lit), **Beauté** (salle/extérieur), **Extérieur** (outdoors), **Espace** (taille de salle) + pensées associées (ate_without_table, slept_in_dorm/bedroom, cramped, cabin_fever…) — calibrées pour ne pas punir en permanence
+- 🔴 **Prévu vague 14** : maladies **peste** (contagieuse), **malaria**, **sleeping sickness** + immunité post-guérison ; **drogues** (bière, smokeleaf, go-juice, wake-up, flake, ambrosia, luciferium, psychite tea) avec addiction, overdose, tolérance, sevrage
 
 ## 3. Travail & métiers
 
@@ -136,6 +140,7 @@ développement.
   apporter-les-ingrédients → travailler → produire ; la qualité du produit
   suit la compétence (voir §4), le bill s'arrête au quota
 - ✅ **Équipement des tenues depuis le stock (vague 9)** : bouton dans Tenues + attribution automatique périodique selon le profil du colon
+- ✅ **Nettoyage (vague 11)** : métier **Nettoyage** (priorité 3 par défaut) — saleté des tuiles (sang, vomi, débris, cendres, bouse) nettoyable, propreté des salles
 
 ## 4. Construction & bâtiments
 
@@ -169,6 +174,10 @@ développement.
   apportées par les colons
 - ✅ **Meubles de qualité, sculpture & beauté des salles (vague 9)** : lits, tables, tabourets, billard, échiquier, TV et **sculpture** (`B_SCULPTURE`, `beauty: 18`) portent une qualité Médiocre→Légendaire, PV modulés et score de beauté (`beauty_around`, pensée `beautiful_room` ≥ 12)
 - ✅ **Serrures de portes (vague 9)** : verrouillage/déverrouillage joueur depuis l'inspecteur sur les portes (`Door`/`AutoDoor`, blocage A* et passage) et portes verrouillées dans les complexes anciens
+- ✅ **Sols & salles (vague 11)** : **sols construisibles** (plancher bois, dalles de pierre, tôle, moquette : chantiers avec livraison, coût de déplacement, beauté, propreté, bloquent les cultures, démolition remboursée) et **salles** avec rôles (chambre, dortoir, salle à manger, cuisine, hôpital, labo…) et stats (propreté, richesse, beauté, espace, impressivité), panneau d'inspection de salle
+- 🔴 **Prévu vague 12** : foreuse profonde + scanners minéraux + long-range scanner, moisture pump, pont, moulin à eau, générateur géothermique (geysers), nouveaux minerais (composant, or, jade, plasteel, uranium, chemfuel)
+- 🔴 **Prévu vague 13** : **pièges IED** (incendiary/EMP/firefoam/antigrain/smoke), **mortier joueur** (obusiers HE/incendiary/smoke, tir sans ligne de vue), **firefoam popper**, **console de comms**
+- 🔴 **Prévu vagues 12/14** : production avancée — boucherie, tailleur de pierre, machining table (composants), forge/smelter (recyclage des scories), brasserie, labo de drogues, cuisinière électrique, distributeur de nutrient paste ; **étagères** (3 piles/tuile) ; bâtiments **minifiables** (démontage → réinstallation) ; textiles (culture de **coton** → tissu, tissus synthétiques)
 
 ## 5. Agriculture & cuisine
 
@@ -190,6 +199,7 @@ développement.
   dessus croît ×1.5 en fertilité hors-sol 1.2, insensible au sol sous-jacent
   (peindre une zone de culture sur le bassin) ; verrouillé par la recherche
 - ✅ **Serres chauffées (vague 9)** : culture protégée sous abri fermé avec chauffage ou lampe allumée (`is_greenhouse_tile` → croissance ×1.35) ; gel hivernal extérieur ralenti à ×0.25 sans serre
+- 🔴 **Prévu vague 12** : culture de **coton** (plante → tissu pour la couture)
 
 ## 6. Animaux
 
@@ -248,6 +258,8 @@ développement.
   (tir à distance), immunisés à la fuite et à la reddition, butin d'acier ;
   **anciens dangers** déclenchables à la fouille de ruines (14 %) réveillant un
   groupe de mécanoïdes ou une infestation
+- 🔴 **Prévu vague 15** : **armure fine** — types de dégâts tranchant/contondant/thermique, pénétration d'armure (AP%) et couches par partie du corps ; objets utilitaires (ceinture bouclier, jump pack, smokepop)
+- 🔴 **Prévu vague 13** : pièges IED et mortier joueur (voir §4) côté défense active
 
 ## 8. Économie & progression
 
@@ -291,6 +303,8 @@ développement.
   butin ; **avant-postes** fondables sur les sites épuisés (rente quotidienne) ;
   **quête « raser le camp de bandits »** complétée par l'assaut d'une caravane
 - ✅ **Artisanat avancé, couture & bioniques (vague 9)** : 5 nouvelles recettes (chemise, pantalon, casquette, gilet pare-balles, prothèse bionique `craft_bionic`), sculpture en bois/pierre (`B_SCULPTURE`), meubles qualifiables (lits, tables, tabourets, loisirs, sculpture) influant sur la beauté de la pièce (`beauty_around`, pensée `beautiful_room`) ; achat de bioniques & gilets aux caravanes
+- 🔴 **Prévu vague 14** : **AI storytellers** (choix Équilibré/Paisible/Aléatoire à la création, courbe de points de menace pour les raids) et **scénarios de départ** (Crashlanded, Lost Tribe, Rich Explorer, Naked Brutality) ; **événements aléatoires** (aurora, éclipse, solar flare, toxic fallout, hiver volcanique, mech cluster, psychic drone/soothe, wanderer joins, pod crash, ship chunk, herd migration, animal self-tamed, farm animals join, disease outbreak…)
+- 🔴 **Prévu vague 15** : **caravane avancée** — provisions consommées en route, animaux de bât (capacité/vitesse), foraging, embuscades sur la route, campement, caravanes multiples simultanées
 - 🚫 Multijoueur (mod communautaire)
 
 ## 9. Interface
@@ -343,6 +357,9 @@ développement.
 - ✅ **Onglets Animaux & Accès / Restrictions (vague 6)** : tableau du bétail apprivoisé (santé, faim, dressage, gestation, abattage/relâchement) ; restrictions de zones autorisées par colon ; ordres Apprivoiser / Abattre bétail ; zone Enclos ; alerte « Bête enragée » cliquable ; achat de bétail au comptoir des caravanes
 - ✅ **Onglets Tenues (Assign), Historique (H) & Stats (vague 8)** : matrice colons × tenues configurables (pièces requises + restriction de métier si incomplète) ; anneau d'historique 500 entrées (`Game.log_event`) filtrable par catégorie (`Raids`, `Morts`, `Quêtes`, `Recherche`, `Animaux`, `Commerce`, `Colonie`) ; courbes d'évolution toutes les 6 h (nourriture, population, argent, réputation)
 - ✅ **Filtres de recherche, arborescence Travail & Options (vague 8)** : barres de recherche `LineEdit` dans Architecte, Animaux, Commerce et Commandes de fabrication (bills) ; arborescence détaillée dépliable par colon dans l'onglet Travail ; menu **Partie & Options** (plein écran, volume audio, vitesse par défaut) ; `Échap` referme le panneau ouvert avant de désélectionner ; `H` bascule l'Historique (`F1` pour l'Aide)
+- ✅ **Sols & salles (vague 11)** : inspection de **salle** (rôles + stats) au clic sur une tuile ; catégorie **Sols** dans l'Architecte ; affichage des besoins Confort/Beauté/Extérieur/Espace dans l'inspection du colon
+- 🔴 **Prévu vague 14** : **learning helper** (panneau de leçons contextuelles haut-droite, déclenchées par les événements de la partie)
+- 🔴 **Prévu vague 15** : **allow/forbid** (autoriser/interdire) sur les objets au sol et les portes
 
 ## 10. Contenu DLC (hors périmètre)
 
@@ -363,7 +380,7 @@ développement.
 | `test_raid` | Raid forcé de 4 pillards : survie, soin, XP mêlée | `… res://tests/test_raid.tscn` |
 | `test_items` | Piles : fusion par qualité, péremption → nourriture avariée, sérialisation | `… res://tests/test_items.tscn` |
 | `test_health` | Corps détaillé : dégâts localisés, saignement, soins, guérison, mort | `… res://tests/test_health.tscn` |
-| `test_save_migration` | Charge une save v2 (migration à la volée), aller-retour v3, v6, v9, v10, v11, **v12** et **v13** (bioniques, qualité/serrures, `complex_sites`) + migrations v4→v12 | `… res://tests/test_save_migration.tscn` |
+| `test_save_migration` | Charge une save v2 (migration à la volée), aller-retour v3, v6, v9, v10, v11, **v12**, **v13** et **v14** (bioniques, qualité/serrures, `complex_sites`, sols/saleté/rôles de salle) + migrations v4→v13 | `… res://tests/test_save_migration.tscn` |
 | `test_menu_saves` | Menu système : sauvegardes nommées multi-emplacements (écrire/lister/charger/supprimer), ouverture/fermeture, pause auto | `… res://tests/test_menu_saves.tscn` |
 | `test_ranged` | Combat à distance : LOS/couverture, précision, dégâts à distance sans mêlée, munitions, qualité | `… res://tests/test_ranged.tscn` |
 | `test_draft` | Mobilisation : ordres move/attack tenus, cerveau suspendu, besoins vitaux, reprise après démobilisation | `… res://tests/test_draft.tscn` |
@@ -390,6 +407,7 @@ développement.
 | `test_prisoner_full` | Vague 7 : rançon (+75), vente à caravane, exécution, recrutement social, évasion si affamé | `… res://tests/test_prisoner_full.tscn` |
 | `test_wave9` | Vague 9 : grippe saisonnière, prothèse bionique (bonus mobilité/manip/vue + pensée), couture & tenues depuis le stock, meubles qualifiables + sculpture + beauté de salle, serrures de portes (A*/passage), serre chauffée ×1.35 vs gel ×0.25, save v12 | `… res://tests/test_wave9.tscn` |
 | `test_wave10` | Vague 10 : structure complexe multi-tuiles (avant-poste verrouillé + coffre + butin), sélection multiple (`Maj+Clic`) et draft d'escouade (déplacement en formation / attaque groupée / « Libérer tout »), save v13 | `… res://tests/test_wave10.tscn` |
+| `test_wave11` | Vague 11 : sol posé/bâti/démoli (coût de déplacement, cultures bloquées, remboursement), saleté nettoyée par le métier Nettoyage, salles détectées (taille, rôle, cloisonnement), besoins Confort/Extérieur/Espace + pensées (sans table, à l'étroit), textures sol/saleté, save v14 + migration v13 | `… res://tests/test_wave11.tscn` |
 | `analyze` / `analyze_hud` | Captures d'écran : richesse visuelle, placement des panneaux (dont Historique, Stats, Assign) | `… res://tests/analyze.tscn` / `… res://tests/analyze_hud.tscn` |
 
 ---
@@ -412,8 +430,12 @@ développement.
 | 12 — Animaux avancés (vague 6) | **15 espèces** par biome (cerf, lapin, renard, sanglier, poule, vache, mouton, cochon, cheval, labrador, chat, loup, ours brun, bœuf musqué, dromadaire — textures HD dédiées) ; **domestication & dressage** (`SK_ANIMALS` / `WORK_ANIMALS`, apprivoisement au nourrissage, dressage Obéissance/Garde, câlins des pets) ; **élevage & produits** (lait, laine, œufs, cuir, gestation → portées apprivoisées, **enclos** `pen_zones`, **clôtures** & portes de clôture, achat de bétail aux caravanes) ; **prédation & bêtes enragées** (chasse des carnivores affamés, meutes enragées + alerte HUD) ; **onglet Animaux** + **onglet Accès / Restrictions** (`allowed_zones` filtrées par `JobBoard`) ; save **v9** + migration v8 ; fix perf critique `_graze_step()` + `_flee_step()` + `PathFinder` rejet immédiat des cibles bloquées ; migration `test_gameplay` (vérification du butin de chasse avant péremption des anciens stocks) ; `test_animals` + `test_panels`/`test_save_migration` étendus | 27 tests + analyze/analyze_hud au vert, smoke 11,5 s |
 | 13 — Menaces avancées (vague 7) | **5 types de raids** (`melee`, `snipers` armés à distance, `sappers` aux charges explosives défonçant les murs, `siege` avec pilonnage mortier 2 j + pensée `siege_fear`, `drop_pods` près du camp) ; **mécanoïdes** (vaisseau défectueux `start_mech_ship` → **Faucheurs** mêlée et **Lanciers** tir à distance, immunisés à la fuite/reddition, butin d'acier) ; **infestations d'insectes** (`InfestationSystem` + `B_HIVE` destructible, mégascarabées/spélopèdes/mégaraignées, pillage nourriture, creusement roche, renforts, pensée `infestation_fear`, alerte HUD) ; **anciens dangers** (14 % à la fouille de ruines) ; **prisonniers complets** (négociation sociale, rançon +75, vente aux caravanes, exécution + malus humeur, évasion sous 15 % faim) ; ciblage des insectes et ruches par défense, gardes et tourelles ; save **v10** + migration v9 ; 3 nouveaux tests (`test_raid_types`, `test_infestation`, `test_prisoner_full`) + `test_save_migration` étendu | 30 tests + analyze/analyze_hud au vert, smoke 13,1 s |
 | 14 — Interface avancée & polish (vague 8) | **Historique** (`Game.history` 500 entrées + filtres par catégorie, raccourci `H`) ; **Stats dans le temps** (`Game.stats_history` toutes les 6 h, tracé multi-courbes `StatsGraph`) ; **Assign / Tenues** (`Defs.OUTFITS` + éditeur de pièces requises, blocage métier si incomplet, matrice colons × tenues) ; **filtres de recherche** (`Architecte`, `Animaux`, `Commerce`, `bills`) ; **arborescence détaillée par colon** dans l'onglet Travail ; **Options système** (plein écran, volume audio, vitesse par défaut) et `Échap` fermeture du panneau actif ; scroll d'inspection + ajustement compact des 13 onglets bas de HUD (0 chevauchement vérifié par captures) ; save **v11** + migration v10 ; `test_ui`, `test_panels`, `test_save_migration`, `analyze_hud` étendus | **30 tests + analyze/analyze_hud au vert (100 % vagues 0-8)**, smoke 13,0 s |
+| 17 — Vague 11 : sols, salles, propreté & besoins d'environnement | `Defs.FLOORS` (bois/pierre/tôle/moquette, nœud recherche `flooring`), `GWorld.floors`/`floor_plans` (chantiers avec livraison), `filth` (sang/vomi/débris/cendres/bouse) + métier `WORK_CLEAN`, `Room` (`class_name`, rôles + stats taille/propreté/richesse/beauté/impressivité), besoins comfort/beauty/outdoors/space + pensées calibrées, TexGen floor/filth, outil Architecte « Sols », panneau Salle dans l'inspection, `SaveLoad.VERSION := 14` + migration v13 ; recalibrage après un effondrement d'humeur détecté par `test_gameplay` (kitchen_in_bedroom restreinte, seuils adoucis) | **33 tests au vert** (`test_wave11` + les 32 existants), save v14 |
+| 16 — Documentation vagues 11–15 (analyse RimWorld Wiki) | PLAN.md : section « Vagues 11–15 — PRÉVUES » (plan détaillé vague 11, fiches 12–15, saves v14–v18 prévues) ; SUIVI.md : écarts 🔴 listés par domaine ; README.md : pistes d'extension mises à jour. Aucun code modifié | Documents à jour, tests inchangés (32 au vert, save v13) |
 | 15 — Médecine, Artisanat, Serres, Complexes & HUD unifié (vagues 9 & 10) | **Audit zéro-fuite & débugger** (correction des `HBoxContainer` orphelins dans `hud.gd`, cache de connectivité O(1) `_recompute_regions`/`Building.lock_epoch` + `mark_unreachable` sur `source`/`stand`, 0 avertissement/fuite Godot) ; **Vague 9** : grippe saisonnière (`flu`), prothèses bioniques (`BIONIC_PART`, +15 % mobilité/manip/vue, bouton inspecteur), couture (chemise/pantalon/casquette/gilet) + équipement auto depuis le stock, meubles qualifiables + sculpture (`B_SCULPTURE`, beauté `beauty_around`, pensée `beautiful_room`), serrures de portes (`locked` bloquant A*), serres chauffées ×1,35 vs gel ×0,25 ; **Vague 10** : complexe ancien multi-tuiles 9×7 (`complex_sites` : salle d'entrée + salle forte verrouillée + butin), sélection & draft multiple d'escouade (`Maj+Clic`, `selected_pawns`, `draft_squad_order`, formation) ; **Refonte HUD bas** : barre unique `bottom_bar` sans chevauchement (`tab_dock` + `time_panel` 2 lignes), grille Architecte multi-lignes (`HFlowContainer`), ressource `Argent`, échelle `Douleur` corrigée ; saves **v12/v13** + migrations, `test_wave9` & `test_wave10` | **32 tests + `analyze`/`analyze_hud` + `main` au vert, 0 warning/leak** |
 
-## Feuille de route vagues 0–10 terminée ✅
+## Feuille de route vagues 0–11 terminée ✅ — vagues 12–15 documentées 📋
 
-Toutes les vagues 0 à 10 définies dans [PLAN.md](PLAN.md) ainsi que l'ensemble des fonctionnalités hors DLC de ce suivi sont implémentées et couvertes par les 32 tests automatisés (`smoke`, `test_*`), `analyze`/`analyze_hud` et l'audit zéro-fuite. Les seuls éléments volontairement exclus restent les extensions DLC (🚫).
+Toutes les vagues 0 à 11 définies dans [PLAN.md](PLAN.md) sont implémentées et couvertes par les 33 tests automatisés (`smoke`, `test_*` dont `test_wave11`), `analyze`/`analyze_hud` et l'audit zéro-fuite (**save v14**).
+
+Les **vagues 12 à 15** (écarts restants vs le RimWorld Wiki pour le jeu de base, hors DLC) sont **documentées mais non commencées** : voir les entrées 🔴 ci-dessus et la section « Vagues 12–15 — PRÉVUES » de [PLAN.md](PLAN.md). Les seuls éléments volontairement exclus restent les extensions DLC (🚫).

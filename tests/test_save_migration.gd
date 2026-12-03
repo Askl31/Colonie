@@ -314,5 +314,36 @@ func _ready() -> void:
 	check(SaveLoad.load_game(), "chargement d'une sauvegarde v12 (migration v13)")
 	check(Game.world.complex_sites.is_empty(), "complex_sites vierge sur une v12 migrée")
 
+	# ------------------------------------------------------------ migration v13 -> v14 :
+	# sols, saleté, rôles de salle : absents d'une v13 → valeurs par défaut
+	var w13 := Game.world
+	var s13 := w13.cam_start + Vector2i(2, 2)
+	w13.set_floor(s13, Defs.FLOOR_WOOD)
+	w13.add_filth(w13.cam_start + Vector2i(3, 2), Defs.FILTH_DIRT)
+	SaveLoad.save_game()
+	var f13 := FileAccess.open(SaveLoad.PATH, FileAccess.READ)
+	var data_v13: Dictionary = f13.get_var()
+	f13.close()
+	data_v13["version"] = 13
+	data_v13.erase("floors")
+	data_v13.erase("floor_plans")
+	data_v13.erase("filth")
+	data_v13.erase("room_roles")
+	var f13w := FileAccess.open(SaveLoad.PATH, FileAccess.WRITE)
+	f13w.store_var(data_v13)
+	f13w.close()
+	check(SaveLoad.load_game(), "chargement d'une sauvegarde v13 (migration v14)")
+	check(Game.world.floor_at(s13) == Defs.FLOOR_NONE, "sols nus sur une v13 migrée")
+	check(Game.world.filth_at(w13.cam_start + Vector2i(3, 2)).is_empty(),
+		"aucune saleté sur une v13 migrée")
+	# aller-retour v14 : les sols et saletés reviennent
+	Game.world.set_floor(s13, Defs.FLOOR_STONE)
+	Game.world.add_filth(w13.cam_start + Vector2i(3, 2), Defs.FILTH_BLOOD)
+	SaveLoad.save_game()
+	check(SaveLoad.load_game(), "aller-retour v14")
+	check(Game.world.floor_at(s13) == Defs.FLOOR_STONE, "sol restauré (v14)")
+	check(not Game.world.filth_at(w13.cam_start + Vector2i(3, 2)).is_empty(),
+		"saleté restaurée (v14)")
+
 	print("---- %s ----" % ("ÉCHEC" if failures > 0 else "SUCCÈS"))
 	get_tree().quit(1 if failures > 0 else 0)

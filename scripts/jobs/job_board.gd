@@ -10,6 +10,7 @@ var _equip_scan_cd := -1   # throttle du scan armes/munitions (coût O(items))
 var _fire_scan_cd := -1    # throttle du scan incendies (vague 4)
 var _bench_cache: Array = []   # postes de travail (bills/recettes), rafraîchi
 var _bench_cache_tick := -1
+var _clean_scan_cd := -1       # throttle du scan saletés (vague 11)
 
 func _init(w: GWorld) -> void:
 	world = w
@@ -48,6 +49,8 @@ func find_job_for(pawn: Pawn, work: String) -> Dictionary:
 			return _firefight(pawn)
 		Defs.WORK_HAUL:
 			return _haul(pawn)
+		Defs.WORK_CLEAN:
+			return _clean(pawn)
 		Defs.WORK_BUILD:
 			return _build_or_deconstruct(pawn)
 		Defs.WORK_GROW:
@@ -489,13 +492,24 @@ func _stock_dest_for(from: Vector2i, item_id: String, pawn: Pawn = null) -> Vect
 ## ---------------------------------------------------------------- construction / démolition
 
 func _build_or_deconstruct(pawn: Pawn) -> Dictionary:
-	# démolitions désignées en priorité
+	# démolitions désignées en priorité (bâtiments, puis sols — vague 11)
 	var tiles: Array = _desig_tiles("deconstruct")
 	for t: Vector2i in _sorted_candidates(pawn, tiles):
 		if not _zone_ok(pawn, t):
 			continue
 		var b: Building = world.building_at(t)
-		if b == null or b.natural:
+		if b == null:
+			if world.floor_at(t) >= 0:
+				var fstand := _stand_near(pawn, t)
+				if fstand == Vector2i(-1, -1):
+					_block_candidate(t)
+					continue
+				if not world.reserve(_rkey(t), pawn.id):
+					continue
+				return {"kind": "deconstruct_floor", "stand": fstand, "target": t,
+						"work_left": 220.0}
+			continue
+		if b.natural:
 			continue
 		var stand := _stand_near(pawn, t)
 		if stand == Vector2i(-1, -1):
@@ -520,7 +534,50 @@ func _build_or_deconstruct(pawn: Pawn) -> Dictionary:
 		if not world.reserve(_rkey(t), pawn.id):
 			continue
 		return {"kind": "build", "stand": stand, "target": t, "work_left": 1.0}
+	# chantiers de sol (vague 11)
+	if not world.floor_plans.is_empty():
+		var fps: Array = []
+		for idx in world.floor_plans:
+			var ft := world.xy(idx)
+			if _zone_ok(pawn, ft):
+				fps.append(ft)
+		for t: Vector2i in _sorted_candidates(pawn, fps):
+			var stand := _stand_near(pawn, t)
+			if stand == Vector2i(-1, -1):
+				_block_candidate(t)
+				continue
+			if not world.reserve(_rkey(t), pawn.id):
+				continue
+			return {"kind": "build_floor", "stand": stand, "target": t, "work_left": 1.0}
 	return {}
+
+## ---------------------------------------------------------------- nettoyage (vague 11)
+
+func _clean(pawn: Pawn) -> Dictionary:
+	## Saleté la plus proche de la colonie (scan throttlé 120 ticks, rayon 70).
+	if Game.tick - _clean_scan_cd < 120:
+		return {}
+	_clean_scan_cd = Game.tick
+	var pt := pawn.tile()
+	var best := Vector2i(-1, -1)
+	var best_d := 70.0 * 70.0
+	for idx in world.filth:
+		var v := world.xy(idx)
+		if not _zone_ok(pawn, v):
+			continue
+		var d := float(v.distance_squared_to(pt))
+		if d < best_d:
+			best_d = d
+			best = v
+	if best == Vector2i(-1, -1):
+		return {}
+	var stand := _stand_near(pawn, best)
+	if stand == Vector2i(-1, -1):
+		return {}
+	if not world.reserve("clean_%d" % world.idx_of(best), pawn.id):
+		return {}
+	return {"kind": "clean", "stand": stand, "target": best,
+			"work_left": float(world.filth_at(best).get("amt", 15.0))}
 
 ## ---------------------------------------------------------------- agriculture
 
@@ -537,7 +594,9 @@ func _grow(pawn: Pawn) -> Dictionary:
 				var p: Plant = world.plant_at(v)
 				if p != null and p.def_id != Defs.P_GRASS and p.is_mature():
 					ripe.append(v)
-				elif (p == null or p.def_id == Defs.P_GRASS) and Defs.T[world.t_at(v)].fert >= 0.5:
+				elif (p == null or p.def_id == Defs.P_GRASS) \
+						and Defs.T[world.t_at(v)].fert >= 0.5 \
+						and world.can_plant_at(v):   # un sol artificiel bloque les cultures
 					empty.append(v)
 	# récolter d'abord, semer ensuite
 	for t: Vector2i in _sorted_candidates(pawn, ripe):

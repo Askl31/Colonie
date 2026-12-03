@@ -25,14 +25,25 @@ var regions_dirty := true
 var _regions_epoch := -1
 var refrigerated := PackedByteArray()  # 1 = tuile réfrigérée (frigo alimenté, vague 5)
 var cam_start := Vector2i(75, 75)
+# --- vague 11 : sols, saleté, salles
+var floors := PackedInt32Array()   # tile_idx -> id de sol (Defs.FLOORS), FLOOR_NONE = nu
+var floor_plans := {}              # tile_idx -> {floor_id, delivered: {item: n}, work_left}
+var filth := {}                    # tile_idx -> {type: String, amt: float}
+var rooms := {}                    # room_id -> Room
+var room_map := PackedInt32Array() # tile_idx -> room_id (0 = extérieur)
+var room_roles := {}               # anchor (min idx de la salle) -> rôle
+var rooms_dirty := true
 
 func setup() -> void:
 	terrain.resize(w * h)
 	shelter.resize(w * h)
 	regions.resize(w * h)
 	refrigerated.resize(w * h)
+	floors.resize(w * h)
+	room_map.resize(w * h)
 	for i in w * h:
 		terrain[i] = Defs.SOIL
+		floors[i] = Defs.FLOOR_NONE
 
 func idx(x: int, y: int) -> int:
 	return y * w + x
@@ -110,6 +121,9 @@ func add_building(v: Vector2i, def_id: String, blueprint := false, natural := fa
 	dirty[idx_of(v)] = true
 	shelter_dirty = true
 	regions_dirty = true
+	# les roches naturelles ne déclenchent pas de recalcul de salles (coût)
+	if not natural and (b.def().blocks or b.def().get("door", false)):
+		rooms_dirty = true
 	if PowerGrid.is_elec(b) and Game.power != null:
 		Game.power.mark_dirty()
 	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
@@ -117,10 +131,14 @@ func add_building(v: Vector2i, def_id: String, blueprint := false, natural := fa
 	return b
 
 func remove_building(v: Vector2i) -> void:
+	var old: Building = buildings.get(idx_of(v))
 	if buildings.erase(idx_of(v)):
 		dirty[idx_of(v)] = true
 		shelter_dirty = true
 		regions_dirty = true
+		if old != null and not old.natural \
+				and (old.def().blocks or old.def().get("door", false)):
+			rooms_dirty = true
 		if Game.power != null:
 			Game.power.mark_dirty()
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
@@ -358,6 +376,9 @@ func beauty_around(v: Vector2i, radius := 4) -> float:
 
 func move_cost(v: Vector2i) -> float:
 	var c: float = Defs.T[terrain[idx_of(v)]].cost
+	var fl: int = floor_at(v)
+	if fl >= 0:
+		c *= float(Defs.FLOORS[fl].move_mult)   # vague 11 : sol lisse
 	var b: Building = buildings.get(idx_of(v))
 	if b != null and not b.blueprint and b.def().get("door", false):
 		# porte automatique alimentée : passage fluide ; sinon battant lourd
@@ -365,6 +386,187 @@ func move_cost(v: Vector2i) -> float:
 			return c
 		c *= 2.5
 	return c
+
+# ------------------------------------------------------------- sols (vague 11)
+
+func floor_at(v: Vector2i) -> int:
+	if floors.is_empty() or not in_bounds(v):
+		return Defs.FLOOR_NONE
+	return floors[idx_of(v)]
+
+func set_floor(v: Vector2i, floor_id: int) -> void:
+	if not in_bounds(v):
+		return
+	floors[idx_of(v)] = floor_id
+	dirty[idx_of(v)] = true
+
+func floor_plan_at(v: Vector2i) -> Dictionary:
+	return floor_plans.get(idx_of(v), {})
+
+func set_floor_plan(v: Vector2i, floor_id: int) -> void:
+	if not in_bounds(v) or building_at(v) != null:
+		return
+	if t_at(v) == Defs.WATER:
+		return
+	var i := idx_of(v)
+	var delivered := {}
+	var work := 0.0
+	for item_id in Defs.FLOORS[floor_id].cost:
+		work += float(Defs.FLOORS[floor_id].cost[item_id]) * 40.0
+	floor_plans[i] = {"floor_id": floor_id, "delivered": delivered, "work_left": work}
+	dirty[i] = true
+
+func remove_floor_plan(v: Vector2i) -> void:
+	if floor_plans.erase(idx_of(v)):
+		dirty[idx_of(v)] = true
+
+func can_plant_at(v: Vector2i) -> bool:
+	## Un sol artificiel empêche les cultures (l'hydroponie a son propre chemin).
+	return floor_at(v) < 0
+
+# ------------------------------------------------------------- saleté (vague 11)
+
+func filth_at(v: Vector2i) -> Dictionary:
+	return filth.get(idx_of(v), {})
+
+func add_filth(v: Vector2i, type: String, amt := -1.0) -> void:
+	## Dépose (ou renforce) une saleté. amt < 0 = quantité du type.
+	if not in_bounds(v):
+		return
+	var i := idx_of(v)
+	var e: Dictionary = filth.get(i, {"type": type, "amt": 0.0})
+	e.type = type
+	e.amt = float(e.amt) + (amt if amt > 0.0 else float(Defs.FILTH_TYPES[type].amt))
+	filth[i] = e
+	dirty[i] = true
+
+func clean_filth(v: Vector2i) -> void:
+	if filth.erase(idx_of(v)):
+		dirty[idx_of(v)] = true
+
+func cleanliness_of_tile(v: Vector2i) -> float:
+	## Propreté d'une tuile (1 = impeccable) : sol + saleté.
+	var c := 1.0
+	var fl := floor_at(v)
+	if fl >= 0:
+		c = float(Defs.FLOORS[fl].cleanliness)
+	var f := filth_at(v)
+	if not f.is_empty():
+		c -= float(Defs.FILTH_TYPES.get(f.type, {}).get("malus", 0.15))
+	return clampf(c, 0.0, 1.0)
+
+# ------------------------------------------------------------- salles (vague 11)
+
+func recompute_rooms() -> void:
+	## Reconstruit les salles : composantes connexes 4-voisins de tuiles
+	## « intérieures » (sans bâtiment bloquant, les portes comptent comme des
+	## murs). Une composante qui touche la bordure de la carte est l'extérieur.
+	## Appelé toutes les 60 ticks par Game.sim_tick quand rooms_dirty.
+	rooms_dirty = false
+	var total := w * h
+	if room_map.size() != total:
+		room_map.resize(total)
+	room_map.fill(0)
+	rooms.clear()
+	var open := PackedByteArray()
+	open.resize(total)
+	for i in total:
+		open[i] = 1 if _room_open(i) else 0
+	var queue := PackedInt32Array()
+	queue.resize(total)
+	var rid := 0
+	for i in total:
+		if open[i] == 0 or room_map[i] != 0:
+			continue
+		rid += 1
+		var r := Room.new()
+		r.id = rid
+		r.anchor = i
+		room_map[i] = rid
+		var head := 0
+		var tail := 1
+		queue[0] = i
+		var touches_edge := false
+		while head < tail:
+			var cur := queue[head]
+			head += 1
+			r.tiles.append(cur)
+			var x := cur % w
+			var y := floori(float(cur) / float(w))
+			if x == 0 or y == 0 or x == w - 1 or y == h - 1:
+				touches_edge = true
+			if x > 0 and open[cur - 1] == 1 and room_map[cur - 1] == 0:
+				room_map[cur - 1] = rid
+				queue[tail] = cur - 1
+				tail += 1
+			if x + 1 < w and open[cur + 1] == 1 and room_map[cur + 1] == 0:
+				room_map[cur + 1] = rid
+				queue[tail] = cur + 1
+				tail += 1
+			if y > 0 and open[cur - w] == 1 and room_map[cur - w] == 0:
+				room_map[cur - w] = rid
+				queue[tail] = cur - w
+				tail += 1
+			if y + 1 < h and open[cur + w] == 1 and room_map[cur + w] == 0:
+				room_map[cur + w] = rid
+				queue[tail] = cur + w
+				tail += 1
+		if touches_edge:
+			# extérieur : id négatif (jamais retraité, room_at l'ignore)
+			for idx in r.tiles:
+				room_map[idx] = -rid
+			continue
+		r.role = room_roles.get(r.anchor, "none")
+		r.refresh(self)
+		rooms[rid] = r
+		if rid > 4000:   # garde-fou : carte morcelée à l'extrême
+			break
+
+func _room_open(i: int) -> bool:
+	## Tuile « intérieure » : franchissable et sans bâtiment bloquant/porte.
+	if Defs.T[terrain[i]].cost <= 0.0:
+		return false
+	var b: Building = buildings.get(i)
+	if b == null or b.blueprint:
+		return true
+	if b.def().get("door", false):
+		return false   # les portes séparent les salles
+	return not b.def().blocks
+
+func room_at(v: Vector2i) -> Room:
+	if room_map.is_empty() or not in_bounds(v):
+		return null
+	var rid: int = room_map[idx_of(v)]
+	if rid <= 0 or not rooms.has(rid):
+		return null
+	var r: Room = rooms[rid]
+	if Game.tick - r._cache_tick >= 600:
+		r.refresh(self)
+		r._cache_tick = Game.tick
+	return r
+
+func set_room_role(r: Room, role: String) -> void:
+	if r == null or not Defs.ROOM_ROLES.has(role):
+		return
+	r.role = role
+	room_roles[r.anchor] = role
+
+func outdoor_beauty(v: Vector2i) -> float:
+	## Beauté du paysage (O(1)) : compte pour le besoin Beauté d'un colon dehors.
+	if not in_bounds(v):
+		return 0.0
+	match terrain[idx_of(v)]:
+		Defs.RICH, Defs.SOIL:
+			return 4.0
+		Defs.WATER:
+			return 3.0
+		Defs.MARSH:
+			return -2.0
+		Defs.SAND:
+			return -2.0
+		Defs.GRAVEL:
+			return -1.0
+	return 0.0
 
 # ------------------------------------------------------------- désignations
 
@@ -493,6 +695,8 @@ func flammable_at(v: Vector2i) -> bool:
 	var p: Plant = plant_at(v)
 	if p != null and p.def_id != Defs.P_GRASS:
 		return true
+	if floor_at(v) in [Defs.FLOOR_WOOD, Defs.FLOOR_CARPET]:
+		return true   # vague 11 : un sol bois/moquette nourrit le feu
 	var b: Building = building_at(v)
 	return b != null and not b.blueprint and b.def_id in [Defs.B_WALL_WOOD,
 		Defs.B_DOOR, Defs.B_STOOL, Defs.B_TABLE, Defs.B_BED,
@@ -514,6 +718,7 @@ func extinguish(v: Vector2i) -> void:
 	var i := idx_of(v)
 	if fires.erase(i):
 		dirty[i] = true
+		add_filth(v, Defs.FILTH_ASH, 8.0)   # vague 11 : cendres après le feu
 
 func fire_at(v: Vector2i) -> bool:
 	return fires.has(idx_of(v))
@@ -537,6 +742,7 @@ func damage_building(v: Vector2i, dmg: float) -> bool:
 		if not b.natural:
 			for item_id in b.def().get("cost", {}):
 				add_item(v, item_id, int(b.def().cost[item_id] * 0.5))
+			add_filth(v, Defs.FILTH_DIRT, 10.0)   # vague 11 : débris de démolition
 		remove_building(v)
 		return true
 	return false

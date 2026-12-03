@@ -1905,3 +1905,73 @@ static func vignette() -> Texture2D:
 				im.set_pixel(x, y, Color(0.03, 0.02, 0.02, a))
 	_cache["vignette_hd"] = _tex(im)
 	return _cache["vignette_hd"]
+
+static func floor(floor_id: int, variant := 0) -> Texture2D:
+	## Texture de sol construisible (vague 11) — 16×16, variantes pour casser
+	## la répétition (planches, dalles, tôle rivetée, moquette grainée).
+	var key := "floor_%d_%d" % [floor_id, variant]
+	if _cache.has(key):
+		return _cache[key]
+	var d: Dictionary = Defs.FLOORS.get(floor_id, Defs.FLOORS[Defs.FLOOR_WOOD])
+	var base: Color = d.c
+	var rng := _rng(key)
+	var im := _img(16, 16)
+	match floor_id:
+		Defs.FLOOR_WOOD:
+			for y in 16:
+				var c := _jitter(base, rng, 0.07)
+				var off := (int(y / 4.0) * 7) % 16
+				for x in 16:
+					var px := _jitter(c, rng, 0.03)
+					if y % 4 == 0:
+						px = c.darkened(0.35)
+					elif x == off:
+						px = c.darkened(0.22)
+					im.set_pixel(x, y, px)
+		Defs.FLOOR_STONE:
+			for y in 16:
+				for x in 16:
+					var c := _jitter(base, rng, 0.05)
+					if x % 8 == 0 or y % 8 == 0:
+						c = c.darkened(0.30)
+					im.set_pixel(x, y, c)
+		Defs.FLOOR_METAL:
+			for y in 16:
+				for x in 16:
+					im.set_pixel(x, y, _jitter(base, rng, 0.025))
+			for p in [Vector2i(3, 4), Vector2i(12, 4), Vector2i(3, 12), Vector2i(12, 12)]:
+				im.set_pixel(p.x, p.y, base.lightened(0.42))
+				if p.y + 1 < 16:
+					im.set_pixel(p.x, p.y + 1, base.darkened(0.25))
+		Defs.FLOOR_CARPET:
+			for y in 16:
+				for x in 16:
+					var c := _jitter(base, rng, 0.045)
+					if (x + y) % 7 == 0:
+						c = c.lightened(0.09)
+					im.set_pixel(x, y, c)
+		_:
+			im.fill(base)
+	_cache[key] = _tex(im)
+	return _cache[key]
+
+static func filth(type: String, variant := 0) -> Texture2D:
+	## Tache de saleté (vague 11) — 16×16 transparent, taches douces.
+	var key := "filth_%s_%d" % [type, variant]
+	if _cache.has(key):
+		return _cache[key]
+	var col: Color = Defs.FILTH_TYPES.get(type, Defs.FILTH_TYPES[Defs.FILTH_BLOOD]).c
+	var rng := _rng(key)
+	var im := _img(16, 16)
+	var blobs := 3 + rng.randi() % 3
+	for i in blobs:
+		var c := Vector2(rng.randf_range(2.5, 13.5), rng.randf_range(2.5, 13.5))
+		var rad := rng.randf_range(1.6, 3.8)
+		for y in 16:
+			for x in 16:
+				var dd := Vector2(x, y).distance_to(c)
+				if dd <= rad:
+					var a := pow(1.0 - dd / rad, 1.2) * 0.55
+					_blend_px(im, x, y, Color(col.r, col.g, col.b, a))
+	_cache[key] = _tex(im)
+	return _cache[key]

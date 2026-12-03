@@ -46,7 +46,8 @@ var _near_fire_cache := -1    # tick du dernier scan « près d'un feu » (pyrom
 var allowed_zones: Array = []  # vague 6 : restrictions — Rect2i où travailler (vide = partout)
 var outfit := "anything"       # vague 8 : tenue assignée (clé de Game.outfits)
 
-var needs := {"food": 90.0, "rest": 85.0, "joy": 75.0}
+var needs := {"food": 90.0, "rest": 85.0, "joy": 75.0,
+		"comfort": 70.0, "beauty": 60.0, "outdoors": 70.0, "space": 70.0}   # vague 11
 var mood := 60.0
 var thoughts := {}            # id -> {expires}
 var low_mood_since := -1
@@ -129,7 +130,7 @@ func randomize_look(rng: RandomNumberGenerator) -> void:
 		Defs.WORK_BUILD: 2, Defs.WORK_GROW: 2, Defs.WORK_CUT: 3,
 		Defs.WORK_MINE: 2, Defs.WORK_COOK: 3, Defs.WORK_HUNT: 3,
 		Defs.WORK_RESEARCH: 3, Defs.WORK_CRAFT: 3, Defs.WORK_FIREFIGHT: 1,
-		Defs.WORK_ANIMALS: 3,
+		Defs.WORK_ANIMALS: 3, Defs.WORK_CLEAN: 3,
 	}
 	if schedule.is_empty():
 		_default_schedule()
@@ -391,6 +392,7 @@ func _update_needs() -> void:
 		add_thought("bored", 0.4)
 	elif needs.get("joy", 75.0) > 80.0:
 		add_thought("entertained", 0.3)
+	_update_env_needs(night)
 	# expiration
 	for t in thoughts.keys():
 		if thoughts[t].expires < Game.tick:
@@ -414,6 +416,75 @@ func _update_needs() -> void:
 			start_mental_break()
 	else:
 		low_mood_since = -1
+
+func _update_env_needs(night: bool) -> void:
+	## Besoins d'environnement (vague 11) : confort, beauté, extérieur, espace.
+	## Appelé toutes les 25 ticks (avec les pensées, jamais par tick).
+	var w := Game.world
+	var t := tile()
+	var room: Room = w.room_at(t)
+	var inside := room != null
+	# Confort : qualité du lit occupé (sinon s'érode lentement)
+	if state == ST_SLEEP:
+		var bed: Building = w.building_at(t)
+		var q := 0
+		if bed != null and bed.def().get("bed", false) and not bed.blueprint:
+			q = bed.quality if bed.quality >= 0 else 1
+		needs["comfort"] = clampf(needs.get("comfort", 70.0) + float(q) * 0.4 - 0.2, 0.0, 100.0)
+	else:
+		needs["comfort"] = maxf(0.0, needs.get("comfort", 70.0) - 0.008)
+	# Beauté : de la salle courante, sinon du paysage
+	var beauty_src: float = room.beauty() if inside else w.outdoor_beauty(t)
+	needs["beauty"] = clampf(needs.get("beauty", 60.0)
+			+ clampf(beauty_src, -5.0, 10.0) * 0.04, 0.0, 100.0)
+	# Extérieur : monte dehors, descend dedans (mal du pays intérieur)
+	if inside:
+		needs["outdoors"] = maxf(0.0, needs.get("outdoors", 70.0) - 0.006)
+	else:
+		needs["outdoors"] = minf(100.0, needs.get("outdoors", 70.0) + 0.012)
+	# Espace : taille de la salle
+	if inside:
+		needs["space"] = clampf(needs.get("space", 70.0)
+				+ (float(room.size_tiles()) - 12.0) * 0.008, 0.0, 100.0)
+	# Pensées de seuil (calibrées pour ne pas être punitives en permanence)
+	if state == ST_SLEEP:
+		if needs.get("comfort", 70.0) < 15.0:
+			add_thought("uncomfortable_bed", 0.3)
+		elif needs.get("comfort", 70.0) > 80.0:
+			add_thought("comfortable_bed", 0.3)
+	if inside:
+		if room.cleanliness() < 0.3:
+			add_thought("dirty_surroundings", 0.4)
+		if room.size_tiles() < 3:
+			add_thought("cramped_space", 0.4)
+		elif room.size_tiles() > 40:
+			add_thought("spacious_room", 0.3)
+		# cuisine dans une chambre : seulement pour qui y DORT et si la salle
+		# a le rôle « cuisine » (évite de pénaliser une grande pièce mixte)
+		if state == ST_SLEEP and room.role == "kitchen" and room.beds() > 0:
+			add_thought("kitchen_in_bedroom", 0.4)
+	else:
+		if needs.get("beauty", 60.0) < 10.0:
+			add_thought("ugly_outdoors", 0.3)
+		elif needs.get("beauty", 60.0) > 85.0:
+			add_thought("beautiful_outdoors", 0.3)
+	if needs.get("outdoors", 70.0) < 10.0:
+		add_thought("cabin_fever", 0.4)
+	# Maladie : haut-le-cœur (vague 11, la saleté s'accumule près des malades).
+	# NB : hachage déterministe, on ne consomme PAS rng_event (les tests
+	# d'intégration dépendent de la séquence d'événements).
+	if (health.has_hediff("food_poisoning") or health.has_hediff("flu")) \
+			and (Game.tick + id * 7919) % 2400 == 0:
+		w.add_filth(t, Defs.FILTH_VOMIT, 20.0)
+
+func _near_table() -> bool:
+	## Une table à moins de 3 tuiles ? (pensée « a mangé sans table »)
+	for dy in range(-3, 4):
+		for dx in range(-3, 4):
+			var b: Building = Game.world.building_at(tile() + Vector2i(dx, dy))
+			if b != null and not b.blueprint and b.def().get("table", false):
+				return true
+	return false
 
 func _near_fire() -> bool:
 	## Un feu de camp ou un incendie à moins de 5 tuiles (cache 250 ticks).
@@ -461,6 +532,7 @@ func take_damage(dmg: float, by, part := "", dmg_type := "cut") -> void:
 			if a.hp <= 0.0:
 				apparel.erase(slot)  # le vêtement est détruit
 	health.apply_damage(dmg, part, dmg_type)
+	Game.world.add_filth(tile(), Defs.FILTH_BLOOD, 6.0)   # vague 11 : sang au sol
 	flash_until = Game.tick + 30
 	add_thought("wounded", 0.6)
 	Game.spawn_float_text(pos * Defs.TILE + Vector2(0, -22),
@@ -983,6 +1055,10 @@ func _arrive() -> void:
 				cancel_job()
 		"build":
 			_build_arrive()
+		"build_floor":
+			_floor_arrive()
+		"clean", "deconstruct_floor":
+			state = ST_WORK
 		"cook":
 			_cook_arrive()
 		"tend":
@@ -1076,6 +1152,8 @@ func _eat_step() -> void:
 		add_thought("sick", 1.0)
 		Game.spawn_float_text(pos * Defs.TILE + Vector2(0, -24), "intoxication !",
 			Color(0.62, 0.75, 0.35))
+	if not _near_table():
+		add_thought("ate_without_table", 0.4)   # vague 11
 	if not thoughts.has("ate_raw") and not thoughts.has("ate_meal") \
 			and not thoughts.has("ate_survival") and not thoughts.has("ate_berries") \
 			and not thoughts.has("ate_rotten") and not thoughts.has("ate_fine_meal") \
@@ -1116,6 +1194,12 @@ func _sleep_step() -> void:
 	if needs.rest >= 99.0 or needs.food < 10.0:
 		if job.get("bed", false):
 			add_thought("slept_bed")
+			var r: Room = Game.world.room_at(tile())
+			if r != null:
+				if r.beds() >= 2:
+					add_thought("slept_in_dorm")   # vague 11
+				else:
+					add_thought("slept_in_bedroom")
 		else:
 			add_thought("slept_ground")
 		finish_job()
@@ -1341,6 +1425,12 @@ func _work_step() -> void:
 		"build":
 			_build_work_tick()
 			return
+		"build_floor":
+			_floor_work_tick()
+			return
+		"clean":
+			_clean_work_tick()
+			return
 		"cook":
 			_cook_work_tick()
 			return
@@ -1400,13 +1490,21 @@ func _work_step() -> void:
 			if Game.world.building_at(job.target) == null:
 				cancel_job()
 				return
+		"deconstruct_floor":
+			if Game.world.floor_at(job.target) < 0:
+				cancel_job()
+				return
+		"clean":
+			if Game.world.filth_at(job.target).is_empty():
+				cancel_job()
+				return
 	job.work_left -= work_speed(skill)
 	if job.work_left <= 0.0:
 		finish_job()
 
 func _skill_for(kind: String) -> String:
 	match kind:
-		"build", "deconstruct":
+		"build", "deconstruct", "build_floor", "deconstruct_floor":
 			return Defs.SK_BUILD
 		"mine", "loot":
 			return Defs.SK_MINE
@@ -1577,6 +1675,8 @@ func finish_job() -> void:
 			var hb: Building = world.building_at(job.target)
 			var sowed := world.walkable(job.target) \
 					or (hb != null and hb.def_id == Defs.B_HYDRO)
+			if sowed and not world.can_plant_at(job.target):
+				sowed = false   # vague 11 : pas de culture sous un sol artificiel
 			if world.plant_at(job.target) == null and sowed:
 				world.add_plant(job.target, job.get("plant_id", Defs.P_RICE), 0.02)
 				gain_xp(Defs.SK_PLANT, 40.0)
@@ -1587,6 +1687,13 @@ func finish_job() -> void:
 					world.add_item(job.target, item_id, int(b.def().cost[item_id] * 0.5))
 				world.remove_building(job.target)
 				gain_xp(Defs.SK_BUILD, 50.0)
+		"deconstruct_floor":
+			var fl: int = world.floor_at(job.target)
+			if fl >= 0:
+				for item_id in Defs.FLOORS[fl].cost:
+					world.add_item(job.target, item_id, int(Defs.FLOORS[fl].cost[item_id] * 0.5))
+				world.set_floor(job.target, Defs.FLOOR_NONE)
+				gain_xp(Defs.SK_BUILD, 30.0)
 		"haul":
 			gain_xp("hauling", 20.0)
 		"joy":
@@ -1605,6 +1712,10 @@ func finish_job() -> void:
 			pass  # géré dans _research_work_tick (libère le banc)
 		"build":
 			pass  # géré dans _build_arrive / _build_construct
+		"build_floor":
+			pass  # géré dans _floor_arrive / _floor_work_tick
+		"clean":
+			pass  # géré dans _clean_work_tick
 		"cook":
 			pass  # géré dans _cook_arrive
 		"eat", "sleep", "fight", "tend", "flee", "":
@@ -1727,6 +1838,109 @@ func _build_work_tick() -> void:
 					p.pos = Vector2(free.x + 0.5, free.y + 0.5)
 					p.cancel_job()
 					p.drop_carrying()
+		finish_job()
+
+# ---------------------------------------------------------------- sols & nettoyage (vague 11)
+
+func _floor_cost_missing(fp: Dictionary) -> Dictionary:
+	## Matériaux encore manquants sur un chantier de sol.
+	var out := {}
+	for item_id in Defs.FLOORS[int(fp.floor_id)].cost:
+		var need: int = int(Defs.FLOORS[int(fp.floor_id)].cost[item_id]) \
+				- int(fp.delivered.get(item_id, 0))
+		if need > 0:
+			out[item_id] = need
+	return out
+
+func _floor_fetch(fp: Dictionary) -> void:
+	## Envoie le pion chercher le premier matériau manquant du chantier de sol.
+	var missing := _floor_cost_missing(fp)
+	if missing.is_empty():
+		cancel_job()
+		return
+	var item_id: String = missing.keys()[0]
+	var src: Dictionary = Game.jobs.nearest_stack(self, item_id)
+	if src.is_empty():
+		cancel_job()
+		idle_since = Game.tick - 600
+		return
+	if not Game.world.reserve(_rkey(src.target), id):
+		cancel_job()
+		return
+	job["item_id"] = item_id
+	job["take"] = missing[item_id]
+	job["src"] = src.target
+	if _start_path_to(src.target):
+		job["mode"] = "fetch"
+		state = ST_MOVE
+	else:
+		cancel_job()
+
+func _floor_arrive() -> void:
+	## Cycle du chantier de sol : chercher → livrer → poser.
+	var fp: Dictionary = Game.world.floor_plan_at(job.target)
+	if fp.is_empty():
+		cancel_job()
+		return
+	match job.get("mode", ""):
+		"fetch":
+			_pickup_items(job.src, job.item_id, int(job.take))
+			if carrying.is_empty():
+				cancel_job()
+				idle_since = Game.tick - 600
+				return
+			if _start_path_to(job.target, true):
+				job["mode"] = "deliver"
+				state = ST_MOVE
+			else:
+				cancel_job()
+		"deliver":
+			if not carrying.is_empty() and _floor_cost_missing(fp).has(carrying.id):
+				var have: int = int(minf(carrying.n, _floor_cost_missing(fp)[carrying.id]))
+				var delivered: Dictionary = fp.delivered
+				delivered[carrying.id] = int(delivered.get(carrying.id, 0)) + have
+				fp.delivered = delivered
+				carrying.n -= have
+				if carrying.n <= 0:
+					carrying = {}
+				Game.world.mark_dirty(job.target)
+			elif not carrying.is_empty():
+				drop_carrying()
+			if _floor_cost_missing(fp).is_empty():
+				job["mode"] = "work"
+				state = ST_WORK
+			else:
+				_floor_fetch(fp)
+		_:
+			if _floor_cost_missing(fp).is_empty():
+				job["mode"] = "work"
+				state = ST_WORK
+			else:
+				_floor_fetch(fp)
+
+func _floor_work_tick() -> void:
+	var fp: Dictionary = Game.world.floor_plan_at(job.target)
+	if fp.is_empty():
+		cancel_job()
+		return
+	fp.work_left = float(fp.work_left) - work_speed(Defs.SK_BUILD)
+	Game.world.mark_dirty(job.target)
+	if float(fp.work_left) <= 0.0:
+		Game.world.set_floor(job.target, int(fp.floor_id))
+		Game.world.remove_floor_plan(job.target)
+		gain_xp(Defs.SK_BUILD, 40.0)
+		add_thought("built_something", 0.4)
+		finish_job()
+
+func _clean_work_tick() -> void:
+	var f: Dictionary = Game.world.filth_at(job.target)
+	if f.is_empty():
+		finish_job()
+		return
+	f.amt = float(f.amt) - 12.0 * work_speed("")
+	Game.world.mark_dirty(job.target)
+	if float(f.amt) <= 0.0:
+		Game.world.clean_filth(job.target)
 		finish_job()
 
 # ---------------------------------------------------------------- cuisine

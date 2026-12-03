@@ -1,5 +1,7 @@
 class_name SaveLoad
 ## Sauvegarde/chargement binaire (FileAccess.store_var) de tout l'état de partie.
+## VERSION 14 : sols construisibles, saleté, salles (rôles) et besoins
+## d'environnement (vague 11).
 ## VERSION 13 : structures complexes multi-tuiles (complex_sites).
 ## VERSION 12 : médecine/artisanat avancé (qualité meubles, serrures portes).
 ## VERSION 11 : interface avancée (historique, courbes stats, tenues Assign, options).
@@ -15,7 +17,7 @@ class_name SaveLoad
 
 const PATH := "user://colonie.save"
 const SAVES_DIR := "user://saves"
-const VERSION := 13
+const VERSION := 14
 
 static func slot_path(save_name: String) -> String:
 	var clean := ""
@@ -108,6 +110,10 @@ static func save_game(path := PATH, label := "") -> bool:
 		"next_id": w.next_id,
 		"cam_start": w.cam_start,
 		"terrain": w.terrain,
+		"floors": w.floors,                       # vague 11
+		"floor_plans": w.floor_plans.duplicate(),
+		"filth": w.filth.duplicate(),
+		"room_roles": w.room_roles.duplicate(),
 		"plants": plants,
 		"buildings": buildings,
 		"items": items,
@@ -219,8 +225,9 @@ static func restore_pawn(pd: Dictionary, ver := VERSION) -> Pawn:
 	for sk in p.skills:
 		if not p.skills[sk].has("passion"):
 			p.skills[sk]["passion"] = 0
-	# métiers apparus avec les vagues 3-6 : priorité par défaut
-	for wk in [Defs.WORK_RESEARCH, Defs.WORK_CRAFT, Defs.WORK_FIREFIGHT, Defs.WORK_ANIMALS]:
+	# métiers apparus avec les vagues 3-6 et 11 : priorité par défaut
+	for wk in [Defs.WORK_RESEARCH, Defs.WORK_CRAFT, Defs.WORK_FIREFIGHT, Defs.WORK_ANIMALS,
+			Defs.WORK_CLEAN]:
 		if not p.priorities.has(wk):
 			p.priorities[wk] = 1 if wk == Defs.WORK_FIREFIGHT else 3
 	p.allowed_zones = []
@@ -268,6 +275,15 @@ static func load_game(path := PATH) -> bool:
 	w.next_id = data["next_id"]
 	w.cam_start = data["cam_start"]
 	w.terrain = data["terrain"]
+	# sols, saleté, rôles de salle (v14 ; absents avant → sols nus)
+	if data.has("floors") and data["floors"].size() == w.w * w.h:
+		w.floors = data["floors"]
+	else:
+		w.floors.fill(Defs.FLOOR_NONE)
+	w.floor_plans = data.get("floor_plans", {})
+	w.filth = data.get("filth", {})
+	w.room_roles = data.get("room_roles", {})
+	w.rooms_dirty = true
 	for e in data["plants"]:
 		var p := Plant.new()
 		p.id = w.next_thing_id()

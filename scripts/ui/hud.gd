@@ -1150,14 +1150,23 @@ func _rebuild_architect_menu() -> void:
 	var counts := Game.resource_counts()
 	for cat: Dictionary in Defs.BUILD_MENU:
 		var visible_defs: Array = []
-		for def_id: String in cat.items:
+		for def_id: String in cat.get("items", []):
 			# filtrage par recherche (bâtiments verrouillés : absents du menu)
 			if Game.research != null and not Game.research.building_unlocked(def_id):
 				continue
 			if not q.is_empty() and Defs.BUILDINGS[def_id].name.to_lower().find(q) < 0:
 				continue
 			visible_defs.append(def_id)
-		if visible_defs.is_empty():
+		var visible_floors: Array = []
+		for fl_id: int in cat.get("floors", []):
+			var fdef: Dictionary = Defs.FLOORS[fl_id]
+			var node_id: String = fdef.get("research", "")
+			if Game.research != null and not node_id.is_empty() and not Game.research.is_done(node_id):
+				continue
+			if not q.is_empty() and fdef.name.to_lower().find(q) < 0:
+				continue
+			visible_floors.append(fl_id)
+		if visible_defs.is_empty() and visible_floors.is_empty():
 			continue
 		var row := VBoxContainer.new()
 		row.add_theme_constant_override("separation", 5)
@@ -1178,12 +1187,75 @@ func _rebuild_architect_menu() -> void:
 		items.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for def_id: String in visible_defs:
 			items.add_child(_build_item_button(def_id, counts))
+		for fl_id: int in visible_floors:
+			items.add_child(_build_floor_button(fl_id, counts))
 		row.add_child(items)
 		_arch_list.add_child(row)
 	_arch_list.add_child(_divider())
 	var hint := _hint("Clic : placer · Glisser : périmètre pour les murs · Clic droit : annuler")
 	hint.custom_minimum_size = Vector2(460, 0)
 	_arch_list.add_child(hint)
+
+func _build_floor_button(floor_id: int, counts: Dictionary) -> Button:
+	## Bouton d'outil « sol » (vague 11) : pose un chantier de sol au drag.
+	var fdef: Dictionary = Defs.FLOORS[floor_id]
+	var is_cur: bool = tool.get("kind", "") == "build_floor" and tool.get("floor_id", -1) == floor_id
+	var b := Button.new()
+	var cost_txt := ""
+	var affordable := true
+	for item_id in fdef.cost:
+		var need: int = fdef.cost[item_id]
+		cost_txt += "%d %s  " % [need, Defs.ITEMS[item_id].name]
+		if counts.get(item_id, 0) < need:
+			affordable = false
+	b.tooltip_text = "%s\nCoût : %s" % [fdef.name, cost_txt.trim_suffix("  ")]
+	b.custom_minimum_size = Vector2(108, 64)
+	b.clip_contents = true
+	b.add_theme_stylebox_override("normal", style_button(
+			C_CARD_ACT if is_cur else C_CARD, C_GOLD if is_cur else C_BORDER, 4, 4))
+	b.add_theme_stylebox_override("hover", style_button(C_CARD_HOVER, C_BORDER_HOVER, 4, 4))
+	b.add_theme_stylebox_override("pressed", style_button(C_CARD_ACT, C_GOLD, 4, 4))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 2)
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 4
+	v.offset_right = -4
+	v.offset_top = 3
+	v.offset_bottom = -3
+	var swatch := ColorRect.new()
+	swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	swatch.color = fdef.c
+	swatch.custom_minimum_size = Vector2(22, 22)
+	swatch.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(swatch)
+	var name_l := _label(fdef.name, 11, C_GOLD if is_cur else C_TEXT)
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_l.clip_text = true
+	v.add_child(name_l)
+	var cost_hb := HBoxContainer.new()
+	cost_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cost_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	cost_hb.add_theme_constant_override("separation", 3)
+	for item_id in fdef.cost:
+		var ci := TextureRect.new()
+		ci.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ci.texture = TexGen.item(item_id)
+		ci.custom_minimum_size = Vector2(12, 12)
+		ci.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ci.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		cost_hb.add_child(ci)
+		cost_hb.add_child(_label(str(fdef.cost[item_id]), 10,
+				Color(0.84, 0.80, 0.70) if affordable else Color(0.95, 0.42, 0.36)))
+	v.add_child(cost_hb)
+	b.add_child(v)
+	b.pressed.connect(func():
+		_set_tool({"kind": "build_floor", "floor_id": floor_id,
+				"hint": "Glisser pour poser un sol (%s)" % fdef.name})
+		_rebuild_architect_menu())
+	return b
 
 func _build_item_button(def_id: String, counts: Dictionary) -> Button:
 	var d: Dictionary = Defs.BUILDINGS[def_id]
@@ -2673,6 +2745,11 @@ func _inspect_pawn(p: Pawn) -> void:
 	_bar("Joie", p.needs.get("joy", 75.0), Color(0.82, 0.52, 0.78) if p.needs.get("joy", 75.0) > 30 else Color(0.90, 0.40, 0.30))
 	_bar("Humeur", p.mood, Color(0.82, 0.78, 0.30) if p.mood > 50 else Color(0.88, 0.34, 0.30))
 	_bar("Santé", p.hp, Color(0.45, 0.84, 0.42))
+	# besoins d'environnement (vague 11)
+	_bar("Confort", p.needs.get("comfort", 70.0), Color(0.62, 0.68, 0.88))
+	_bar("Beauté", p.needs.get("beauty", 60.0), Color(0.55, 0.82, 0.62))
+	_bar("Extérieur", p.needs.get("outdoors", 70.0), Color(0.72, 0.80, 0.42))
+	_bar("Espace", p.needs.get("space", 70.0), Color(0.80, 0.62, 0.44))
 
 	var mob := roundi(p.health.mobility_factor() * 100.0)
 	var man := roundi(p.health.manipulation_factor() * 100.0)
@@ -3021,9 +3098,39 @@ func _inspect_tile(v: Vector2i) -> void:
 		hb.add_child(l)
 		inspect_content.add_child(hb)
 
+	# vague 11 : salle (rôle + statistiques), sol construit, saleté
+	var room: Room = w.room_at(v)
+	if room != null:
+		inspect_content.add_child(_divider())
+		inspect_content.add_child(_label("SALLE", 11, C_GOLD))
+		var role_opt := OptionButton.new()
+		var role_keys: Array = Defs.ROOM_ROLES.keys()
+		for role_id in role_keys:
+			role_opt.add_item(Defs.ROOM_ROLES[role_id].name)
+		role_opt.select(maxi(0, role_keys.find(room.role)))
+		role_opt.item_selected.connect(func(i: int):
+			Game.world.set_room_role(room, str(role_keys[i]))
+			_refresh_inspect())
+		inspect_content.add_child(role_opt)
+		inspect_content.add_child(_label("Taille %d · Propreté %d %% · Beauté %.0f" % [
+				room.size_tiles(), roundi(room.cleanliness() * 100.0), room.beauty()], 11, C_MUTED))
+		inspect_content.add_child(_label("Richesse %d · Impressivité %.0f" % [
+				roundi(room.wealth()), room.impressiveness()], 11, C_MUTED))
+	var fl_id: int = w.floor_at(v)
+	if fl_id >= 0:
+		inspect_content.add_child(_label("Sol construit : %s" % Defs.FLOORS[fl_id].name, 11, C_GOLD))
+	var fp: Dictionary = w.floor_plan_at(v)
+	if not fp.is_empty():
+		inspect_content.add_child(_label("Chantier de sol : %s" % Defs.FLOORS[int(fp.floor_id)].name,
+				11, C_GOLD))
+	var flt: Dictionary = w.filth_at(v)
+	if not flt.is_empty():
+		inspect_content.add_child(_label("Saleté : %s" % Defs.FILTH_TYPES[flt.type].name,
+				11, Color(0.88, 0.62, 0.42)))
+
 	inspect_content.add_child(_divider())
 	var td: Dictionary = Defs.T[w.t_at(v)]
-	var sol_txt := "Sol : %s (fertilité %d%%)" % [td.name, roundi(td.fert * 100.0)]
+	var sol_txt := "Terrain : %s (fertilité %d%%)" % [td.name, roundi(td.fert * 100.0)]
 	if w.in_stock(v):
 		sol_txt += " · Zone de stock"
 	elif not w.grow_zone_at(v).is_empty():
@@ -3078,6 +3185,15 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 				rp.allowed_zones.append(rect)
 				_clear_tool()
 				_rebuild_panels()
+		"build_floor":
+			# chantiers de sol (vague 11) : un plan par tuile franchissable
+			var fl_id: int = int(tool.get("floor_id", Defs.FLOOR_WOOD))
+			for y in range(rect.position.y, rect.position.y + rect.size.y):
+				for x in range(rect.position.x, rect.position.x + rect.size.x):
+					var fv := Vector2i(x, y)
+					if w.walkable(fv) and w.building_at(fv) == null:
+						w.set_floor_plan(fv, fl_id)
+			_clear_tool()
 		"build":
 			var def_id: String = tool.def_id
 			var d: Dictionary = Defs.BUILDINGS[def_id]
@@ -3156,6 +3272,12 @@ func apply_tool_click(v: Vector2i) -> bool:
 			if not d.get("blocks", false):
 				_place_blueprint(v, def_id)
 				return true
+		"build_floor":
+			# clic simple : un chantier de sol sur la tuile
+			var w := Game.world
+			if w.walkable(v) and w.building_at(v) == null:
+				w.set_floor_plan(v, int(tool.get("floor_id", Defs.FLOOR_WOOD)))
+			return true
 		"hunt":
 			for a in Game.animals:
 				if not a.dead and a.tile().distance_to(v) <= 1:

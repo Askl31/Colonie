@@ -271,6 +271,8 @@ func sim_tick() -> void:
 			power.tick()
 		world.tick_items()
 		_fires_tick()
+		if world.rooms_dirty:
+			world.recompute_rooms()   # vague 11 : salles (murs/portes changés)
 		if tick % 120 == 0:
 			_plants_tick()   # cadence 2 min : croissance ×2 par passe (linéaire)
 	if tick % 120 == 0:

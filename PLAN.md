@@ -20,12 +20,21 @@
 | 8 | Interface avancée & polish | ✅ **Terminée** | 14 |
 | 9 | Médecine avancée (grippe, prothèses bioniques), Artisanat & Beauté (sculpture, couture, qualité meubles), Serrures & Serres | ✅ **Terminée** | 15 |
 | 10 | Structures complexes multi-tuiles & Draft multiple d'escouade | ✅ **Terminée** | 15 |
+| 11 | Sols construisibles, salles (rôles & stats), propreté (filth) + métier Nettoyage, besoins Confort/Beauté/Extérieur/Espace | ✅ **Terminée** | 17 |
+| 12 | Minage profond (foreuse + scanners), minerais avancés (composant/or/plasteel/uranium/chemfuel), géothermie, moisture pump, ponts & moulin, coton | 📋 **Prévue** | — |
+| 13 | Défense active : pièges IED, mortier joueur, firefoam popper, console de comms | 📋 **Prévue** | — |
+| 14 | Drogues & addiction, peste/malaria/sleeping sickness + immunité, AI storytellers, scénarios de départ, événements aléatoires, learning helper | 📋 **Prévue** | — |
+| 15 | Caravane avancée (provisions, embuscades, animaux de bât), armure fine (tranchant/contondant/AP), allow/forbid, minifiables, étagères, zone hôpital, routes du monde | 📋 **Prévue** | — |
 
 Sessions **hors plan d'origine** (ne comptent pas dans les vagues) : 5 — refonte
 graphique & HUD HD, 6 — menu système & polish HUD. Détails dans [SUIVI.md](SUIVI.md).
 
-État de référence : 32 tests automatisés au vert (`smoke` + 31 `tests/test_*.tscn` dont `test_wave9` et `test_wave10`) + `analyze` / `analyze_hud`, save **v13**.
-Global SUIVI = **100 %** (hors DLC).
+État de référence : 33 tests automatisés au vert (`smoke` + 32 `tests/test_*.tscn` dont `test_wave9`, `test_wave10` et `test_wave11`) + `analyze` / `analyze_hud`, save **v14**.
+Global SUIVI = **100 %** des vagues 0–11 (hors DLC).
+
+> **Vagues 12–15 📋 prévues** : écarts restants constatés face au RimWorld Wiki
+> (analyse des pages *Guides* et *Main Page*, déc. 2026) pour le jeu de base.
+> Documentées ci-dessous (section « Vagues 12–15 — PRÉVUES »), **non commencées**.
 
 ---
 
@@ -561,6 +570,150 @@ Clôture §1 (structures multi-tuiles), §7 (escouade en draft) et l'audit quali
 
 ---
 
+## Vagues 11–15 — Vague 11 terminée, 12–15 prévues
+
+> Écarts constatés face au RimWorld Wiki (pages *Guides* + *Main Page*,
+> déc. 2026) pour le **jeu de base** (hors DLC). Chaque vague suit les règles
+> absolues §0.5 : tests verts avant/après, migration de save obligatoire, perfs
+> smoke < 20 s, `SUIVI.md`/`README.md` à jour. Versions de save : **v14**
+> (vague 11, ✅), **v15** (12), **v16** (13), **v17** (14), **v18** (15).
+
+### Vague 11 — Sols, salles, propreté & besoins d'environnement — ✅ TERMINÉE (save v14, session 17)
+
+Objectif : la couche « habitat » du wiki (*Floors*, *Rooms*, *Zones → nettoyage*,
+*Needs* Confort/Beauté/Extérieur/Espace). Plan détaillé :
+
+1. **`defs.gd`** : `FLOORS` (bois/pierre/métal/moquette : `cost`, `move_mult`,
+   `beauty`, `cleanliness`, couleur) ; catégorie « Sols » dans `BUILD_MENU` ;
+   `WORK_CLEAN := "cleaning"` dans `WORKS` + `WORK_ORDER` (entre `WORK_HAUL` et
+   `WORK_BUILD` — l'onglet Travail itère déjà `WORK_ORDER`, `hud.gd:1419`) ;
+   `FILTH_TYPES` (sang/vomi/débris/cendres/bouse) ; `ROOM_ROLES` (chambre, dortoir,
+   salle à manger, cuisine, hôpital, labo, salle de séjour, prison, stockage) ;
+   pensées (`ate_without_table`, `comfortable_bed`, `uncomfortable_bed`,
+   `slept_in_dorm`, `slept_in_bedroom`, `dirty_surroundings`, `cramped_space`,
+   `spacious_room`, `cabin_fever`, `beautiful_outdoors`, `ugly_outdoors`,
+   `kitchen_in_bedroom`) ; nœud recherche `flooring` (débloque métal/moquette).
+2. **`world.gd`** : `floors: PackedInt32Array` (−1 = sol nu, resize dans `setup()`)
+   + `floor_plans: Dictionary` (chantiers de sol : `{floor_id, delivered, work_left}`)
+   + `filth: Dictionary` (idx → `{type, amt}`) + `room_map`/`rooms`/`rooms_dirty`
+   + `recompute_rooms()` (flood-fill 4-voisins sur tuiles sans bâtiment bloquant,
+   **portes = murs**, appelé depuis `sim_tick` toutes les 60 ticks si dirty — poser
+   `rooms_dirty = true` dans `add_building`/`remove_building` si `blocks`/`door`) ;
+   `outdoor_beauty(v)` O(1) ; `move_cost(v)` × `move_mult` du sol (l'A* consomme
+   déjà `world.move_cost`, `pathfinding.gd:74`) ; `flammable_at` inclut le sol bois ;
+   `set_floor`/`floor_at`/`add_filth`/`clean_filth` posent `dirty[idx]`.
+3. **`scripts/world/room.gd`** (`class_name Room extends RefCounted`) : `id`,
+   `tiles`, `role := "none"`, stats cachées 600 ticks : `size()`, `cleanliness()`,
+   `wealth()` (valeur items + bâtiments), `beauty()`, `impressiveness()`.
+4. **`job_board.gd`** : job `build_floor` dans `_build_or_deconstruct` (même
+   pattern livraison → construction que les plans ; refusé sur eau/bâtiment
+   bloquant) + démolition de sol (désignation `deconstruct`, 50 % remboursé) ;
+   `_clean(pawn)` pour `WORK_CLEAN` (scan throttlé 120 ticks comme `_fire_scan_cd`,
+   rayon 60, tri `_sorted_candidates`, réservation `clean_<idx>`, `_stand_near`).
+5. **`pawn.gd`** : `needs` (`pawn.gd:49`) += `comfort`, `beauty`, `outdoors`,
+   `space` (départ ~60, pleine→vide en ~3 jours pour ne pas casser `test_gameplay`) ;
+   calcul dans `_update_needs` (cadence 25 ticks, `pawn.gd:365`) : comfort = qualité
+   du lit (`_try_start_sleep`, `pawn.gd:1101`), beauty = `room_at(tile()).beauty()`
+   ou `outdoor_beauty`, space = `room.size()`, propreté salle ; pensées associées ;
+   `ate_without_table` dans `_eat_step` (`pawn.gd:1050`, aucune table à ≤ 3 tuiles) ;
+   spawn filth : sang dans `take_damage` (`pawn.gd:455`), vomi (hediffs), cendres
+   dans `GWorld.extinguish`, bouse (tick animaux).
+6. **Rendu** : `TexGen.floor(floor_id, variant)` + `TexGen.filth(type, variant)`
+   (16×16 procédural, même style) ; `world_view._sync_tile` (`world_view.gd:414`)
+   dessine le sol **par-dessus le terrain, sous plantes/bâtiments**, le filth
+   par-dessus le sol.
+7. **`hud.gd`** : outil `{"kind": "build_floor", "floor_id": …}` dans
+   `apply_tool_rect` (`hud.gd:3057`, pose des `floor_plans` sur le rect) ;
+   panneau « Salle » (rôle en OptionButton + taille/propreté/richesse/beauté) dans
+   `_inspect_tile` (`hud.gd:2922`) ; 4 nouveaux besoins dans `_inspect_pawn`
+   (`hud.gd:2632`).
+8. **`game.gd`** : `sim_tick` (`game.gd:265`) → `world.recompute_rooms()` si
+   `rooms_dirty` (toutes les 60 ticks) ; `new_game` reset floors/filth/rooms_dirty.
+9. **`save_load.gd`** : `VERSION := 14` (sérialiser `floors`, `floor_plans`,
+   `filth`, rôles des rooms ; `room_map` recalculé au load via `rooms_dirty`) +
+   migration v13 → v14 (tout par défaut via `.get`).
+10. **Tests** : `tests/test_wave11.tscn/.gd` (pattern `check()`/`SUCCÈS`/quit comme
+    `test_wave9.gd`) : sol posé/livré/bâti/démoli + `move_cost` ; filth nettoyé via
+    `find_job_for(p0, WORK_CLEAN)` ; boîte 5×5 → 1 salle, rôles, mur = 2 salles ;
+    besoins & pensées (outdoors, cramped, ate_without_table, comfort lit) ; save v14
+    aller-retour + migration v13. Validation : `smoke`, `test_gameplay`,
+    `test_raid` + les 32 tests existants au vert, smoke < 20 s, `analyze`/`analyze_hud`.
+
+### Vague 12 — Minage profond, minerais avancés & géothermie — 📋 PRÉVUE (save v15)
+
+- Nouveaux items (`defs.gd`) : `COMPONENT`, `GOLD`, `JADE`, `PLASTEEL`, `URANIUM`,
+  `CHEMFUEL`, `CLOTH` + culture **coton** (`PLANTS` + zone de culture → tissu).
+- `world.deep: Dictionary idx -> {id, qty}` (filons cachés dans les montagnes,
+  `worldgen`) ; bâtiments `B_GROUND_SCANNER` (élec, révèle un rayon),
+  `B_DEEP_DRILL` (foreuse élec, job « forer » → minerai pondéré, ou cailloux),
+  `B_LONG_SCANNER` (sites miniers de la carte du monde, branche `world_map.gd`),
+  `B_MOISTURE_PUMP` (élec, convertit marais/eau peu profonde en terre, rayon 7),
+  `B_BRIDGE` (posable sur l'eau, franchissable), `B_WATERMILL` (élec si adjacent à
+  l'eau courante), `B_STEAM_TURBINE` (posée sur un **geyser**, produit de l'élec
+  sans carburant — à brancher dans `power.gd` comme l'éolienne) ; geysers générés
+  dans les montagnes (`world.geysers` + rendu vapeur `world_view`).
+- Gated par de nouveaux nœuds recherche. Test `test_deepmining.tscn` : scanner →
+  filon révélé → foreuse produit ; geyser + turbine produit ; moisture pump assèche ;
+  pont franchissable.
+
+### Vague 13 — Défense active : pièges, mortiers, firefoam, comms — 📋 PRÉVUE (save v16)
+
+- `B_IED_*` (incendiary/EMP/firefoam/antigrain/smoke) : posés au sol, invisibles
+  pour les ennemis, non adjacents, usage unique ; déclenchement dans `raider.gd`
+  au déplacement (explosion `Combat.explode`, EMP = composante `power.gd` off,
+  fumigène = vision réduite) puis détruit. Coût : composants + munitions.
+- `B_MORTAR` + obusiers `SHELL_HE/INC/SMOKE` stockés à côté ; ordre « Bombarder »
+  (clic droit sur zone, portée 15–80, **pas de ligne de vue**, trajectoire
+  balistique via `tracer.gd`).
+- `B_FIREFOAM_POPPER` (élec) : éteint automatiquement un feu dans sa salle.
+- `B_COMMS_CONSOLE` : appels renforts/quête/marchand avec délai de réponse
+  (généralise `factions.gd` + marchand orbital).
+- Test `test_defense.tscn` : sapeur marche sur un IED → explosion ; mortier tire
+  sans LOS sur cible désignée ; popper éteint un feu.
+
+### Vague 14 — Drogues, maladies, conteurs & événements — 📋 PRÉVUE (save v17)
+
+- `Defs.DRUGS` : bière, smokeleaf, go-juice, wake-up, flake, ambrosia, luciferium,
+  psychite tea — hediffs temporaires (mouvement/douleur/conscience/humeur),
+  tolérance, **overdose** (chance ↑ avec la tolérance), **addiction** (besoin
+  quotidien + sevrage) ; luciferium = régénération permanente mais dépendance vitale.
+  Craft : brasserie (houblon → bière), labo de drogues. Bouton « Prendre » dans
+  l'inspection + politique de drogues par colon (onglet Tenues/Assign).
+- Maladies : `plague` (contagieuse par proximité, comme `social.gd`), `malaria`,
+  `sleeping_sickness` dans `Defs.HEDIFFS` + hediff `immunity` après guérison.
+- **AI storytellers** : choix à la création de partie (Équilibré / Paisible /
+  Aléatoire) stocké dans `Game` ; courbe de points de menace pour `start_raid`
+  (taille = f(points, jour, difficulté)) au lieu du calendrier fixe + fréquence
+  des événements. **Scénarios** (`Defs.SCENARIOS`) appliqués dans `new_game` :
+  Crashlanded (défaut), Lost Tribe, Rich Explorer, Naked Brutality.
+- **Événements aléatoires** (`scripts/systems/events.gd`, tick selon storyteller,
+  depuis `Game.sim_tick`) : aurora, éclipse, solar flare (élec extérieure down),
+  toxic fallout (hediff + bêtes enragées), volcanic winter, mech cluster, psychic
+  drone/soothe, wanderer joins, transport pod crash, ship chunk, herd migration,
+  animal self-tamed, farm animals join, disease outbreak.
+- **Learning helper** : panneau haut-droite, leçons `Defs.LESSONS` déclenchées par
+  `Game.log_event` (premier raid → leçon draft, première capture → leçon prisonniers…).
+- Test `test_storyteller.tscn` : courbes de menace par conteur ; scénarios de départ ;
+  overdose/addiction/sevrage ; peste se transmet entre colons ; save v17.
+
+### Vague 15 — Caravane avancée, armure fine & QoL — 📋 PRÉVUE (save v18)
+
+- Caravane (`world_map.gd`) : provisions consommées en route (sinon malus),
+  animaux de bât (capacité/vitesse), foraging en route, **embuscades** (combat
+  résolu sur la route), campement, caravanes multiples simultanées.
+- Armure fine : types de dégâts `sharp/blunt/heat` sur les armes (`WEAPONS`,
+  `Combat.shoot` et mêlée) ; `PawnHealth.apply_damage` gère la pénétration (AP%)
+  et les couches (vêtement/armure) par partie du corps. Items utilitaires :
+  ceinture bouclier, jump pack, smokepop belt.
+- **Allow/Forbid** sur les items au sol et les portes (clic droit « interdire »).
+- Bâtiments **minifiables** (démolir → item → réinstaller), **étagères**
+  (3 piles/tuile + beauté), **zone hôpital** (qualité des soins = lit médical +
+  propreté de la salle + vitals monitor), **vents** entre salles (température),
+  routes & landmarks sur la carte du monde.
+- Tests : `test_caravan2.tscn`, `test_armor.tscn`, `test_qol.tscn`.
+
+---
+
 ## Checklist de fin de vague (référence)
 
 1. `smoke`, `test_gameplay`, `test_raid` + ensemble des `tests/test_*.tscn` → SUCCÈS (`rc=0`, 0 warning/leak)
@@ -571,7 +724,15 @@ Clôture §1 (structures multi-tuiles), §7 (escouade en draft) et l'audit quali
 
 ```
 ✅ Vague 0 → ✅ Vague 1 → ✅ Vague 2 → ✅ Vague 3 → ✅ Vague 4 → ✅ Vague 5 → ✅ Vague 6 → ✅ Vague 7 → ✅ Vague 8 → ✅ Vague 9 → ✅ Vague 10
+✅ Vague 11
+📋 Vague 12 → 📋 Vague 13 → 📋 Vague 14 → 📋 Vague 15   (prévues — voir section ci-dessus)
 ```
 
-**Toutes les vagues 0 à 10 sont terminées et validées (100 % hors DLC).**
-Les pistes d'extension restantes (hors périmètre actuel) sont le brouillard de guerre temps réel, les cartes multiples simultanées et les contenus inspirés des DLC (idéologies, royauté, génétique, anomalies).
+**Toutes les vagues 0 à 11 sont terminées et validées (100 % du périmètre hors DLC).**
+La **vague 11** (sols, salles, propreté, besoins d'environnement) est livrée en save
+v14 avec son test dédié. Les **vagues 12 à 15** documentent les écarts restants face
+au RimWorld Wiki pour le jeu de base (minage profond & géothermie, défense active,
+drogues/conteurs/événements, caravane avancée & armure fine) — **prévues, non
+commencées**.
+Au-delà : brouillard de guerre temps réel, cartes multiples simultanées et contenus
+inspirés des DLC (idéologies, royauté, génétique, anomalies).

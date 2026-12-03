@@ -199,6 +199,59 @@ const ITEMS := {
 	"weapon_grenade_launcher": {"name": "Lance-grenades", "c": Color("#5a4a3a"), "stack": 1, "cat": "weapon", "weapon": W_GRENADE_LAUNCHER, "qualifiable": true, "value": 500.0},
 }
 
+# ---------------------------------------------------------------- sols (vague 11)
+## Sols construisibles, posés en plan puis bâtis (world.floor_plans) :
+## move_mult multiplie le coût de déplacement du terrain, beauty compte dans la
+## beauté de la salle, cleanliness est la propreté de base de la tuile (0..1),
+## research gate l'entrée dans l'Architecte ("" = toujours disponible).
+const FLOOR_NONE := -1
+const FLOOR_WOOD := 0
+const FLOOR_STONE := 1
+const FLOOR_METAL := 2
+const FLOOR_CARPET := 3
+
+const FLOORS := {
+	FLOOR_WOOD: {"name": "Plancher en bois", "cost": {WOOD: 4}, "move_mult": 0.85,
+		"beauty": 2.0, "cleanliness": 0.9, "c": Color("#8a6134"), "research": ""},
+	FLOOR_STONE: {"name": "Dalles de pierre", "cost": {STONE: 4}, "move_mult": 0.85,
+		"beauty": 3.0, "cleanliness": 0.95, "c": Color("#8e8e86"), "research": ""},
+	FLOOR_METAL: {"name": "Tôle métallique", "cost": {STEEL: 3}, "move_mult": 0.7,
+		"beauty": 1.0, "cleanliness": 1.0, "c": Color("#aab4bd"), "research": "flooring"},
+	FLOOR_CARPET: {"name": "Moquette", "cost": {WOOL: 3}, "move_mult": 0.9,
+		"beauty": 6.0, "cleanliness": 1.1, "c": Color("#7a4a55"), "research": "flooring"},
+}
+
+## Types de saleté (vague 11) : posés sur une tuile, nettoyés par le métier
+## Nettoyage. amt = « saleté » à retirer (work) ; cleanliness malus par tuile.
+const FILTH_BLOOD := "blood"
+const FILTH_VOMIT := "vomit"
+const FILTH_DIRT := "dirt"
+const FILTH_ASH := "ash"
+const FILTH_DUNG := "dung"
+
+const FILTH_TYPES := {
+	FILTH_BLOOD: {"name": "Sang", "c": Color("#7a1414"), "amt": 20.0, "malus": 0.25},
+	FILTH_VOMIT: {"name": "Vomi", "c": Color("#8a8a3a"), "amt": 25.0, "malus": 0.30},
+	FILTH_DIRT: {"name": "Débris", "c": Color("#6b5a42"), "amt": 15.0, "malus": 0.15},
+	FILTH_ASH: {"name": "Cendres", "c": Color("#4a4a48"), "amt": 15.0, "malus": 0.15},
+	FILTH_DUNG: {"name": "Bouse", "c": Color("#5a4a2a"), "amt": 12.0, "malus": 0.20},
+}
+
+## Rôles de salle (vague 11) : assignés par le joueur depuis l'inspection de
+## tuile. role_mood : bonus/malus d'humeur pour un colon qui dort/mange dans la salle.
+const ROOM_ROLES := {
+	"none": {"name": "Aucun rôle", "role_mood": 0.0},
+	"bedroom": {"name": "Chambre", "role_mood": 3.0},
+	"dorm": {"name": "Dortoir", "role_mood": -1.0},
+	"dining": {"name": "Salle à manger", "role_mood": 3.0},
+	"kitchen": {"name": "Cuisine", "role_mood": 0.0},
+	"hospital": {"name": "Hôpital", "role_mood": 2.0},
+	"lab": {"name": "Laboratoire", "role_mood": 0.0},
+	"recroom": {"name": "Salle de détente", "role_mood": 2.0},
+	"prison": {"name": "Prison", "role_mood": 0.0},
+	"storage": {"name": "Stockage", "role_mood": -1.0},
+}
+
 # ---------------------------------------------------------------- qualité
 ## Helpers d'instance (et non static) : ce script est un autoload sans
 ## class_name, tous les appels passent par le singleton Defs — des fonctions
@@ -305,7 +358,7 @@ const BUILDINGS := {
 	B_BED: {"name": "Lit", "cat": "mobilier", "hp": 90, "blocks": false, "bed": true, "qualifiable": true, "beauty": 5.0, "work": 260, "cost": {WOOD: 8}, "c": Color("#b03030")},
 	B_BED_PRISON: {"name": "Lit de prison", "cat": "mobilier", "hp": 90, "blocks": false, "bed": true, "prison": true, "work": 300, "cost": {WOOD: 10, STONE: 4}, "c": Color("#c06a20")},
 	B_FIRE: {"name": "Feu de camp", "cat": "mobilier", "hp": 80, "blocks": false, "fire": true, "cook": true, "work": 150, "cost": {WOOD: 2}, "c": Color("#e08a30")},
-	B_TABLE: {"name": "Table", "cat": "mobilier", "hp": 100, "blocks": false, "qualifiable": true, "beauty": 4.0, "work": 300, "cost": {WOOD: 8}, "c": Color("#9a713d")},
+	B_TABLE: {"name": "Table", "cat": "mobilier", "hp": 100, "blocks": false, "qualifiable": true, "beauty": 4.0, "table": true, "work": 300, "cost": {WOOD: 8}, "c": Color("#9a713d")},
 	B_STOOL: {"name": "Tabouret", "cat": "mobilier", "hp": 60, "blocks": false, "qualifiable": true, "beauty": 2.0, "work": 120, "cost": {WOOD: 2}, "c": Color("#8a6134")},
 	B_POOL: {"name": "Table de billard", "cat": "mobilier", "hp": 90, "blocks": false, "joy": true, "joy_rate": 0.011, "thought": "played_pool", "qualifiable": true, "beauty": 10.0, "work": 420, "cost": {WOOD: 30}, "c": Color("#2e7d4f"), "locked_node": "recreation_room"},
 	B_CHESS: {"name": "Échiquier", "cat": "mobilier", "hp": 70, "blocks": false, "joy": true, "joy_rate": 0.009, "thought": "played_chess", "qualifiable": true, "beauty": 7.0, "work": 300, "cost": {WOOD: 12, STONE: 4}, "c": Color("#c8c2b4")},
@@ -379,6 +432,7 @@ const RUIN_TRAP_CHANCE := 0.18   # piège ancien : explosion à la fouille
 ## (hud filtre par recherche : locked_node non débloqué → grisé/absent.)
 const BUILD_MENU := [
 	{"label": "Structure", "items": [B_WALL_WOOD, B_WALL_STONE, B_DOOR, B_DOOR_AUTO, B_FENCE, B_FENCE_GATE]},
+	{"label": "Sols", "items": [], "floors": [FLOOR_WOOD, FLOOR_STONE, FLOOR_METAL, FLOOR_CARPET]},
 	{"label": "Mobilier", "items": [B_BED, B_BED_PRISON, B_TABLE, B_STOOL, B_FIRE, B_POOL, B_CHESS, B_TV, B_LAMP, B_SCULPTURE]},
 	{"label": "Production", "items": [B_RESEARCH]},
 	{"label": "Électricité", "items": [B_CABLE, B_GENERATOR, B_WIND, B_BATTERY, B_HEATER,
@@ -422,12 +476,14 @@ const WORK_CRAFT := "crafting"
 const WORK_RESEARCH := "researching"
 const WORK_FIREFIGHT := "firefighting"
 const WORK_ANIMALS := "handling"
+const WORK_CLEAN := "cleaning"   # vague 11 : nettoyage des saletés
 
 const WORKS := {
 	WORK_DEFENSE: {"name": "Défense", "skill": SK_MELEE},
 	WORK_DOCTOR: {"name": "Médecine", "skill": SK_MED},
 	WORK_FIREFIGHT: {"name": "Lutte anti-incendie", "skill": SK_PLANT},
 	WORK_HAUL: {"name": "Manutention", "skill": null},
+	WORK_CLEAN: {"name": "Nettoyage", "skill": null},
 	WORK_BUILD: {"name": "Construction", "skill": SK_BUILD},
 	WORK_GROW: {"name": "Agriculture", "skill": SK_PLANT},
 	WORK_CUT: {"name": "Coupe", "skill": SK_PLANT},
@@ -441,9 +497,9 @@ const WORKS := {
 
 ## Ordre de vérification : la défense passe en premier à priorité égale, et
 ## la lutte anti-incendie avant tout le reste (comme RimWorld).
-const WORK_ORDER := [WORK_DEFENSE, WORK_DOCTOR, WORK_FIREFIGHT, WORK_HAUL, WORK_BUILD,
-	WORK_GROW, WORK_CUT, WORK_MINE, WORK_COOK, WORK_RESEARCH, WORK_CRAFT, WORK_HUNT,
-	WORK_ANIMALS]
+const WORK_ORDER := [WORK_DEFENSE, WORK_DOCTOR, WORK_FIREFIGHT, WORK_HAUL, WORK_CLEAN,
+	WORK_BUILD, WORK_GROW, WORK_CUT, WORK_MINE, WORK_COOK, WORK_RESEARCH, WORK_CRAFT,
+	WORK_HUNT, WORK_ANIMALS]
 
 # ---------------------------------------------------------------- recettes (bills)
 ## Fabrication aux postes de travail (bills). bench: bâtiment requis,
@@ -532,6 +588,9 @@ const RESEARCH_TREE := {
 		"desc": "Table de billard (loisir amélioré)."},
 	"basic_electronics": {"name": "Électronique de base", "branch": "Loisir", "cost": 2600,
 		"requires": ["recreation_room"], "desc": "Télévision (loisir ++)."},
+	# Construction (vague 11)
+	"flooring": {"name": "Revêtements de sol", "branch": "Construction", "cost": 400,
+		"desc": "Tôle métallique et moquette."},
 	# Commerce
 	"trade_negotiation": {"name": "Négociation", "branch": "Commerce", "cost": 1200,
 		"desc": "Meilleurs prix avec les caravanes (±10 %)."},
@@ -733,6 +792,19 @@ const THOUGHTS := {
 	# --- vague 9 : beauté, médecine avancée
 	"beautiful_room": {"name": "Cadre intérieur remarquable", "mood": 4},
 	"installed_bionic": {"name": "Corps augmenté par une prothèse", "mood": 5},
+	# --- vague 11 : sols, salles, propreté, besoins d'environnement
+	"ate_without_table": {"name": "A mangé sans table", "mood": -3},
+	"comfortable_bed": {"name": "A dormi dans un bon lit", "mood": 4},
+	"uncomfortable_bed": {"name": "Lit inconfortable", "mood": -3},
+	"slept_in_dorm": {"name": "A dormi dans un dortoir", "mood": -2},
+	"slept_in_bedroom": {"name": "A dormi dans sa chambre", "mood": 3},
+	"dirty_surroundings": {"name": "Vit dans la crasse", "mood": -4},
+	"cramped_space": {"name": "Se sent à l'étroit", "mood": -3},
+	"spacious_room": {"name": "Vaste intérieur", "mood": 4},
+	"cabin_fever": {"name": "Besoin de prendre l'air", "mood": -4},
+	"beautiful_outdoors": {"name": "Paysage splendide", "mood": 3},
+	"ugly_outdoors": {"name": "Paysage désolé", "mood": -3},
+	"kitchen_in_bedroom": {"name": "Cuisine dans la chambre", "mood": -4},
 }
 
 # ---------------------------------------------------------------- pillards (raids)

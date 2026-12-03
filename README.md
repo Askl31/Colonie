@@ -228,8 +228,18 @@ Commandes, Aide & Guide et Partie & Options (graine personnalisée).
   (matrice colons × tenues configurables), **filtres de recherche** (Architecte,
   Animaux, Commerce, bills), **arborescence détaillée** dépliable par colon dans
   l'onglet Travail et **Options** système (plein écran, volume audio, vitesse par défaut).
-- **Sauvegarde** binaire complète (`user://colonie.save`), version 11 — les
-  sauvegardes plus anciennes (v2 à v10) sont chargées et migrées à la volée.
+- **Sols, salles & propreté (vague 11)** : posez des **sols** (plancher bois,
+  dalles de pierre, tôle, moquette — chantiers avec livraison de matériaux,
+  déplacement accéléré, cultures bloquées, démolition remboursée) dans la
+  catégorie **Sols** de l'Architecte ; chaque pièce fermée devient une **salle**
+  avec rôle assignable au clic (chambre, dortoir, salle à manger, cuisine,
+  hôpital, laboratoire…) et statistiques (propreté, richesse, beauté,
+  impression) ; la **saleté** (sang, vomi, débris, cendres, bouse) s'accumule
+  et se nettoie avec le **14ᵉ métier Nettoyage** ; quatre nouveaux **besoins**
+  (Confort, Beauté, Extérieur, Espace) pèsent sur l'humeur (bon lit, pièce
+  spacieuse, air extérieur, repas à table…).
+- **Sauvegarde** binaire complète (`user://colonie.save`), version 14 — les
+  sauvegardes plus anciennes (v2 à v13) sont chargées et migrées à la volée.
 
 ## Rendu
 
@@ -342,13 +352,17 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_priso
   meubles qualifiables, serrures de portes, serres chauffées, save v12.
 - `test_wave10.tscn` : complexe ancien multi-tuiles (verrouillé + coffre),
   sélection/draft multiple d'escouade (`Maj+Clic`), save v13.
+- `test_wave11.tscn` : sol posé/bâti/démoli (+ coût de déplacement, cultures
+  bloquées), saleté nettoyée par le métier Nettoyage, salles détectées
+  (rôles, cloisonnement), besoins Confort/Extérieur/Espace & pensées
+  (sans table, à l'étroit), save v14 + migration v13.
 
-## Architecture (GDScript, ~14 000 lignes)
+## Architecture (GDScript, ~18 900 lignes)
 
 ```
 scripts/
   autoload/   defs.gd (définitions : traits, backstories, crises, pensées, recettes, recherche, factions) · game.gd (boucle de simulation, ticks, raids, draft, prisonniers, incendies, commerce, argent)
-  world/      world.gd (état de la carte, incendies) · worldgen.gd (génération) · pathfinding.gd (A*)
+  world/      world.gd (état de la carte, sols/saleté/salles, incendies) · room.gd (salle : rôle + stats) · worldgen.gd (génération) · pathfinding.gd (A*)
   things/     plant.gd · building.gd (bills) · item_stack.gd (piles qualité/péremption)
   entities/   pawn.gd (colons : cerveau, personnalité, planning, crises mentales, armes, fabrication) · health.gd (corps par membre) · hediff.gd (blessures/maladies)
               animal.gd · raider.gd (pillards : reddition, captivité, renforts alliés) · caravan.gd (caravanes marchandes) · visitor.gd (visiteurs/hospitalité)
@@ -367,7 +381,30 @@ scripts/
 Boucle de simulation : 60 ticks/s × multiplicateur de vitesse (x1/x2/x3),
 1 jour in-game = 60 000 ticks (~16,7 min à x1, comme RimWorld).
 
-## Pistes d'extension (hors vagues 0–10)
+## Pistes d'extension
+
+### Vagues 12–15 prévues (détail dans [PLAN.md](PLAN.md), état dans [SUIVI.md](SUIVI.md))
+
+Écarts restants face au RimWorld Wiki pour le jeu de base (hors DLC), documentés
+en décembre 2026. **Vague 11 (sols, salles, propreté, besoins d'environnement) :
+terminée, save v14.** Restent :
+
+- **Vague 12** — Minage profond (foreuse + scanners minéraux), minerais avancés
+  (composant, or, jade, plasteel, uranium, chemfuel), géothermie (geysers),
+  moisture pump, ponts & moulin à eau, culture de coton. *Save v15.*
+- **Vague 13** — Défense active : pièges IED (incendiary/EMP/firefoam/antigrain/
+  smoke), mortier joueur (tir sans ligne de vue), firefoam popper, console de
+  comms. *Save v16.*
+- **Vague 14** — Drogues & addiction (overdose, sevrage), peste/malaria/sleeping
+  sickness + immunité, AI storytellers (Équilibré/Paisible/Aléatoire), scénarios
+  de départ (Crashlanded, Lost Tribe, Rich Explorer, Naked Brutality), événements
+  aléatoires (aurora, solar flare, toxic fallout…), learning helper. *Save v17.*
+- **Vague 15** — Caravane avancée (provisions, embuscades, animaux de bât),
+  armure fine (tranchant/contondant/AP, ceintures bouclier/jump pack),
+  allow/forbid sur objets et portes, meubles minifiables, étagères, zone hôpital,
+  routes & landmarks sur la carte du monde. *Save v18.*
+
+### Au-delà
 
 Fog de guerre temps réel, génération multi-cartes simultanées et contenu DLC
 (idéologies, royauté, génétique, anomalies).

@@ -426,6 +426,17 @@ func _sync_tile(idx: int) -> void:
 	var px := Vector2(v.x * Defs.TILE, v.y * Defs.TILE)
 	var center := px + Vector2(8, 8)
 
+	# Sol construit (vague 11) : sous les plantes et les bâtiments
+	var fl: int = w.floor_at(v)
+	if fl >= 0:
+		var fs := Sprite2D.new()
+		fs.centered = false
+		fs.texture = TexGen.floor(fl, absi(idx * 2654435761) % 4)
+		fs.position = px
+		fs.z_index = 1
+		add_child(fs)
+		sprites.append(fs)
+
 	# Plante
 	var p: Plant = w.plants.get(idx)
 	if p != null:
@@ -554,6 +565,17 @@ func _sync_tile(idx: int) -> void:
 		add_child(s)
 		sprites.append(s)
 		shown += 1
+
+	# Saleté (vague 11) : sur le sol, sous les objets
+	var flt: Dictionary = w.filth.get(idx, {})
+	if not flt.is_empty():
+		var fs2 := Sprite2D.new()
+		fs2.centered = false
+		fs2.texture = TexGen.filth(flt.type, absi(idx * 40503) % 3)
+		fs2.position = px
+		fs2.z_index = 2
+		add_child(fs2)
+		sprites.append(fs2)
 
 	if not sprites.is_empty():
 		tile_sprites[idx] = sprites
