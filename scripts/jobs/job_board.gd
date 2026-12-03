@@ -67,6 +67,8 @@ func find_job_for(pawn: Pawn, work: String) -> Dictionary:
 			return _cut(pawn)
 		Defs.WORK_MINE:
 			return _mine(pawn)
+		Defs.WORK_DRILL:
+			return _deep_drill(pawn)
 		Defs.WORK_COOK:
 			return _cook(pawn)
 		Defs.WORK_HUNT:
@@ -686,6 +688,34 @@ func _mine(pawn: Pawn) -> Dictionary:
 		if not world.reserve(_rkey(t), pawn.id):
 			continue
 		return {"kind": "mine", "stand": stand, "target": t, "work_left": 400.0}
+	return {}
+
+## ---------------------------------------------------------------- forage profond (vague 12)
+
+func _deep_drill(pawn: Pawn) -> Dictionary:
+	## Foreuse profonde alimentée posée sur un filon révélé : le colon vient
+	## l'actionner et extrait un minerai du filon. Réservation de la tuile.
+	if Game.power == null:
+		return {}
+	for idx in world.buildings:
+		var b: Building = world.buildings[idx]
+		if b.blueprint or b.def_id != Defs.B_DEEP_DRILL:
+			continue
+		if not Game.power.is_on(idx):
+			continue
+		var d: Dictionary = world.deep.get(idx, {})
+		if d.is_empty() or not d.get("revealed", false) or int(d.get("qty", 0)) <= 0:
+			continue
+		var v := world.xy(idx)
+		if not _zone_ok(pawn, v) or world.reserved(_rkey(v)):
+			continue
+		var stand := _stand_near(pawn, v)
+		if stand == Vector2i(-1, -1):
+			_block_candidate(v)
+			continue
+		if not world.reserve(_rkey(v), pawn.id):
+			continue
+		return {"kind": "deep_drill", "stand": stand, "target": v, "work_left": 600.0}
 	return {}
 
 ## ---------------------------------------------------------------- cuisine

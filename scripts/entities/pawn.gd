@@ -130,7 +130,7 @@ func randomize_look(rng: RandomNumberGenerator) -> void:
 	priorities = {
 		Defs.WORK_DEFENSE: 1, Defs.WORK_DOCTOR: 3, Defs.WORK_HAUL: 3,
 		Defs.WORK_BUILD: 2, Defs.WORK_GROW: 2, Defs.WORK_CUT: 3,
-		Defs.WORK_MINE: 2, Defs.WORK_COOK: 3, Defs.WORK_HUNT: 3,
+		Defs.WORK_MINE: 2, Defs.WORK_DRILL: 3, Defs.WORK_COOK: 3, Defs.WORK_HUNT: 3,
 		Defs.WORK_RESEARCH: 3, Defs.WORK_CRAFT: 3, Defs.WORK_FIREFIGHT: 1,
 		Defs.WORK_ANIMALS: 3, Defs.WORK_CLEAN: 3,
 	}
@@ -1064,6 +1064,8 @@ func _arrive() -> void:
 			_floor_arrive()
 		"clean", "deconstruct_floor":
 			state = ST_WORK
+		"deep_drill":
+			state = ST_WORK
 		"cook":
 			_cook_arrive()
 		"tend":
@@ -1436,6 +1438,9 @@ func _work_step() -> void:
 		"clean":
 			_clean_work_tick()
 			return
+		"deep_drill":
+			_deep_drill_work_tick()
+			return
 		"cook":
 			_cook_work_tick()
 			return
@@ -1511,7 +1516,7 @@ func _skill_for(kind: String) -> String:
 	match kind:
 		"build", "deconstruct", "build_floor", "deconstruct_floor":
 			return Defs.SK_BUILD
-		"mine", "loot":
+		"mine", "loot", "deep_drill":
 			return Defs.SK_MINE
 		"chop", "harvest", "sow", "harvest_crop":
 			return Defs.SK_PLANT
@@ -1653,6 +1658,21 @@ func finish_job() -> void:
 				world.remove_building(job.target)
 				gain_xp(Defs.SK_MINE, 70.0)
 				add_thought("mined", 0.6)
+		"deep_drill":
+			var di := world.idx_of(job.target)
+			var dd: Dictionary = world.deep.get(di, {})
+			if not dd.is_empty() and int(dd.get("qty", 0)) > 0:
+				dd["qty"] = int(dd.qty) - 1
+				world.deep[di] = dd
+				var drop := world.free_adjacent(job.target)
+				if drop == Vector2i(-1, -1):
+					drop = job.target
+				world.add_item(drop, dd.id, 1)
+				gain_xp(Defs.SK_MINE, 25.0)
+				add_thought("mined", 0.3)
+				if int(dd.qty) <= 0:
+					world.deep.erase(di)
+			world.mark_dirty(job.target)
 		"harvest":
 			var p: Plant = world.plant_at(job.target)
 			if p != null:
@@ -1946,6 +1966,28 @@ func _clean_work_tick() -> void:
 	Game.world.mark_dirty(job.target)
 	if float(f.amt) <= 0.0:
 		Game.world.clean_filth(job.target)
+		finish_job()
+
+# ---------------------------------------------------------------- forage profond (vague 12)
+
+func _deep_drill_work_tick() -> void:
+	## Actionner la foreuse profonde : la cible est la tuile de la foreuse
+	## (le filon doit rester révélé et alimenté). Un minerai sort à la fin.
+	var world := Game.world
+	var t: Vector2i = job.get("target", tile())
+	var b: Building = world.building_at(t)
+	if b == null or b.blueprint or b.def_id != Defs.B_DEEP_DRILL:
+		cancel_job()
+		return
+	if Game.power != null and not Game.power.is_on(world.idx_of(t)):
+		cancel_job()
+		return
+	var d: Dictionary = world.deep.get(world.idx_of(t), {})
+	if d.is_empty() or not d.get("revealed", false) or int(d.get("qty", 0)) <= 0:
+		cancel_job()
+		return
+	job.work_left -= work_speed(Defs.SK_MINE)
+	if job.work_left <= 0.0:
 		finish_job()
 
 # ---------------------------------------------------------------- cuisine

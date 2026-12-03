@@ -82,6 +82,22 @@ func camps() -> Array:
 			out.append(s)
 	return out
 
+func active_mining_sites() -> int:
+	## Gisements miniers encore exploitables (vague 12).
+	var n := 0
+	for s in sites:
+		if s.kind == "mine" and not s.cleared:
+			n += 1
+	return n
+
+func add_mining_site(rng: RandomNumberGenerator) -> bool:
+	## Vague 12 : le scanner longue portée localise un gisement minier.
+	var p := _free_spot(rng)
+	if p == Vector2(-1, -1):
+		return false
+	_add_site("mine", "Gisement minier", "", p, 0)
+	return true
+
 # ---------------------------------------------------------------- caravanes
 
 func travel_days(sid: int) -> int:
@@ -209,6 +225,14 @@ func _resolve_stop(c: Dictionary) -> void:
 			if rng.randf() < 0.15 and not c.pawn_datas.is_empty():
 				_injure_member(c, rng.randf_range(8.0, 18.0))
 				c.report += " Un piège a blessé un membre."
+			s.cleared = true
+		"mine":
+			var ores := [Defs.COMPONENT, Defs.GOLD, Defs.JADE, Defs.PLASTEEL, Defs.URANIUM]
+			var ore: String = ores[rng.randi() % ores.size()]
+			var n: int = rng.randi_range(20, 45)
+			c.loot.append([ore, n])
+			c.loot.append([Defs.STEEL, rng.randi_range(20, 40)])
+			c.report = "Le gisement a livré %d %s et de l'acier." % [n, Defs.ITEMS[ore].name]
 			s.cleared = true
 		"camp":
 			var attack := 0.0

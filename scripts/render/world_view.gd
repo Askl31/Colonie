@@ -13,6 +13,7 @@ var tree_sway_mat: ShaderMaterial
 
 var tile_sprites := {}           # tile_idx -> Array[Sprite2D]
 var fires := {}                  # tile_idx -> {"flame": Sprite2D, "light": PointLight2D, "pos": Vector2}
+var vapors := {}                 # tile_idx -> Sprite2D (panaches de geyser, vague 12)
 var embers := []                 # Array[Dictionary {pos, vel, age, life}]
 var lamp_lights := {}            # tile_idx -> PointLight2D (lampes branchées, vague 5)
 var show_power := false          # aperçu du réseau électrique (touche P)
@@ -359,6 +360,13 @@ func _process(d: float) -> void:
 				"life": randf_range(0.55, 1.05),
 			})
 
+	# Panaches des geysers (vague 12) : léger flottement et pulsation
+	for idx in vapors:
+		var vs: Sprite2D = vapors[idx]
+		var ph := t_sec * 1.4 + float(idx) * 0.7
+		vs.offset = Vector2(sin(ph * 0.6) * 1.5, sin(ph) * 2.2 - 1.0)
+		vs.modulate.a = 0.55 + 0.18 * sin(ph * 0.8)
+
 	# Braises montantes des feux de camp
 	for i in range(embers.size() - 1, -1, -1):
 		var e: Dictionary = embers[i]
@@ -422,6 +430,9 @@ func _sync_tile(idx: int) -> void:
 		fires[idx].flame.queue_free()
 		fires[idx].light.queue_free()
 		fires.erase(idx)
+	if vapors.has(idx):
+		vapors[idx].queue_free()
+		vapors.erase(idx)
 	var sprites: Array = []
 	var px := Vector2(v.x * Defs.TILE, v.y * Defs.TILE)
 	var center := px + Vector2(8, 8)
@@ -528,6 +539,31 @@ func _sync_tile(idx: int) -> void:
 			light.scale = Vector2(3.8, 3.8)
 			add_child(light)
 			fires[idx] = {"flame": flame, "light": light, "pos": center}
+
+	# Geyser de vapeur (vague 12) : panache animé au-dessus de la bouche
+	if w.geyser_at(v):
+		var vs := Sprite2D.new()
+		vs.centered = false
+		vs.texture = TexGen.vapor()
+		vs.scale = Vector2(0.6, 0.6)
+		vs.position = center + Vector2(-14.0, -26.0)
+		vs.z_index = 3
+		vs.modulate = Color(1, 1, 1, 0.75)
+		add_child(vs)
+		sprites.append(vs)
+		vapors[idx] = vs
+
+	# Filon profond révélé (vague 12) : pastille du minerai à côté de la roche
+	var dp: Dictionary = w.deep.get(idx, {})
+	if not dp.is_empty() and dp.get("revealed", false):
+		var ds := Sprite2D.new()
+		ds.centered = false
+		ds.texture = TexGen.item(dp.id)
+		ds.scale = Vector2(10.0 / 44.0, 10.0 / 44.0)
+		ds.position = px + Vector2(2.0, 34.0)
+		ds.z_index = 7
+		add_child(ds)
+		sprites.append(ds)
 
 	# Incendie (pyromanie) : grande flamme + lumière
 	if w.fires.has(idx):
@@ -790,8 +826,9 @@ func _tool_tile_valid(v: Vector2i) -> bool:
 		return false
 	if w.building_at(v) != null:
 		return false
-	if w.t_at(v) == Defs.WATER:
-		return false
+	if w.t_at(v) == Defs.WATER and not (tool.has("def_id")
+			and Defs.BUILDINGS[tool.def_id].get("bridge", false)):
+		return false   # vague 12 : seul le pont se pose sur l'eau
 	return true
 
 ## ---------------------------------------------------------------- couche vectorielle interne

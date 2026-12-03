@@ -182,7 +182,7 @@ func _rebuild_info() -> void:
 		return
 	var kind_txt: String = {"home": "Colonie", "settlement": "Village allié",
 		"camp": "Camp de bandits", "ruin": "Ruines anciennes",
-		"outpost": "Avant-poste"}.get(site.kind, "?")
+		"mine": "Gisement minier", "outpost": "Avant-poste"}.get(site.kind, "?")
 	info_box.add_child(_lbl(site.name.to_upper(), 14, C_GOLD))
 	info_box.add_child(_lbl(kind_txt, 12, C_MUTED))
 	info_box.add_child(_div())
@@ -206,6 +206,10 @@ func _rebuild_info() -> void:
 			info_box.add_child(_lbl("Des reliques à fouiller. Un piège ancien blesse parfois un fouilleur.", 12, C_TEXT))
 			if site.cleared:
 				info_box.add_child(_lbl("Déjà fouillée.", 12, Color(0.55, 0.85, 0.5)))
+		"mine":
+			info_box.add_child(_lbl("Un gisement repéré par le scanner longue portée : minerais rares (composants, or, jade, plasteel, uranium).", 12, C_TEXT))
+			if site.cleared:
+				info_box.add_child(_lbl("Gisement épuisé.", 12, Color(0.55, 0.85, 0.5)))
 		"outpost":
 			info_box.add_child(_lbl("Rapporte %d argent par jour (versement quotidien)." % WorldMapSystem.OUTPOST_INCOME, 12, C_TEXT))
 	# ---- actions
@@ -334,6 +338,8 @@ func _draw_map(c: Control) -> void:
 				col = Color(0.88, 0.32, 0.26)
 			"ruin":
 				col = Color(0.72, 0.66, 0.52)
+			"mine":
+				col = Color(0.78, 0.58, 0.32)
 			"outpost":
 				col = Color(0.45, 0.62, 0.9)
 		if s.cleared:

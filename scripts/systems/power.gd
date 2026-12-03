@@ -55,7 +55,7 @@ func recompute() -> void:
 			var b: Building = world.buildings[idx]
 			var pw: Dictionary = b.def()["power"]
 			if pw.has("produce"):
-				stats.produce += pw.produce
+				stats.produce += unit_output(idx, b)
 			if pw.has("consume"):
 				stats.consume += pw.consume
 			if pw.has("battery"):
@@ -76,6 +76,33 @@ func recompute() -> void:
 	for idx in charges.keys():
 		if not node_comp.has(idx):
 			charges.erase(idx)
+
+## Production effective d'un bâtiment producteur : générateur (si du bois),
+## éolienne selon la météo, turbine géothermique sur un geyser (vague 12) ou
+## moulin à eau à côté d'une eau courante (vague 12).
+func unit_output(idx: int, b: Building) -> float:
+	var pw: Dictionary = b.def().get("power", {})
+	if not pw.has("produce"):
+		return 0.0
+	if b.def().has("fuel_max"):
+		return float(pw.produce) if b.fuel > 0.0 else 0.0
+	if b.def_id == Defs.B_WIND:
+		return wind_output()
+	if b.def_id == Defs.B_STEAM_TURBINE:
+		return float(pw.produce) if Game.world != null and Game.world.geysers.has(idx) else 0.0
+	if b.def_id == Defs.B_WATERMILL:
+		return float(pw.produce) if _near_water(idx) else 0.0
+	return float(pw.produce)
+
+func _near_water(idx: int) -> bool:
+	var world := Game.world
+	if world == null:
+		return false
+	var v := world.xy(idx)
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if world.t_at(v + d) == Defs.WATER:
+			return true
+	return false
 
 ## Puissance d'une éolienne selon la météo courante (vague 4).
 func wind_output() -> float:
@@ -112,15 +139,10 @@ func tick() -> void:
 			var b: Building = world.buildings[idx]
 			var pw: Dictionary = b.def()["power"]
 			if pw.has("produce"):
-				if b.def().has("fuel_max"):
-					# générateur à bois : ne tourne que s'il reste du combustible
-					if b.fuel > 0.0:
-						produce += pw.produce
-						b.fuel = maxf(0.0, b.fuel - FUEL_PER_TICK)
-				elif b.def_id == Defs.B_WIND:
-					produce += wind_output()
-				else:
-					produce += pw.produce
+				produce += unit_output(idx, b)
+				if b.def().has("fuel_max") and b.fuel > 0.0:
+					# générateur à bois : le combustible brûle au passage
+					b.fuel = maxf(0.0, b.fuel - FUEL_PER_TICK)
 			if pw.has("battery"):
 				batteries.append(idx)
 		var balance := produce - consume
@@ -217,13 +239,7 @@ func prime() -> void:
 			var b: Building = world.buildings[idx]
 			var pw: Dictionary = b.def()["power"]
 			if pw.has("produce"):
-				if b.def().has("fuel_max"):
-					if b.fuel > 0.0:
-						produce += pw.produce
-				elif b.def_id == Defs.B_WIND:
-					produce += wind_output()
-				else:
-					produce += pw.produce
+				produce += unit_output(idx, b)
 		stats.produce = produce
 		var deficit: float = stats.consume - produce
 		var black := deficit > float(stats.charge) + 0.01

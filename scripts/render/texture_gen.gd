@@ -905,6 +905,88 @@ static func building(def_id: String, blueprint := false, mask := 0) -> Texture2D
 			_aa_circle(im, 27, 13, 4.2, Color("#dcd4c4"))
 			_aa_outline(im, Color(0.12, 0.10, 0.08, 0.88), 1.2)
 
+		# --- vague 12 : minage profond, géothermie et hydraulique
+		Defs.B_GROUND_SCANNER:
+			# Boîtier radar : socle, écran verdâtre et antenne
+			_aa_rrect(im, 8, 16, 32, 26, 3.0, Color("#3e4e58"))
+			_aa_rrect(im, 10, 18, 28, 22, 2.5, Color("#5a7484"))
+			_aa_rrect(im, 13, 21, 22, 12, 1.6, Color("#1e2c22"))
+			_aa_capsule(im, Vector2(16, 27), Vector2(31, 21), 0.9, Color("#6cff8a"))
+			_aa_circle(im, 24, 13, 3.4, Color("#a8c8d8"))
+			_aa_capsule(im, Vector2(24, 16), Vector2(24, 8), 1.1, Color("#c8d8e0"))
+			_aa_arc(im, Vector2(24, 8), 6.0, 3.4, 5.9, 10, Color(0.7, 0.9, 1.0, 0.8), 0.8)
+			_aa_outline(im, Color(0.08, 0.10, 0.12, 0.9), 1.1)
+
+		Defs.B_DEEP_DRILL:
+			# Derrick métallique et tige de forage
+			_aa_rrect(im, 6, 34, 36, 9, 2.0, Color("#4a4038"))
+			_aa_capsule(im, Vector2(12, 36), Vector2(24, 6), 2.4, Color("#8a7250"))
+			_aa_capsule(im, Vector2(36, 36), Vector2(24, 6), 2.4, Color("#8a7250"))
+			_aa_capsule(im, Vector2(24, 8), Vector2(24, 34), 2.6, Color("#b8c0c8"))
+			_aa_rrect(im, 18, 20, 12, 5, 1.2, Color("#c8a84e"))
+			_aa_circle(im, 24, 8, 3.0, Color("#d8b45a"))
+			_aa_ellipse(im, 24, 40, 16.0, 3.6, Color("#2a2420"))
+			_aa_outline(im, Color(0.10, 0.08, 0.06, 0.9), 1.1)
+
+		Defs.B_LONG_SCANNER:
+			# Grande antenne parabolique orientée vers le ciel
+			_aa_rrect(im, 12, 36, 24, 8, 2.0, Color("#3e4a56"))
+			_aa_capsule(im, Vector2(24, 38), Vector2(24, 20), 2.4, Color("#7a8a96"))
+			_aa_ellipse(im, 27, 16, 13.0, 8.5, Color("#5a7ac8"))
+			_aa_ellipse(im, 27, 15, 10.5, 6.4, Color("#a8c2e8"))
+			_aa_capsule(im, Vector2(27, 16), Vector2(35, 9), 0.9, Color("#e8f0f8"))
+			_aa_circle(im, 36, 8, 2.2, Color("#ffffff"))
+			_aa_arc(im, Vector2(36, 8), 6.0, 0.2, 2.6, 10, Color(0.7, 0.85, 1.0, 0.6), 0.8)
+			_aa_outline(im, Color(0.08, 0.10, 0.14, 0.9), 1.1)
+
+		Defs.B_MOISTURE_PUMP:
+			# Pompe à humidité : cuve, tuyau et gouttes
+			_aa_rrect(im, 10, 18, 28, 24, 3.0, Color("#3c5a54"))
+			_aa_rrect(im, 12, 20, 24, 20, 2.5, Color("#5aa89a"))
+			_aa_capsule(im, Vector2(36, 24), Vector2(44, 34), 2.0, Color("#8aa8a0"))
+			_aa_circle(im, 44, 35, 2.0, Color("#4a9ac0"))
+			_aa_circle(im, 40, 40, 1.4, Color(0.55, 0.8, 0.95, 0.85))
+			_aa_rrect(im, 15, 23, 18, 5, 1.2, Color("#1e2c28"))
+			_aa_capsule(im, Vector2(17, 25), Vector2(31, 25), 0.7, Color("#9ce0d0"))
+			_aa_circle(im, 24, 12, 3.0, Color("#8ac8c0"))
+			_aa_outline(im, Color(0.05, 0.12, 0.10, 0.9), 1.1)
+
+		Defs.B_BRIDGE:
+			# Tablier de planches sur l'eau
+			_aa_rrect(im, 0, 8, 48, 32, 2.0, Color(0.22, 0.36, 0.48, 0.55))
+			for by in [11.0, 18.0, 25.0, 32.0]:
+				_aa_rrect(im, 1, by, 46, 5, 1.0, Color("#8a6134"))
+				_aa_rrect(im, 1, by, 46, 2, 0.8, Color("#b3844e"))
+			_aa_rrect(im, 2, 8, 3, 32, 0.8, Color("#5d3e1d"))
+			_aa_rrect(im, 43, 8, 3, 32, 0.8, Color("#5d3e1d"))
+			_aa_outline(im, Color(0.15, 0.12, 0.08, 0.85), 1.0)
+
+		Defs.B_WATERMILL:
+			# Roue à aubes au-dessus d'une eau vive
+			_aa_rrect(im, 14, 10, 20, 28, 2.0, Color("#7a5a38"))
+			_aa_circle(im, 24, 24, 15.0, Color("#5d3e1d"))
+			_aa_circle(im, 24, 24, 12.5, Color("#9a713d"))
+			for i in 8:
+				var a := TAU * float(i) / 8.0
+				_aa_capsule(im, Vector2(24, 24), Vector2(24 + cos(a) * 13.0, 24 + sin(a) * 13.0),
+					1.3, Color("#c8a870"))
+			_aa_circle(im, 24, 24, 3.4, Color("#4a3a22"))
+			_aa_ellipse(im, 24, 43, 20.0, 4.0, Color("#3b6a9a"))
+			_aa_outline(im, Color(0.12, 0.09, 0.06, 0.9), 1.1)
+
+		Defs.B_STEAM_TURBINE:
+			# Dôme de turbine sur bouche géothermique, souffle de vapeur
+			_aa_ellipse(im, 24, 42, 17.0, 4.0, Color(0.18, 0.16, 0.14, 0.7))
+			_aa_rrect(im, 12, 26, 24, 15, 3.0, Color("#8a7458"))
+			_aa_rrect(im, 14, 28, 20, 11, 2.0, Color("#c8a870"))
+			_aa_ellipse(im, 24, 24, 12.0, 9.0, Color("#d8b06a"))
+			_aa_ellipse(im, 23, 21, 8.0, 5.5, Color("#f0dc9a"))
+			_aa_capsule(im, Vector2(24, 16), Vector2(24, 6), 1.2, Color("#e8e4dc"))
+			for i in 3:
+				_aa_circle(im, 20.0 + i * 5.0, 6.0 - i * 1.5, 2.6 - i * 0.4,
+					Color(0.92, 0.94, 0.96, 0.55 - i * 0.12))
+			_aa_outline(im, Color(0.12, 0.09, 0.06, 0.9), 1.1)
+
 		_:
 			im.fill(Color.MAGENTA)
 
@@ -950,6 +1032,18 @@ static func flame_frame(i: int) -> Texture2D:
 		var sx := 18.0 + rng.randf_range(-8.0, 8.0)
 		var sy := rng.randf_range(4.0, 18.0)
 		_aa_circle(im, sx, sy, rng.randf_range(0.9, 1.7), Color(1.0, 0.82, 0.3, 0.85))
+	_cache[key] = _tex(im)
+	return _cache[key]
+
+static func vapor() -> Texture2D:
+	## Panache de vapeur d'un geyser (vague 12) : volutes pâles superposées.
+	var key := "vapor_hd"
+	if _cache.has(key):
+		return _cache[key]
+	var im := _img(32, 40)
+	for e in [[16, 33, 9.5, 5.0, 0.34], [13, 25, 8.5, 6.0, 0.30],
+			[18, 17, 7.0, 5.5, 0.26], [16, 9, 5.0, 4.0, 0.22]]:
+		_aa_ellipse(im, e[0], e[1], e[2], e[3], Color(0.94, 0.96, 0.98, e[4]))
 	_cache[key] = _tex(im)
 	return _cache[key]
 
@@ -1181,6 +1275,45 @@ static func item(item_id: String, quality := -1) -> Texture2D:
 		Defs.APPAREL_CAP:
 			_aa_ellipse(im, 21, 22, 11.0, 8.0, Color("#6d4a2a"))
 			_aa_rrect(im, 16, 24, 18, 5, 2.0, Color("#4d321a"))
+		# --- vague 12 : minerais avancés, carburant et tissu
+		Defs.COMPONENT:
+			_aa_rrect(im, 9, 12, 26, 20, 2.5, Color("#2e3a30"))
+			_aa_rrect(im, 11, 14, 22, 16, 2.0, Color("#3e6a48"))
+			for px in [15.0, 22.0, 29.0]:
+				_aa_rrect(im, px - 2.0, 15, 4, 14, 0.7, Color("#c8a84e"))
+			_aa_circle(im, 13, 16, 1.6, Color("#e8d890"))
+			_aa_circle(im, 31, 28, 1.6, Color("#e8d890"))
+		Defs.GOLD:
+			for g in [[14, 26, 9, 6], [24, 26, 9, 6], [19, 18, 10, 6]]:
+				_aa_rrect(im, g[0], g[1], g[2], g[3], 1.5, Color("#b8860b"))
+				_aa_rrect(im, g[0] + 1, g[1] + 1, g[2] - 2, 2.5, 0.8, Color("#f0d060"))
+		Defs.JADE:
+			_aa_ellipse(im, 22, 23, 11.0, 9.0, Color("#1e5a48"))
+			_aa_ellipse(im, 21, 21, 8.0, 6.0, Color("#4aa88a"))
+			_aa_ellipse(im, 19, 18, 3.6, 2.6, Color("#9ce0c8"))
+			_aa_capsule(im, Vector2(18, 19), Vector2(24, 26), 0.7, Color(0.85, 1.0, 0.95, 0.6))
+		Defs.PLASTEEL:
+			for b in [[9, 24, 22, 8, Color("#8aa0b4"), Color("#d8e8f4")],
+					[14, 15, 21, 8, Color("#a8bccc"), Color("#eef8ff")]]:
+				_aa_rrect(im, b[0], b[1], b[2], b[3], 2.0, b[4])
+				_aa_rrect(im, b[0] + 1, b[1] + 1, b[2] - 2, 3.0, 1.0, b[5])
+		Defs.URANIUM:
+			_aa_rrect(im, 12, 18, 20, 12, 2.0, Color("#3e6a2a"))
+			_aa_rrect(im, 13, 19, 18, 9, 1.5, Color("#7ac04a"))
+			_aa_capsule(im, Vector2(16, 23), Vector2(28, 23), 1.0, Color("#c8f090"))
+			_aa_circle(im, 24, 23, 3.2, Color("#2e2e1e"))
+			_aa_circle(im, 24, 23, 1.8, Color("#a8f070"))
+		Defs.CHEMFUEL:
+			_aa_rrect(im, 12, 12, 20, 24, 3.0, Color("#7a3a1e"))
+			_aa_rrect(im, 14, 14, 16, 20, 2.0, Color("#c86a3a"))
+			_aa_capsule(im, Vector2(22, 17), Vector2(22, 30), 1.4, Color("#f0a060"))
+			_aa_rrect(im, 18, 8, 8, 5, 1.2, Color("#4a4a4a"))
+		Defs.CLOTH:
+			_aa_rrect(im, 8, 16, 28, 14, 4.0, Color("#b8ae98"))
+			_aa_rrect(im, 10, 18, 24, 10, 3.0, Color("#e8e0cc"))
+			for cx in [15.0, 21.0, 27.0]:
+				_aa_capsule(im, Vector2(cx, 18), Vector2(cx, 28), 0.6, Color("#c8bea8"))
+			_aa_circle(im, 22, 23, 3.0, Color("#d8d0b8"))
 		_:
 			im.fill(Color.MAGENTA)
 

@@ -158,6 +158,14 @@ const MILK := "milk"         # vague 6 : production animale
 const WOOL := "wool"
 const EGG := "egg"
 const LEATHER := "leather"
+# --- vague 12 : minerais avancés, tissu de coton et carburant
+const COMPONENT := "component"
+const GOLD := "gold"
+const JADE := "jade"
+const PLASTEEL := "plasteel"
+const URANIUM := "uranium"
+const CHEMFUEL := "chemfuel"
+const CLOTH := "cloth"
 
 ## cat: ressource | food | meal | med | money. nutrition: remplissage de faim
 ## (0..1) si nourriture. rot_days: jours de fraîcheur avant pourrissement.
@@ -173,6 +181,14 @@ const ITEMS := {
 	WOOL: {"name": "Laine", "c": Color("#e8e4da"), "stack": 75, "cat": "res", "value": 3.0},
 	EGG: {"name": "Œufs", "c": Color("#efe6c8"), "stack": 75, "cat": "food", "nut": 0.10, "raw": true, "rot_days": 12, "value": 2.8},
 	LEATHER: {"name": "Cuir", "c": Color("#a8815a"), "stack": 75, "cat": "res", "value": 2.6},
+	CLOTH: {"name": "Tissu de coton", "c": Color("#c8bea8"), "stack": 75, "cat": "res", "value": 3.0},
+	# --- vague 12 : minerais avancés & carburant
+	COMPONENT: {"name": "Composant", "c": Color("#c8a84e"), "stack": 75, "cat": "res", "value": 12.0},
+	GOLD: {"name": "Or", "c": Color("#e8c84a"), "stack": 75, "cat": "res", "value": 8.0},
+	JADE: {"name": "Jade", "c": Color("#4aa88a"), "stack": 75, "cat": "res", "value": 9.0},
+	PLASTEEL: {"name": "Plasteel", "c": Color("#c8d8e8"), "stack": 75, "cat": "res", "value": 10.0},
+	URANIUM: {"name": "Uranium", "c": Color("#7ac04a"), "stack": 75, "cat": "res", "value": 14.0},
+	CHEMFUEL: {"name": "Carburant chimique", "c": Color("#c86a3a"), "stack": 75, "cat": "res", "value": 4.0},
 	RICE: {"name": "Riz cru", "c": Color("#d8c27a"), "stack": 75, "cat": "food", "nut": 0.10, "raw": true, "rot_days": 30, "value": 1.8},
 	POTATO: {"name": "Pomme de terre", "c": Color("#c9a874"), "stack": 75, "cat": "food", "nut": 0.11, "raw": true, "rot_days": 30, "value": 1.7},
 	CORN: {"name": "Maïs", "c": Color("#e2c465"), "stack": 75, "cat": "food", "nut": 0.12, "raw": true, "rot_days": 45, "value": 1.6},
@@ -295,6 +311,7 @@ const P_RICE := "rice"
 const P_POTATO_PLANT := "potato_plant"
 const P_CORN_PLANT := "corn_plant"
 const P_HEAL := "healroot"
+const P_COTTON := "cotton"   # vague 12 : culture de coton -> tissu
 
 ## kind: grass | tree | bush | crop | wild. days: jours pour croissance complète.
 ## yield: objets récoltés à maturité. blocks: bloque le passage.
@@ -308,6 +325,7 @@ const PLANTS := {
 	P_POTATO_PLANT: {"name": "Pomme de terre", "kind": "crop", "days": 5.5, "yield": {POTATO: 9}, "blocks": false, "locked_node": "potato_cultivation"},
 	P_CORN_PLANT: {"name": "Maïs", "kind": "crop", "days": 8.0, "yield": {CORN: 12}, "blocks": false, "locked_node": "corn_cultivation"},
 	P_HEAL: {"name": "Guimauve", "kind": "wild", "days": 10.0, "yield": {MED: 2}, "blocks": false, "regrow": true},
+	P_COTTON: {"name": "Coton", "kind": "crop", "days": 7.0, "yield": {CLOTH: 6}, "blocks": false, "locked_node": "cotton_cultivation"},
 }
 
 # ---------------------------------------------------------------- bâtiments
@@ -341,6 +359,14 @@ const B_FENCE := "fence"           # vague 6 : enclos
 const B_FENCE_GATE := "fence_gate"
 const B_HIVE := "hive"              # vague 7 : ruche d'insectes
 const B_SCULPTURE := "sculpture"    # vague 9 : sculpture décorative (beauté)
+# --- vague 12 : minage profond, géothermie et hydraulique
+const B_GROUND_SCANNER := "ground_scanner"
+const B_DEEP_DRILL := "deep_drill"
+const B_LONG_SCANNER := "long_scanner"
+const B_MOISTURE_PUMP := "moisture_pump"
+const B_BRIDGE := "bridge"
+const B_WATERMILL := "watermill"
+const B_STEAM_TURBINE := "steam_turbine"
 const BIONIC_PART := "bionic_part"
 const APPAREL_SHIRT := "item_shirt_cloth"
 const APPAREL_PANTS := "item_pants_cloth"
@@ -416,6 +442,30 @@ const BUILDINGS := {
 	B_SCULPTURE: {"name": "Sculpture", "cat": "mobilier", "hp": 110, "blocks": false,
 		"work": 550, "cost": {STONE: 12, WOOD: 8}, "qualifiable": true, "beauty": 18.0,
 		"c": Color("#c8bea8")},
+	# --- vague 12 : minage profond, géothermie et hydraulique.
+	#     scan_ground/scan_long/drill/moisture/watermill/geothermal : marqueurs
+	#     de comportement lus par Game._deep_tick et PowerGrid.
+	B_GROUND_SCANNER: {"name": "Scanner géologique", "cat": "structure", "hp": 100, "blocks": true,
+		"work": 700, "cost": {STEEL: 30, COMPONENT: 4}, "power": {"consume": 120, "scan_ground": true},
+		"c": Color("#6a8aa8"), "locked_node": "deep_mining"},
+	B_DEEP_DRILL: {"name": "Foreuse profonde", "cat": "structure", "hp": 140, "blocks": true,
+		"work": 900, "cost": {STEEL: 50, COMPONENT: 6}, "power": {"consume": 200, "drill": true},
+		"c": Color("#a8845a"), "locked_node": "deep_mining"},
+	B_LONG_SCANNER: {"name": "Scanner longue portée", "cat": "structure", "hp": 100, "blocks": true,
+		"work": 800, "cost": {STEEL: 40, COMPONENT: 6}, "power": {"consume": 150, "scan_long": true},
+		"c": Color("#5a7ac8"), "locked_node": "advanced_minerals"},
+	B_MOISTURE_PUMP: {"name": "Pompe à humidité", "cat": "structure", "hp": 90, "blocks": true,
+		"work": 700, "cost": {STEEL: 30, COMPONENT: 3}, "power": {"consume": 100, "moisture": true},
+		"c": Color("#5aa89a"), "locked_node": "hydraulics"},
+	B_BRIDGE: {"name": "Pont", "cat": "structure", "hp": 100, "blocks": false,
+		"bridge": true, "work": 240, "cost": {WOOD: 4}, "c": Color("#9a713d"),
+		"locked_node": "hydraulics"},
+	B_WATERMILL: {"name": "Moulin à eau", "cat": "structure", "hp": 120, "blocks": true,
+		"work": 900, "cost": {STEEL: 35, WOOD: 20}, "power": {"produce": 600, "watermill": true},
+		"c": Color("#8aa8c8"), "locked_node": "hydraulics"},
+	B_STEAM_TURBINE: {"name": "Turbine géothermique", "cat": "structure", "hp": 160, "blocks": true,
+		"work": 1000, "cost": {STEEL: 60, COMPONENT: 8}, "power": {"produce": 1200, "geothermal": true},
+		"c": Color("#d8b06a"), "locked_node": "geothermal_energy"},
 }
 
 ## Butin possible d'un sarcophage fouillé (chance indépendante par entrée).
@@ -437,6 +487,8 @@ const BUILD_MENU := [
 	{"label": "Production", "items": [B_RESEARCH]},
 	{"label": "Électricité", "items": [B_CABLE, B_GENERATOR, B_WIND, B_BATTERY, B_HEATER,
 		B_COOLER, B_FRIDGE, B_TURRET, B_HYDRO]},
+	{"label": "Minage & Énergie", "items": [B_GROUND_SCANNER, B_DEEP_DRILL, B_LONG_SCANNER,
+		B_STEAM_TURBINE, B_WATERMILL, B_MOISTURE_PUMP, B_BRIDGE]},
 ]
 
 # ---------------------------------------------------------------- compétences & métiers
@@ -477,6 +529,7 @@ const WORK_RESEARCH := "researching"
 const WORK_FIREFIGHT := "firefighting"
 const WORK_ANIMALS := "handling"
 const WORK_CLEAN := "cleaning"   # vague 11 : nettoyage des saletés
+const WORK_DRILL := "deep_drilling"   # vague 12 : forage à la foreuse profonde
 
 const WORKS := {
 	WORK_DEFENSE: {"name": "Défense", "skill": SK_MELEE},
@@ -488,6 +541,7 @@ const WORKS := {
 	WORK_GROW: {"name": "Agriculture", "skill": SK_PLANT},
 	WORK_CUT: {"name": "Coupe", "skill": SK_PLANT},
 	WORK_MINE: {"name": "Minage", "skill": SK_MINE},
+	WORK_DRILL: {"name": "Forage profond", "skill": SK_MINE},
 	WORK_COOK: {"name": "Cuisine", "skill": SK_COOK},
 	WORK_RESEARCH: {"name": "Recherche", "skill": SK_INTELLECT},
 	WORK_CRAFT: {"name": "Fabrication", "skill": SK_BUILD},
@@ -498,7 +552,7 @@ const WORKS := {
 ## Ordre de vérification : la défense passe en premier à priorité égale, et
 ## la lutte anti-incendie avant tout le reste (comme RimWorld).
 const WORK_ORDER := [WORK_DEFENSE, WORK_DOCTOR, WORK_FIREFIGHT, WORK_HAUL, WORK_CLEAN,
-	WORK_BUILD, WORK_GROW, WORK_CUT, WORK_MINE, WORK_COOK, WORK_RESEARCH, WORK_CRAFT,
+	WORK_BUILD, WORK_GROW, WORK_CUT, WORK_MINE, WORK_DRILL, WORK_COOK, WORK_RESEARCH, WORK_CRAFT,
 	WORK_HUNT, WORK_ANIMALS]
 
 # ---------------------------------------------------------------- recettes (bills)
@@ -544,6 +598,10 @@ const RECIPES := {
 		"work": 500.0, "in": {LEATHER: 5}, "out": {APPAREL_CAP: 1}},
 	"tailor_vest": {"name": "Veste en cuir", "bench": B_TABLE, "skill": SK_BUILD, "qualifiable": true,
 		"work": 900.0, "in": {LEATHER: 10}, "out": {APPAREL_VEST: 1}},
+	"tailor_shirt_cloth": {"name": "Tunique en coton", "bench": B_TABLE, "skill": SK_BUILD, "qualifiable": true,
+		"work": 600.0, "in": {CLOTH: 6}, "out": {APPAREL_SHIRT: 1}, "requires": "cotton_cultivation"},
+	"tailor_pants_cloth": {"name": "Pantalon en coton", "bench": B_TABLE, "skill": SK_BUILD, "qualifiable": true,
+		"work": 550.0, "in": {CLOTH: 5}, "out": {APPAREL_PANTS: 1}, "requires": "cotton_cultivation"},
 	"craft_bionic": {"name": "Prothèse bionique", "bench": B_TABLE, "skill": SK_INTELLECT,
 		"work": 1600.0, "in": {STEEL: 25, MED2: 1}, "out": {BIONIC_PART: 1}, "requires": "industrial_medicine"},
 }
@@ -567,6 +625,8 @@ const RESEARCH_TREE := {
 		"requires": ["potato_cultivation"], "desc": "Culture lente mais généreuse."},
 	"fertilization": {"name": "Fertilisation", "branch": "Agriculture", "cost": 2400,
 		"requires": ["corn_cultivation"], "desc": "Les cultures poussent 15 % plus vite."},
+	"cotton_cultivation": {"name": "Coton", "branch": "Agriculture", "cost": 1000,
+		"requires": ["potato_cultivation"], "desc": "Coton : tissu pour la couture."},
 	# Médecine
 	"bandage_making": {"name": "Pansements", "branch": "Médecine", "cost": 1000,
 		"desc": "Bandages de fortune : soins à 42 PV."},
@@ -591,6 +651,13 @@ const RESEARCH_TREE := {
 	# Construction (vague 11)
 	"flooring": {"name": "Revêtements de sol", "branch": "Construction", "cost": 400,
 		"desc": "Tôle métallique et moquette."},
+	"hydraulics": {"name": "Hydraulique", "branch": "Construction", "cost": 1600,
+		"requires": ["flooring"], "desc": "Ponts, moulin à eau et pompe à humidité."},
+	# Minage profond (vague 12)
+	"deep_mining": {"name": "Minage profond", "branch": "Minage", "cost": 2000,
+		"requires": ["basic_electricity"], "desc": "Scanner géologique et foreuse profonde."},
+	"advanced_minerals": {"name": "Minerais avancés", "branch": "Minage", "cost": 3200,
+		"requires": ["deep_mining"], "desc": "Scanner longue portée : or, jade, plasteel, uranium."},
 	# Commerce
 	"trade_negotiation": {"name": "Négociation", "branch": "Commerce", "cost": 1200,
 		"desc": "Meilleurs prix avec les caravanes (±10 %)."},
@@ -607,7 +674,20 @@ const RESEARCH_TREE := {
 		"requires": ["batteries"], "desc": "Tourelles automatiques (vague 5)."},
 	"hydroponics": {"name": "Hydroponie", "branch": "Électricité", "cost": 5200,
 		"requires": ["refrigeration"], "desc": "Cultures hors-sol (vague 5)."},
+	"geothermal_energy": {"name": "Géothermie", "branch": "Électricité", "cost": 3000,
+		"requires": ["basic_electricity"], "desc": "Turbine sur geyser : électricité sans carburant."},
 }
+
+## Minerais des filons profonds (vague 12) et leur poids de tirage à la
+## génération (acier plus fréquent, uranium plus rare).
+const DEEP_ORES := [
+	{"id": STEEL, "weight": 40},
+	{"id": COMPONENT, "weight": 20},
+	{"id": GOLD, "weight": 12},
+	{"id": JADE, "weight": 10},
+	{"id": PLASTEEL, "weight": 10},
+	{"id": URANIUM, "weight": 8},
+]
 
 # ---------------------------------------------------------------- factions
 ## goodwill : -100 (guerre) à +100 (alliée). Les raids viennent des factions

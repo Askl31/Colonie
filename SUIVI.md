@@ -18,15 +18,15 @@ développement.
 |---|---|---|
 | Monde & génération | **100 %** | ✅ carte procédurale, 5 biomes, saisons, météo, température, ruines, **structures complexes multi-tuiles (avant-poste verrouillé + coffre)**, carte du monde |
 | Colons & besoins | **100 %** | ✅ faim/sommeil/joie/humeur/compétences/passions, traits, backstories, relations, planning, âge, vêtements (chemise/pantalon/casquette/gilet pare-balles + Assign), hypothermie/coup de chaleur, **grippe saisonnière, prothèses bioniques** |
-| Travail & métiers | **100 %** | ✅ 13 métiers (dont Recherche, Fabrication, Lutte anti-incendie, Animaux), désignations, réservations, planning par colon, bills de production (dont couture & prothèse bionique), ravitaillement élec automatique (bois/munitions), restrictions de zones par colon, onglet Animaux, onglet Tenues (Assign) |
-| Construction | **100 %** | ✅ 26 bâtiments (dont 11 électriques + clôture/porte de clôture + **sculpture qualifiable**) + plans, **qualité & beauté des meubles**, **serrures de portes (verrouillage joueur & complexe verrouillé)**, lit de prison, blackout/batteries/court-circuit |
+| Travail & métiers | **100 %** | ✅ 14 métiers (dont Recherche, Fabrication, Lutte anti-incendie, Animaux, **Forage profond**), désignations, réservations, planning par colon, bills de production (dont couture & prothèse bionique), ravitaillement élec automatique (bois/munitions), restrictions de zones par colon, onglet Animaux, onglet Tenues (Assign) |
+| Construction | **100 %** | ✅ 34 bâtiments construisibles (dont 11 électriques + clôture/porte de clôture + **sculpture qualifiable** + scanner géologique/foreuse/scanner longue portée/pompe/turbine/moulin/pont) + plans, **qualité & beauté des meubles**, **serrures de portes (verrouillage joueur & complexe verrouillé)**, lit de prison, blackout/batteries/court-circuit |
 | Agriculture & cuisine | **100 %** | ✅ riz, pomme de terre, maïs, baies, guimauve, cuisine (dont repas fins/somptueux), péremption (ralentie ×10 par frigo), intoxication alimentaire, hydroponie hors-sol ×1.5, **serres chauffées (×1.35 sous abri chauffé/éclairé, gel hivernal ×0.25 dehors)** |
 | Animaux | **100 %** | ✅ 15 espèces par biome, pâture/faim, prédation, bêtes enragées, apprivoisement, dressage (obéissance/garde), production (lait/laine/œufs + cuir), reproduction, enclos & clôtures, câlins, achat aux caravanes |
 | Combat & menaces | **100 %** | ✅ mêlée, armes à distance (LOS/couverture/munitions), **draft individuel ou multiple (Maj+Clic / escouade)**, raids variés (assaut, tireurs d'élite, sapeurs explosifs, sièges au mortier, pods de largage), factions, renforts alliés, médecine, dégâts localisés, incendies/pompiers, tourelles, chiens/loups/ours de garde, prisonniers complets, infestations d'insectes, mécanoïdes, anciens dangers |
-| Économie & progression | **100 %** | ✅ argent, commerce (caravanes + bétail + orbital + bioniques/tenues), recherche (22 nœuds, 7 branches), bills/qualité, **artisanat avancé (sculpture, couture, prothèse bionique, beauté des salles)**, factions (4), quêtes (4 types), carte du monde, caravanes du joueur, avant-postes |
+| Économie & progression | **100 %** | ✅ argent, commerce (caravanes + bétail + orbital + bioniques/tenues), recherche (28 nœuds, 9 branches), bills/qualité, **artisanat avancé (sculpture, couture, prothèse bionique, beauté des salles)**, factions (4), quêtes (4 types), carte du monde, caravanes du joueur, avant-postes |
 | Interface | **100 %** | ✅ HUD RimWorld complet, alertes cliquables (incendie, panne de courant, bêtes enragées, infestation), barre de mobilisation (individuelle & escouade), inventaire, onglets Planning/Animaux/Accès/Recherche/Factions/Quêtes/Monde/Tenues/Historique/Stats, filtres de recherche, arborescence priorités par colon, inspecteur (prothèse bionique, qualité/beauté, verrou de porte), menu système + Options, aperçu réseau élec (P) |
-| **Vagues 0–11 (hors DLC)** | **100 %** | vagues 0 à 11 complètes — implémentées et testées (save v14) |
-| **Vagues 12–15 (prévues)** | **0 %** | écarts restants vs RimWorld Wiki (analyse déc. 2026), listés 🔴 ci-dessous et détaillés dans [PLAN.md](PLAN.md) « Vagues 12–15 — PRÉVUES » |
+| **Vagues 0–12 (hors DLC)** | **100 %** | vagues 0 à 12 complètes — implémentées et testées (save v15) |
+| **Vagues 13–15 (prévues)** | **0 %** | écarts restants vs RimWorld Wiki (analyse déc. 2026), listés 🔴 ci-dessous et détaillés dans [PLAN.md](PLAN.md) « Vagues 12–15 — PRÉVUES » |
 
 ---
 
@@ -64,7 +64,7 @@ développement.
   mission commerciale / fouille / assaut), fondation d'avant-postes à rente
   d'argent ; panneau plein écran (touche M ou onglet Monde)
 - ✅ **Structures complexes multi-tuiles (vague 10)** : avant-poste ancien 9×7 multi-pièces (salle d'entrée avec table, sculpture et batterie, salle forte séparée avec porte verrouillée et sarcophage ancien), butin (acier, médecine avancée, prothèse bionique, munitions), génération déterministe à distance du départ (`complex_sites`)
-- 🔴 **Prévu vague 12** : relief/collines (coût de déplacement, bonus défense), geysers de vapeur + générateur géothermique, **moisture pump** (assèche marais/eau peu profonde), **ponts** & moulin à eau, **minage profond** (foreuse + ground/long-range scanners, filons cachés) avec minerais avancés (composant, or, jade, plasteel, uranium, chemfuel), routes & landmarks sur la carte du monde
+- ✅ **Minage profond & géothermie (vague 12)** : **filons cachés** sous les montagnes (composant, or, jade, plasteel, uranium, acier), **scanner géologique** (révèle les filons dans son rayon), **foreuse profonde** (métier Forage profond, extraction d'un minerai par cycle), **scanner longue portée** (gisements miniers sur la carte du monde) ; **geysers de vapeur** + **turbine géothermique** (électricité sans carburant) ; **pompe à humidité** (assèche eau et marais), **ponts** franchissables et **moulin à eau** (électricité au bord de l'eau). *(Routes & landmarks reportés à la vague 15.)*
 
 ## 2. Colons & besoins
 
@@ -118,9 +118,10 @@ développement.
 
 ## 3. Travail & métiers
 
-- ✅ **13 métiers** avec priorités manuelles 1→4 (table façon onglet Travail), dont
+- ✅ **14 métiers** avec priorités manuelles 1→4 (table façon onglet Travail), dont
   **Recherche**, **Fabrication** (vague 3), **Lutte anti-incendie** (vague 4,
-  priorité 1 par défaut) et **Animaux** (vague 6 : apprivoisement, dressage, traite/tonte/œufs, abattage)
+  priorité 1 par défaut), **Animaux** (vague 6 : apprivoisement, dressage,
+  traite/tonte/œufs, abattage) et **Forage profond** (vague 12)
 - ✅ **Restrictions de zones (vague 6)** : `allowed_zones` par colon (onglet Accès) — le cerveau (`JobBoard`) filtre les chantiers hors zone
 - ✅ **Onglet Animaux (vague 6)** : liste du bétail apprivoisé, santé, faim, dressage, gestation, actions Abattre/Relâcher
 - ✅ **Onglet Tenues / Assign (vague 8 & 9)** : uniformes configurables (pièces requises, équiper depuis le stock, matrice colons × tenues)
@@ -175,7 +176,7 @@ développement.
 - ✅ **Meubles de qualité, sculpture & beauté des salles (vague 9)** : lits, tables, tabourets, billard, échiquier, TV et **sculpture** (`B_SCULPTURE`, `beauty: 18`) portent une qualité Médiocre→Légendaire, PV modulés et score de beauté (`beauty_around`, pensée `beautiful_room` ≥ 12)
 - ✅ **Serrures de portes (vague 9)** : verrouillage/déverrouillage joueur depuis l'inspecteur sur les portes (`Door`/`AutoDoor`, blocage A* et passage) et portes verrouillées dans les complexes anciens
 - ✅ **Sols & salles (vague 11)** : **sols construisibles** (plancher bois, dalles de pierre, tôle, moquette : chantiers avec livraison, coût de déplacement, beauté, propreté, bloquent les cultures, démolition remboursée) et **salles** avec rôles (chambre, dortoir, salle à manger, cuisine, hôpital, labo…) et stats (propreté, richesse, beauté, espace, impressivité), panneau d'inspection de salle
-- 🔴 **Prévu vague 12** : foreuse profonde + scanners minéraux + long-range scanner, moisture pump, pont, moulin à eau, générateur géothermique (geysers), nouveaux minerais (composant, or, jade, plasteel, uranium, chemfuel)
+- ✅ **Minage profond & énergie (vague 12)** : foreuse profonde + scanner géologique + scanner longue portée, pompe à humidité, pont, moulin à eau, turbine géothermique (geysers), nouveaux minerais (composant, or, jade, plasteel, uranium, carburant chimique)
 - 🔴 **Prévu vague 13** : **pièges IED** (incendiary/EMP/firefoam/antigrain/smoke), **mortier joueur** (obusiers HE/incendiary/smoke, tir sans ligne de vue), **firefoam popper**, **console de comms**
 - 🔴 **Prévu vagues 12/14** : production avancée — boucherie, tailleur de pierre, machining table (composants), forge/smelter (recyclage des scories), brasserie, labo de drogues, cuisinière électrique, distributeur de nutrient paste ; **étagères** (3 piles/tuile) ; bâtiments **minifiables** (démontage → réinstallation) ; textiles (culture de **coton** → tissu, tissus synthétiques)
 
@@ -199,7 +200,7 @@ développement.
   dessus croît ×1.5 en fertilité hors-sol 1.2, insensible au sol sous-jacent
   (peindre une zone de culture sur le bassin) ; verrouillé par la recherche
 - ✅ **Serres chauffées (vague 9)** : culture protégée sous abri fermé avec chauffage ou lampe allumée (`is_greenhouse_tile` → croissance ×1.35) ; gel hivernal extérieur ralenti à ×0.25 sans serre
-- 🔴 **Prévu vague 12** : culture de **coton** (plante → tissu pour la couture)
+- ✅ **Culture de coton (vague 12)** : zone de culture après la recherche « Coton » ; la récolte donne du **tissu**, utilisé pour coudre tunique et pantalon en coton
 
 ## 6. Animaux
 
@@ -275,9 +276,9 @@ développement.
 - ✅ **Marchand orbital** : recherche « Balise orbitale » + 100 argent →
   pod de largage près du camp ~1 jour plus tard (argent, acier, médecine
   propre, munitions)
-- ✅ **Recherche** : arbre de **22 nœuds en 7 branches** (Cuisine,
-  Agriculture, Médecine, Armes, Loisir, Commerce, Électricité — cette
-  dernière ouvre la catégorie Électricité de l'Architecte, vague 5) ; banc de
+- ✅ **Recherche** : arbre de **28 nœuds en 9 branches** (Cuisine,
+  Agriculture, Médecine, Armes, Loisir, Construction, Commerce, Électricité,
+  Minage — Électricité ouvre la catégorie du même nom de l'Architecte, vague 5) ; banc de
   recherche (30 bois, 10 pierre),
   métier Recherche (compétence Intellect), sélection d'un projet, barre de
   progression, déverrouillage des recettes, bâtiments et cultures
@@ -434,8 +435,10 @@ développement.
 | 16 — Documentation vagues 11–15 (analyse RimWorld Wiki) | PLAN.md : section « Vagues 11–15 — PRÉVUES » (plan détaillé vague 11, fiches 12–15, saves v14–v18 prévues) ; SUIVI.md : écarts 🔴 listés par domaine ; README.md : pistes d'extension mises à jour. Aucun code modifié | Documents à jour, tests inchangés (32 au vert, save v13) |
 | 15 — Médecine, Artisanat, Serres, Complexes & HUD unifié (vagues 9 & 10) | **Audit zéro-fuite & débugger** (correction des `HBoxContainer` orphelins dans `hud.gd`, cache de connectivité O(1) `_recompute_regions`/`Building.lock_epoch` + `mark_unreachable` sur `source`/`stand`, 0 avertissement/fuite Godot) ; **Vague 9** : grippe saisonnière (`flu`), prothèses bioniques (`BIONIC_PART`, +15 % mobilité/manip/vue, bouton inspecteur), couture (chemise/pantalon/casquette/gilet) + équipement auto depuis le stock, meubles qualifiables + sculpture (`B_SCULPTURE`, beauté `beauty_around`, pensée `beautiful_room`), serrures de portes (`locked` bloquant A*), serres chauffées ×1,35 vs gel ×0,25 ; **Vague 10** : complexe ancien multi-tuiles 9×7 (`complex_sites` : salle d'entrée + salle forte verrouillée + butin), sélection & draft multiple d'escouade (`Maj+Clic`, `selected_pawns`, `draft_squad_order`, formation) ; **Refonte HUD bas** : barre unique `bottom_bar` sans chevauchement (`tab_dock` + `time_panel` 2 lignes), grille Architecte multi-lignes (`HFlowContainer`), ressource `Argent`, échelle `Douleur` corrigée ; saves **v12/v13** + migrations, `test_wave9` & `test_wave10` | **32 tests + `analyze`/`analyze_hud` + `main` au vert, 0 warning/leak** |
 
-## Feuille de route vagues 0–11 terminée ✅ — vagues 12–15 documentées 📋
+| 18 — Vague 12 : minage profond, géothermie & hydraulique | **Définitions** : `COMPONENT/GOLD/JADE/PLASTEEL/URANIUM/CHEMFUEL/CLOTH`, culture `P_COTTON` (nœud `cotton_cultivation`), 7 bâtiments (`B_GROUND_SCANNER`, `B_DEEP_DRILL`, `B_LONG_SCANNER`, `B_MOISTURE_PUMP`, `B_BRIDGE`, `B_WATERMILL`, `B_STEAM_TURBINE`), catégorie Architecte « Minage & Énergie », nœuds recherche `deep_mining`/`advanced_minerals`/`geothermal_energy`/`hydraulics`, métier `WORK_DRILL` ; **monde** `GWorld.deep` (filons `{id, qty, revealed}`) et `GWorld.geysers` générés dans les montagnes, `reveal_deep_near`/`drain_near`, ponts franchissables (`walkable`/`move_cost`/régions) ; **jobs** forage (`JobBoard._deep_drill`, `Pawn._deep_drill_work_tick`) ; **systèmes** `Game._deep_tick` (scanner, pompe, long-range scanner), `PowerGrid.unit_output` (turbine sur geyser 1200 W, moulin 600 W près de l'eau), gisements miniers de la carte du monde ; **rendu** textures des 7 bâtiments + items + `TexGen.vapor` + panaches de geyser + marqueur de filon ; **UI** zones coton, inspection (filon, geyser, rayons) ; `SaveLoad.VERSION := 15` + migration v14 (deep/geysers par défaut) | **34 tests** (`test_deepmining` + les 33 existants) ; `smoke` au vert (proche du seuil de 20 s sur la machine de dev, variable selon la charge) |
 
-Toutes les vagues 0 à 11 définies dans [PLAN.md](PLAN.md) sont implémentées et couvertes par les 33 tests automatisés (`smoke`, `test_*` dont `test_wave11`), `analyze`/`analyze_hud` et l'audit zéro-fuite (**save v14**).
+## Feuille de route vagues 0–12 terminée ✅ — vagues 13–15 documentées 📋
 
-Les **vagues 12 à 15** (écarts restants vs le RimWorld Wiki pour le jeu de base, hors DLC) sont **documentées mais non commencées** : voir les entrées 🔴 ci-dessus et la section « Vagues 12–15 — PRÉVUES » de [PLAN.md](PLAN.md). Les seuls éléments volontairement exclus restent les extensions DLC (🚫).
+Toutes les vagues 0 à 12 définies dans [PLAN.md](PLAN.md) sont implémentées et couvertes par les 34 tests automatisés (`smoke`, `test_*` dont `test_wave11` et `test_deepmining`), `analyze`/`analyze_hud` et l'audit zéro-fuite (**save v15**).
+
+Les **vagues 13 à 15** (écarts restants vs le RimWorld Wiki pour le jeu de base, hors DLC) sont **documentées mais non commencées** : voir les entrées 🔴 ci-dessus et la section « Vagues 12–15 — PRÉVUES » de [PLAN.md](PLAN.md). Les seuls éléments volontairement exclus restent les extensions DLC (🚫).

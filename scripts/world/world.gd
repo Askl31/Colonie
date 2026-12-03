@@ -33,6 +33,9 @@ var rooms: Dictionary[int, Room] = {}               # room_id -> Room
 var room_map := PackedInt32Array() # tile_idx -> room_id (0 = extérieur)
 var room_roles: Dictionary[int, String] = {}        # anchor (min idx de la salle) -> rôle
 var rooms_dirty := true
+# --- vague 12 : minage profond et géothermie
+var deep: Dictionary[int, Dictionary] = {}   # idx tuile -> {id: minerai, qty, revealed}
+var geysers: Dictionary[int, bool] = {}      # idx tuile -> true (geyser de vapeur)
 
 func setup() -> void:
 	terrain.resize(w * h)
@@ -279,8 +282,11 @@ func tick_items() -> void:
 func walkable(v: Vector2i) -> bool:
 	if not in_bounds(v):
 		return false
+	# vague 12 : un pont rend franchissable une tuile d'eau (lookup seulement
+	# sur les tuiles au coût nul — le chemin chaud terrestre reste inchangé)
 	if Defs.T[terrain[idx_of(v)]].cost <= 0.0:
-		return false
+		var pb: Building = buildings.get(idx_of(v))
+		return pb != null and not pb.blueprint and pb.def_id == Defs.B_BRIDGE
 	var b: Building = buildings.get(idx_of(v))
 	if b != null and not b.blueprint:
 		if b.def().get("door", false) and b.locked:
@@ -301,14 +307,19 @@ func _recompute_regions() -> void:
 	var walk := PackedByteArray()
 	walk.resize(total)
 	for i in total:
-		if Defs.T[terrain[i]].cost > 0.0:
-			var b: Building = buildings.get(i)
-			if b == null or b.blueprint:
+		if Defs.T[terrain[i]].cost <= 0.0:
+			# vague 12 : un pont rend franchissable une tuile d'eau
+			var pb: Building = buildings.get(i)
+			if pb != null and not pb.blueprint and pb.def_id == Defs.B_BRIDGE:
 				walk[i] = 1
-			elif b.def().get("door", false):
-				walk[i] = 0 if b.locked else 1
-			elif not b.def().blocks:
-				walk[i] = 1
+			continue
+		var b: Building = buildings.get(i)
+		if b == null or b.blueprint:
+			walk[i] = 1
+		elif b.def().get("door", false):
+			walk[i] = 0 if b.locked else 1
+		elif not b.def().blocks:
+			walk[i] = 1
 	var reg := 0
 	var queue := PackedInt32Array()
 	queue.resize(total)
@@ -376,6 +387,12 @@ func beauty_around(v: Vector2i, radius := 4) -> float:
 
 func move_cost(v: Vector2i) -> float:
 	var c: float = Defs.T[terrain[idx_of(v)]].cost
+	if c <= 0.0:
+		# vague 12 : le pont franchit l'eau au coût de la terre (lookup réservé
+		# aux tuiles d'eau : move_cost est appelé pour chaque nœud d'A*)
+		var bb: Building = buildings.get(idx_of(v))
+		if bb != null and not bb.blueprint and bb.def_id == Defs.B_BRIDGE:
+			return 1.0
 	var fl: int = floor_at(v)
 	if fl >= 0:
 		c *= float(Defs.FLOORS[fl].move_mult)   # vague 11 : sol lisse
@@ -567,6 +584,57 @@ func outdoor_beauty(v: Vector2i) -> float:
 		Defs.GRAVEL:
 			return -1.0
 	return 0.0
+
+# ------------------------------------------------------------- minage profond (vague 12)
+
+func deep_at(v: Vector2i) -> Dictionary:
+	return deep.get(idx_of(v), {})
+
+func geyser_at(v: Vector2i) -> bool:
+	return geysers.has(idx_of(v))
+
+func deep_ore_weighted(rng: RandomNumberGenerator) -> String:
+	## Minerai d'un nouveau filon, tiré selon Defs.DEEP_ORES.
+	var total := 0
+	for e in Defs.DEEP_ORES:
+		total += int(e.weight)
+	var roll := rng.randi_range(0, total - 1)
+	for e in Defs.DEEP_ORES:
+		roll -= int(e.weight)
+		if roll < 0:
+			return e.id
+	return Defs.STEEL
+
+func reveal_deep_near(center: Vector2i, radius: int) -> int:
+	## Révèle les filons cachés autour d'un scanner géologique. Renvoie le
+	## nombre de filons nouvellement révélés.
+	var n := 0
+	for idx in deep:
+		var d: Dictionary = deep[idx]
+		if d.get("revealed", false):
+			continue
+		if xy(idx).distance_to(center) <= float(radius):
+			d["revealed"] = true
+			dirty[idx] = true
+			n += 1
+	return n
+
+func drain_near(center: Vector2i, radius: int, limit := 1) -> int:
+	## Pompe à humidité : convertit jusqu'à `limit` tuiles d'eau/marais en
+	## terre autour du centre. Renvoie le nombre de tuiles asséchées.
+	var done := 0
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			if done >= limit:
+				return done
+			var v := center + Vector2i(dx, dy)
+			if not in_bounds(v):
+				continue
+			var t := t_at(v)
+			if (t == Defs.WATER or t == Defs.MARSH) and building_at(v) == null:
+				set_terrain(v, Defs.SOIL)
+				done += 1
+	return done
 
 # ------------------------------------------------------------- désignations
 

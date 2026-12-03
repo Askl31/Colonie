@@ -1,5 +1,7 @@
 class_name SaveLoad
 ## Sauvegarde/chargement binaire (FileAccess.store_var) de tout l'état de partie.
+## VERSION 15 : minage profond (filons cachés, foreuse, scanners), géothermie
+## (geysers), ponts et moulin à eau (vague 12).
 ## VERSION 14 : sols construisibles, saleté, salles (rôles) et besoins
 ## d'environnement (vague 11).
 ## VERSION 13 : structures complexes multi-tuiles (complex_sites).
@@ -17,7 +19,7 @@ class_name SaveLoad
 
 const PATH := "user://colonie.save"
 const SAVES_DIR := "user://saves"
-const VERSION := 14
+const VERSION := 15
 
 static func slot_path(save_name: String) -> String:
 	var clean := ""
@@ -114,6 +116,8 @@ static func save_game(path := PATH, label := "") -> bool:
 		"floor_plans": w.floor_plans.duplicate(),
 		"filth": w.filth.duplicate(),
 		"room_roles": w.room_roles.duplicate(),
+		"deep": w.deep.duplicate(true),           # vague 12
+		"geysers": w.geysers.duplicate(),         # vague 12
 		"plants": plants,
 		"buildings": buildings,
 		"items": items,
@@ -230,7 +234,7 @@ static func restore_pawn(pd: Dictionary, ver := VERSION) -> Pawn:
 			p.skills[sk]["passion"] = 0
 	# métiers apparus avec les vagues 3-6 et 11 : priorité par défaut
 	for wk in [Defs.WORK_RESEARCH, Defs.WORK_CRAFT, Defs.WORK_FIREFIGHT, Defs.WORK_ANIMALS,
-			Defs.WORK_CLEAN]:
+			Defs.WORK_CLEAN, Defs.WORK_DRILL]:
 		if not p.priorities.has(wk):
 			p.priorities[wk] = 1 if wk == Defs.WORK_FIREFIGHT else 3
 	p.allowed_zones.assign(pd.get("allowed_zones", []))
@@ -284,6 +288,8 @@ static func load_game(path := PATH) -> bool:
 	w.floor_plans.assign(data.get("floor_plans", {}))
 	w.filth.assign(data.get("filth", {}))
 	w.room_roles.assign(data.get("room_roles", {}))
+	w.deep.assign(data.get("deep", {}))       # vague 12 (v14 et avant : vide)
+	w.geysers.assign(data.get("geysers", {}))
 	w.rooms_dirty = true
 	for e in data["plants"]:
 		var p := Plant.new()

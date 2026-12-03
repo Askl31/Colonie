@@ -67,6 +67,11 @@ static func _water(world: GWorld, rng: RandomNumberGenerator, b: Dictionary) -> 
 static func _mountains(world: GWorld, rng: RandomNumberGenerator, b: Dictionary) -> void:
 	var n := _noise(rng.randi(), 0.045, 3)
 	var ore_n := _noise(rng.randi(), 0.09, 2)
+	# RNG local (vague 12) : filons et geysers ne consomment pas le flux
+	# principal — la carte de base reste identique à celle des vagues < 12.
+	var orng := RandomNumberGenerator.new()
+	orng.seed = hash("deep|%d" % rng.seed)
+	var mountain_tiles: Array[Vector2i] = []
 	for y in range(2, world.h - 2):
 		for x in range(2, world.w - 2):
 			var v := Vector2i(x, y)
@@ -74,6 +79,7 @@ static func _mountains(world: GWorld, rng: RandomNumberGenerator, b: Dictionary)
 				continue
 			var nv := n.get_noise_2d(x, y)
 			if nv > b.rock:
+				mountain_tiles.append(v)
 				# toute tuile de montagne porte une roche (minerai d'acier
 				# quand le bruit de minerai est assez haut)
 				var def_id := Defs.ROCK
@@ -82,6 +88,24 @@ static func _mountains(world: GWorld, rng: RandomNumberGenerator, b: Dictionary)
 				world.add_building(v, def_id, false, true)
 				if rng.randf() < 0.4:
 					world.set_terrain(v, Defs.GRAVEL)
+				# --- vague 12 : filon profond caché sous la roche
+				if orng.randf() < 0.08:
+					world.deep[world.idx_of(v)] = {"id": world.deep_ore_weighted(orng),
+						"qty": orng.randi_range(20, 60), "revealed": false}
+	# --- vague 12 : geysers de vapeur (2 à 4 par carte). La roche cède la
+	# place à une bouche franchissable, support de la turbine géothermique.
+	var geyser_target := orng.randi_range(2, 4)
+	var attempt := 0
+	while world.geysers.size() < geyser_target and attempt < 400 and not mountain_tiles.is_empty():
+		attempt += 1
+		var v: Vector2i = mountain_tiles[orng.randi() % mountain_tiles.size()]
+		if world.geysers.has(world.idx_of(v)):
+			continue
+		world.remove_building(v)
+		world.remove_plant(v)
+		world.deep.erase(world.idx_of(v))
+		world.set_terrain(v, Defs.GRAVEL)
+		world.geysers[world.idx_of(v)] = true
 
 static func _vegetation(world: GWorld, rng: RandomNumberGenerator, b: Dictionary) -> void:
 	var forest := _noise(rng.randi(), 0.03, 3)
@@ -153,12 +177,19 @@ static func _start_clearing(world: GWorld, rng: RandomNumberGenerator) -> void:
 			if world.plant_at(v) != null:
 				world.remove_plant(v)
 	# quelques roches proches pour le minage (tutoriel naturel)
+	# RNG local (vague 12) : les filons du camp ne décalent pas le flux principal.
+	var sorng := RandomNumberGenerator.new()
+	sorng.seed = hash("deepstart|%d" % rng.seed)
 	for i in 10:
 		var a := rng.randf_range(0, TAU)
 		var dist := rng.randi_range(9, 14)
 		var v := best + Vector2i(roundi(cos(a) * dist), roundi(sin(a) * dist))
 		if world.in_bounds(v) and world.t_at(v) != Defs.WATER and world.building_at(v) == null:
 			world.add_building(v, Defs.ROCK if rng.randf() < 0.7 else Defs.ORE_STEEL, false, true)
+			# --- vague 12 : un filon caché dans certaines roches du camp
+			if sorng.randf() < 0.5:
+				world.deep[world.idx_of(v)] = {"id": world.deep_ore_weighted(sorng),
+					"qty": sorng.randi_range(24, 60), "revealed": false}
 	# arbres proches pour le bois
 	for i in 16:
 		var a := rng.randf_range(0, TAU)

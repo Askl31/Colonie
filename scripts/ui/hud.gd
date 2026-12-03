@@ -1367,6 +1367,8 @@ func _build_zones_menu() -> void:
 		grow_btns.append([Defs.P_POTATO_PLANT, "Zone pommes de terre"])
 	if Game.research.plant_unlocked(Defs.P_CORN_PLANT):
 		grow_btns.append([Defs.P_CORN_PLANT, "Zone maïs"])
+	if Game.research.plant_unlocked(Defs.P_COTTON):
+		grow_btns.append([Defs.P_COTTON, "Zone coton"])
 	var added := 2
 	for g in grow_btns:
 		var plant_id: String = g[0]
@@ -2417,7 +2419,8 @@ func _rebuild_trade_panel() -> void:
 
 func _sellable_items() -> Array:
 	## Objets de la colonie négociables (par valeur décroissante d'intérêt).
-	return [Defs.WOOD, Defs.STONE, Defs.STEEL, Defs.LEATHER, Defs.WOOL,
+	return [Defs.WOOD, Defs.STONE, Defs.STEEL, Defs.LEATHER, Defs.WOOL, Defs.CLOTH,
+		Defs.COMPONENT, Defs.GOLD, Defs.JADE, Defs.PLASTEEL, Defs.URANIUM, Defs.CHEMFUEL,
 		Defs.APPAREL_SHIRT, Defs.APPAREL_PANTS, Defs.APPAREL_CAP, Defs.APPAREL_VEST,
 		Defs.BIONIC_PART, Defs.MILK, Defs.EGG, Defs.RICE, Defs.POTATO, Defs.CORN,
 		Defs.BERRIES, Defs.MEAT, Defs.MEAL, Defs.SURVIVAL, Defs.FINE_MEAL,
@@ -3029,6 +3032,32 @@ func _inspect_tile(v: Vector2i) -> void:
 				if b.beauty_score() > 0.0:
 					qtxt += (" · " if not qtxt.is_empty() else "") + "Beauté : +%.0f" % b.beauty_score()
 				inspect_content.add_child(_label(qtxt, 11, Defs.quality_color(b.quality) if b.quality >= 0 else C_GOLD))
+			# --- vague 12 : infos des bâtiments de minage / énergie
+			var di := w.idx_of(v)
+			if b.def_id == Defs.B_DEEP_DRILL:
+				var dp: Dictionary = w.deep.get(di, {})
+				if dp.is_empty():
+					inspect_content.add_child(_label("Aucun filon sous la foreuse.", 11, C_MUTED))
+				elif not dp.get("revealed", false):
+					inspect_content.add_child(_label("Filon non détecté : posez un scanner géologique.", 11, C_MUTED))
+				else:
+					inspect_content.add_child(_label("Filon : %s ×%d%s" % [
+						Defs.ITEMS[dp.id].name, int(dp.get("qty", 0)),
+						"" if Game.power != null and Game.power.is_on(di) else " (hors tension)"],
+						11, Color(0.85, 0.78, 0.45)))
+			elif b.def_id == Defs.B_STEAM_TURBINE:
+				var on_geyser := w.geyser_at(v)
+				inspect_content.add_child(_label("Sur un geyser : production active." if on_geyser
+					else "À poser sur un geyser pour produire.", 11,
+					Color(0.55, 0.85, 0.5) if on_geyser else C_MUTED))
+			elif b.def_id == Defs.B_MOISTURE_PUMP:
+				inspect_content.add_child(_label("Assèche l'eau et les marais dans un rayon de 7.", 11, C_MUTED))
+			elif b.def_id == Defs.B_GROUND_SCANNER:
+				inspect_content.add_child(_label("Révèle les filons profonds dans un rayon de 8.", 11, C_MUTED))
+			elif b.def_id == Defs.B_LONG_SCANNER:
+				inspect_content.add_child(_label("Localise des gisements miniers sur la carte du monde.", 11, C_MUTED))
+			elif b.def_id == Defs.B_WATERMILL:
+				inspect_content.add_child(_label("Produit de l'électricité s'il touche une eau courante.", 11, C_MUTED))
 			if d.get("door", false):
 				var b_ref := b
 				var v_ref := v
@@ -3258,7 +3287,8 @@ func _place_blueprint(v: Vector2i, def_id: String) -> void:
 	var w := Game.world
 	if w.building_at(v) != null:
 		return
-	if w.t_at(v) == Defs.WATER:
+	# vague 12 : seul le pont se pose sur l'eau
+	if w.t_at(v) == Defs.WATER and not Defs.BUILDINGS[def_id].get("bridge", false):
 		return
 	w.add_building(v, def_id, true)
 

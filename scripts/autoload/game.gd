@@ -278,6 +278,7 @@ func sim_tick() -> void:
 			_plants_tick()   # cadence 2 min : croissance ×2 par passe (linéaire)
 	if tick % 120 == 0:
 		_climate_tick()
+		_deep_tick()   # vague 12 : scanners, pompe à humidité, sites miniers
 	if tick % 600 == 0:
 		_animals_slow_tick()
 	if tick % 1200 == 0:
@@ -327,6 +328,30 @@ func sim_tick() -> void:
 		stats_changed.emit()
 	if tick % STATS_SAMPLE_TICKS == 0:
 		record_stats_point()
+
+func _deep_tick() -> void:
+	## Vague 12 : scanners (révèlent les filons / les gisements lointains) et
+	## pompe à humidité (assèche eau et marais dans son rayon). Appelé toutes
+	## les 120 ticks : coût O(bâtiments électriques), pas O(carte).
+	if power == null or world == null or power.powered.is_empty():
+		return
+	for idx in power.powered:
+		if not power.powered[idx]:
+			continue
+		var b: Building = world.buildings.get(idx)
+		if b == null or b.blueprint:
+			continue
+		var v := world.xy(idx)
+		match b.def_id:
+			Defs.B_GROUND_SCANNER:
+				if world.reveal_deep_near(v, 8) > 0:
+					toast_requested.emit("Le scanner géologique a repéré un filon profond.")
+			Defs.B_MOISTURE_PUMP:
+				world.drain_near(v, 7, 1)
+			Defs.B_LONG_SCANNER:
+				if world_map != null and world_map.active_mining_sites() < 2:
+					if world_map.add_mining_site(rng_event):
+						toast_requested.emit("Le scanner longue portée a localisé un gisement minier.")
 
 func is_greenhouse_tile(v: Vector2i) -> bool:
 	## Serre chauffée : tuile abritée avec un chauffage alimenté dans un rayon de 5 tuiles.

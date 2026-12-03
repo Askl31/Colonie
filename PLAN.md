@@ -21,7 +21,7 @@
 | 9 | Médecine avancée (grippe, prothèses bioniques), Artisanat & Beauté (sculpture, couture, qualité meubles), Serrures & Serres | ✅ **Terminée** | 15 |
 | 10 | Structures complexes multi-tuiles & Draft multiple d'escouade | ✅ **Terminée** | 15 |
 | 11 | Sols construisibles, salles (rôles & stats), propreté (filth) + métier Nettoyage, besoins Confort/Beauté/Extérieur/Espace | ✅ **Terminée** | 17 |
-| 12 | Minage profond (foreuse + scanners), minerais avancés (composant/or/plasteel/uranium/chemfuel), géothermie, moisture pump, ponts & moulin, coton | 📋 **Prévue** | — |
+| 12 | Minage profond (foreuse + scanners), minerais avancés (composant/or/plasteel/uranium/chemfuel), géothermie, moisture pump, ponts & moulin, coton | ✅ **Terminée** | 18 |
 | 13 | Défense active : pièges IED, mortier joueur, firefoam popper, console de comms | 📋 **Prévue** | — |
 | 14 | Drogues & addiction, peste/malaria/sleeping sickness + immunité, AI storytellers, scénarios de départ, événements aléatoires, learning helper | 📋 **Prévue** | — |
 | 15 | Caravane avancée (provisions, embuscades, animaux de bât), armure fine (tranchant/contondant/AP), allow/forbid, minifiables, étagères, zone hôpital, routes du monde | 📋 **Prévue** | — |
@@ -29,10 +29,10 @@
 Sessions **hors plan d'origine** (ne comptent pas dans les vagues) : 5 — refonte
 graphique & HUD HD, 6 — menu système & polish HUD. Détails dans [SUIVI.md](SUIVI.md).
 
-État de référence : 33 tests automatisés au vert (`smoke` + 32 `tests/test_*.tscn` dont `test_wave9`, `test_wave10` et `test_wave11`) + `analyze` / `analyze_hud`, save **v14**.
-Global SUIVI = **100 %** des vagues 0–11 (hors DLC).
+État de référence : 34 tests automatisés au vert (`smoke` + 33 `tests/test_*.tscn` dont `test_wave9`, `test_wave10`, `test_wave11` et `test_deepmining`) + `analyze` / `analyze_hud`, save **v15**.
+Global SUIVI = **100 %** des vagues 0–12 (hors DLC).
 
-> **Vagues 12–15 📋 prévues** : écarts restants constatés face au RimWorld Wiki
+> **Vagues 13–15 📋 prévues** : écarts restants constatés face au RimWorld Wiki
 > (analyse des pages *Guides* et *Main Page*, déc. 2026) pour le jeu de base.
 > Documentées ci-dessous (section « Vagues 12–15 — PRÉVUES »), **non commencées**.
 
@@ -570,7 +570,7 @@ Clôture §1 (structures multi-tuiles), §7 (escouade en draft) et l'audit quali
 
 ---
 
-## Vagues 11–15 — Vague 11 terminée, 12–15 prévues
+## Vagues 11–15 — Vagues 11 et 12 terminées, 13–15 prévues
 
 > Écarts constatés face au RimWorld Wiki (pages *Guides* + *Main Page*,
 > déc. 2026) pour le **jeu de base** (hors DLC). Chaque vague suit les règles
@@ -639,22 +639,27 @@ Objectif : la couche « habitat » du wiki (*Floors*, *Rooms*, *Zones → nettoy
     aller-retour + migration v13. Validation : `smoke`, `test_gameplay`,
     `test_raid` + les 32 tests existants au vert, smoke < 20 s, `analyze`/`analyze_hud`.
 
-### Vague 12 — Minage profond, minerais avancés & géothermie — 📋 PRÉVUE (save v15)
+### Vague 12 — Minage profond, minerais avancés & géothermie — ✅ TERMINÉE (save v15)
 
-- Nouveaux items (`defs.gd`) : `COMPONENT`, `GOLD`, `JADE`, `PLASTEEL`, `URANIUM`,
-  `CHEMFUEL`, `CLOTH` + culture **coton** (`PLANTS` + zone de culture → tissu).
-- `world.deep: Dictionary idx -> {id, qty}` (filons cachés dans les montagnes,
-  `worldgen`) ; bâtiments `B_GROUND_SCANNER` (élec, révèle un rayon),
-  `B_DEEP_DRILL` (foreuse élec, job « forer » → minerai pondéré, ou cailloux),
-  `B_LONG_SCANNER` (sites miniers de la carte du monde, branche `world_map.gd`),
-  `B_MOISTURE_PUMP` (élec, convertit marais/eau peu profonde en terre, rayon 7),
-  `B_BRIDGE` (posable sur l'eau, franchissable), `B_WATERMILL` (élec si adjacent à
-  l'eau courante), `B_STEAM_TURBINE` (posée sur un **geyser**, produit de l'élec
-  sans carburant — à brancher dans `power.gd` comme l'éolienne) ; geysers générés
-  dans les montagnes (`world.geysers` + rendu vapeur `world_view`).
-- Gated par de nouveaux nœuds recherche. Test `test_deepmining.tscn` : scanner →
-  filon révélé → foreuse produit ; geyser + turbine produit ; moisture pump assèche ;
-  pont franchissable.
+Implémentée : items `COMPONENT/GOLD/JADE/PLASTEEL/URANIUM/CHEMFUEL/CLOTH`, culture
+**coton** (`P_COTTON`, nœud `cotton_cultivation`) ; `GWorld.deep` (filons
+`{id, qty, revealed}` sous les montagnes, ~8 % des tuiles + roches du camp) et
+`GWorld.geysers` (≥ 2 par carte, tuile GRAVEL franchissable) générés par
+`worldgen._mountains` ; bâtiments `B_GROUND_SCANNER`, `B_DEEP_DRILL`,
+`B_LONG_SCANNER`, `B_MOISTURE_PUMP`, `B_BRIDGE`, `B_WATERMILL`,
+`B_STEAM_TURBINE` (catégorie Architecte « Minage & Énergie ») ; nœuds recherche
+`deep_mining`, `advanced_minerals`, `geothermal_energy`, `hydraulics` ; métier
+`WORK_DRILL` (Forage profond) et job `deep_drill` (`JobBoard._deep_drill`,
+`Pawn._deep_drill_work_tick`, extraction d'un minerai par cycle) ; effets dans
+`Game._deep_tick` (scanner géologique : `reveal_deep_near` rayon 8 ; pompe :
+`drain_near` rayon 7 ; long-range scanner : gisement minier via
+`WorldMapSystem.add_mining_site`) ; `PowerGrid.unit_output` (turbine 1200 W sur
+geyser, moulin 600 W près de l'eau) ; ponts franchissables (`walkable`,
+`move_cost`, `_recompute_regions`) ; rendu (`texture_gen` : 7 bâtiments, 7 items,
+`vapor` ; `world_view` : panaches de geyser, marqueur de filon révélé) ; UI
+(zones coton, inspection foreuse/scanners/turbine/pompe/moulin) ; `VERSION := 15`
++ migration v14 (`deep`/`geysers` par défaut). Test `test_deepmining.tscn` (41
+vérifications) + les 33 tests existants.
 
 ### Vague 13 — Défense active : pièges, mortiers, firefoam, comms — 📋 PRÉVUE (save v16)
 
@@ -724,14 +729,14 @@ Objectif : la couche « habitat » du wiki (*Floors*, *Rooms*, *Zones → nettoy
 
 ```
 ✅ Vague 0 → ✅ Vague 1 → ✅ Vague 2 → ✅ Vague 3 → ✅ Vague 4 → ✅ Vague 5 → ✅ Vague 6 → ✅ Vague 7 → ✅ Vague 8 → ✅ Vague 9 → ✅ Vague 10
-✅ Vague 11
-📋 Vague 12 → 📋 Vague 13 → 📋 Vague 14 → 📋 Vague 15   (prévues — voir section ci-dessus)
+✅ Vague 11 → ✅ Vague 12
+📋 Vague 13 → 📋 Vague 14 → 📋 Vague 15   (prévues — voir section ci-dessus)
 ```
 
-**Toutes les vagues 0 à 11 sont terminées et validées (100 % du périmètre hors DLC).**
-La **vague 11** (sols, salles, propreté, besoins d'environnement) est livrée en save
-v14 avec son test dédié. Les **vagues 12 à 15** documentent les écarts restants face
-au RimWorld Wiki pour le jeu de base (minage profond & géothermie, défense active,
+**Toutes les vagues 0 à 12 sont terminées et validées (100 % du périmètre hors DLC).**
+La **vague 12** (minage profond, géothermie, hydraulique, coton) est livrée en save
+v15 avec son test dédié (`test_deepmining`). Les **vagues 13 à 15** documentent les
+écarts restants face au RimWorld Wiki pour le jeu de base (défense active,
 drogues/conteurs/événements, caravane avancée & armure fine) — **prévues, non
 commencées**.
 Au-delà : brouillard de guerre temps réel, cartes multiples simultanées et contenus

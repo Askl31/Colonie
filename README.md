@@ -99,9 +99,10 @@ Commandes, Aide & Guide et Partie & Options (graine personnalisée).
 - **Corps détaillé** : 8 parties du corps, coups localisés (le torse encaisse),
   blessures qui saignent, infections si elles ne sont pas soignées, cicatrices,
   douleur ; jambes abîmées = déplacement ralenti, bras abîmés = travail ralenti.
-- **13 métiers** avec priorités réglables : Défense, Médecine, Lutte anti-incendie,
+- **14 métiers** avec priorités réglables : Défense, Médecine, Lutte anti-incendie,
   Manutention (qui ravitaille aussi générateurs et tourelles), Construction,
-  Agriculture, Coupe, Minage, Cuisine, Chasse, Recherche, Fabrication, Animaux — avec
+  Agriculture, Coupe, Minage, **Forage profond**, Cuisine, Chasse, Recherche,
+  Fabrication, Animaux — avec
   réservations de cibles, restrictions de zones et refus des chantiers inaccessibles.
 - **Combat & raids** : des vagues de pillards arrivent à partir du ~6ᵉ jour (taille
   croissante). Ils pourchassent les colons, percent les murs si le chemin est bloqué,
@@ -124,8 +125,9 @@ Commandes, Aide & Guide et Partie & Options (graine personnalisée).
   Un prisonnier affamé s'évade ou meurt.
 - **Médecine** : les colons blessés sont soignés par leurs camarades (métier Médecine),
   deux fois plus efficacement avec de la médecine herbale ; on guérit aussi en dormant.
-- **Recherche** : un arbre de 22 technologies en 7 branches (Cuisine,
-  Agriculture, Médecine, Armes, Loisir, Commerce, Électricité). Un colon
+- **Recherche** : un arbre de 28 technologies en 9 branches (Cuisine,
+  Agriculture, Médecine, Armes, Loisir, Construction, Commerce, Électricité,
+  Minage). Un colon
   affecté au métier Recherche bosse au banc (compétence Intellect) et fait
   avancer le projet sélectionné ; les nœuds déverrouillent recettes,
   bâtiments et cultures. La branche Électricité (vague 5) ouvre câbles,
@@ -238,8 +240,18 @@ Commandes, Aide & Guide et Partie & Options (graine personnalisée).
   et se nettoie avec le **14ᵉ métier Nettoyage** ; quatre nouveaux **besoins**
   (Confort, Beauté, Extérieur, Espace) pèsent sur l'humeur (bon lit, pièce
   spacieuse, air extérieur, repas à table…).
-- **Sauvegarde** binaire complète (`user://colonie.save`), version 14 — les
-  sauvegardes plus anciennes (v2 à v13) sont chargées et migrées à la volée.
+- **Minage profond, minerais & géothermie (vague 12)** : les montagnes cachent des
+  **filons profonds** (acier, composant, or, jade, plasteel, uranium) qu'un
+  **scanner géologique** révèle dans son rayon ; une **foreuse profonde** alimentée
+  les exploite (métier Forage profond), un minerai par cycle. Le **scanner longue
+  portée** localise des **gisements miniers** sur la carte du monde. Les montagnes
+  abritent aussi des **geysers de vapeur** : la **turbine géothermique** posée
+  dessus produit de l'électricité sans carburant ; le **moulin à eau** en produit
+  au bord d'une eau courante. La **pompe à humidité** assèche eau et marais, les
+  **ponts** franchissent l'eau, et la culture de **coton** fournit le **tissu** de
+  la couture.
+- **Sauvegarde** binaire complète (`user://colonie.save`), version 15 — les
+  sauvegardes plus anciennes (v2 à v14) sont chargées et migrées à la volée.
 
 ## Rendu
 
@@ -283,6 +295,7 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_anima
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_raid_types.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_infestation.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_prisoner_full.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_deepmining.tscn
 ```
 
 - `test_gameplay.tscn` : ~9 jours in-game — stock, construction, agriculture, récolte,
@@ -356,13 +369,17 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_priso
   bloquées), saleté nettoyée par le métier Nettoyage, salles détectées
   (rôles, cloisonnement), besoins Confort/Extérieur/Espace & pensées
   (sans table, à l'étroit), save v14 + migration v13.
+- `test_deepmining.tscn` : filons cachés & geysers générés, scanner qui révèle,
+  foreuse qui extrait un minerai (job Forage profond), turbine productive
+  seulement sur un geyser, moulin près de l'eau, pompe à humidité qui assèche,
+  pont franchissable, coton récolté en tissu, save v15 + migration v14.
 
-## Architecture (GDScript, ~18 900 lignes)
+## Architecture (GDScript, ~19 700 lignes)
 
 ```
 scripts/
   autoload/   defs.gd (définitions : traits, backstories, crises, pensées, recettes, recherche, factions) · game.gd (boucle de simulation, ticks, raids, draft, prisonniers, incendies, commerce, argent)
-  world/      world.gd (état de la carte, sols/saleté/salles, incendies) · room.gd (salle : rôle + stats) · worldgen.gd (génération) · pathfinding.gd (A*)
+  world/      world.gd (état de la carte, sols/saleté/salles, filons profonds, geysers, ponts, incendies) · room.gd (salle : rôle + stats) · worldgen.gd (génération) · pathfinding.gd (A*)
   things/     plant.gd · building.gd (bills) · item_stack.gd (piles qualité/péremption)
   entities/   pawn.gd (colons : cerveau, personnalité, planning, crises mentales, armes, fabrication) · health.gd (corps par membre) · hediff.gd (blessures/maladies)
               animal.gd · raider.gd (pillards : reddition, captivité, renforts alliés) · caravan.gd (caravanes marchandes) · visitor.gd (visiteurs/hospitalité)
@@ -370,11 +387,11 @@ scripts/
   systems/    combat.gd (ligne de vue Bresenham, couverture, tirs, explosions) · social.gd (relations, interactions, mariages)
               research.gd (arbre, progression, déverrouillages) · factions.gd (goodwill, cadeaux, renforts) · quests.gd (générateur de quêtes)
               weather.gd (météo saisonnière, foudre, pluie) · world_map.gd (sites, caravanes du joueur, avant-postes)
-              power.gd (réseau électrique : composantes, batteries, blackout, tourelles, court-circuit)
-  jobs/       job_board.gd (recherche de tâches par métier : capture, nourrissage, armes, loisir, recherche, fabrication, ravitaillement élec)
+              power.gd (réseau électrique : composantes, batteries, blackout, tourelles, court-circuit, turbine géothermique, moulin à eau)
+  jobs/       job_board.gd (recherche de tâches par métier : capture, nourrissage, armes, loisir, recherche, fabrication, ravitaillement élec, forage profond)
   render/     texture_gen.gd (textures HD procédurales) · world_view.gd (shaders terrain/eau, vent, braises, lumières, aperçu élec) · camera_rig.gd
   ui/         hud.gd (interface complète, barre draft, inventaire, Planning, Recherche/Factions/Quêtes, commerce, bills) · system_menu.gd (menu Sauvegardes/Commandes/Aide/Options) · world_map_panel.gd (carte du monde plein écran)
-  util/       save_load.gd (v13, migrations v2→v12, emplacements nommés)
+  util/       save_load.gd (v15, migrations v2→v14, emplacements nommés)
   main.gd     (point d'entrée : entrées joueur, raccourcis, ordres de mobilisation, cycle jour/nuit)
 ```
 
@@ -383,15 +400,12 @@ Boucle de simulation : 60 ticks/s × multiplicateur de vitesse (x1/x2/x3),
 
 ## Pistes d'extension
 
-### Vagues 12–15 prévues (détail dans [PLAN.md](PLAN.md), état dans [SUIVI.md](SUIVI.md))
+### Vagues 13–15 prévues (détail dans [PLAN.md](PLAN.md), état dans [SUIVI.md](SUIVI.md))
 
 Écarts restants face au RimWorld Wiki pour le jeu de base (hors DLC), documentés
-en décembre 2026. **Vague 11 (sols, salles, propreté, besoins d'environnement) :
-terminée, save v14.** Restent :
+en décembre 2026. **Vague 12 (minage profond, géothermie, hydraulique, coton) :
+terminée, save v15.** Restent :
 
-- **Vague 12** — Minage profond (foreuse + scanners minéraux), minerais avancés
-  (composant, or, jade, plasteel, uranium, chemfuel), géothermie (geysers),
-  moisture pump, ponts & moulin à eau, culture de coton. *Save v15.*
 - **Vague 13** — Défense active : pièges IED (incendiary/EMP/firefoam/antigrain/
   smoke), mortier joueur (tir sans ligne de vue), firefoam popper, console de
   comms. *Save v16.*
