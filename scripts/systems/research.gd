@@ -4,7 +4,7 @@ extends RefCounted
 ## compétence Intellect). Les nœuds débloquent bâtiments (locked_node),
 ## recettes (requires) et cultures.
 
-var done := {}          # node_id -> true
+var done: Dictionary[String, bool] = {}    # node_id -> true (débloqué)
 var current := ""       # nœud en cours
 var progress := 0.0     # points accumulés sur le nœud courant
 

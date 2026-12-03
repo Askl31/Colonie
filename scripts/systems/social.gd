@@ -12,7 +12,7 @@ const MARRY_AT := 80.0            # opinion >= (amoureux) : mariage
 const RIVAL_AT := -30.0           # opinion <= : rival
 const BREAKUP_AT := 5.0           # opinion <= (amoureux) : rupture
 
-var relations := {}   # "idA_idB" (idA < idB) -> {opinion: float, tags: Dictionary}
+var relations: Dictionary[String, Dictionary] = {}   # "idA_idB" (idA < idB) -> {opinion: float, tags: Dictionary}
 
 func _key(a_id: int, b_id: int) -> String:
 	var lo := mini(a_id, b_id)

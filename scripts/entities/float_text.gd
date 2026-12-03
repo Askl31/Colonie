@@ -5,6 +5,7 @@ extends Node2D
 var text := ""
 var color := Color.WHITE
 var age := 0.0
+var _start_y := 0.0
 
 const LIFE := 1.0
 
@@ -13,12 +14,16 @@ func _init(t := "", c := Color.WHITE) -> void:
 	color = c
 	z_index = 40
 
-func _process(delta: float) -> void:
-	age += delta
-	if age >= LIFE:
-		queue_free()
-		return
-	position.y -= 20.0 * delta
+func _ready() -> void:
+	## Montée + fondu pilotés par un Tween (Godot 4) : plus de _process.
+	_start_y = position.y
+	var tw := create_tween()
+	tw.tween_method(_advance, 0.0, LIFE, LIFE)
+	tw.tween_callback(queue_free)
+
+func _advance(a: float) -> void:
+	age = a
+	position.y = _start_y - 20.0 * a / LIFE
 	queue_redraw()
 
 func _draw() -> void:

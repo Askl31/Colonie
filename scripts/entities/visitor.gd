@@ -137,9 +137,33 @@ static func deserialize(d: Dictionary) -> Visitor:
 	v.hair_style = d.get("hair_style", 1)
 	return v
 
+## Signature de rendu : le visiteur n'a pas d'animation continue, il ne
+## redessine que si un élément lu par _draw change (perf rendu).
+var _r_sel := false
+var _r_leave := false
+var _r_facing := 0
+var _r_food := -1
+var _r_shirt := Color()
+var _r_skin := Color()
+var _r_hair := Color()
+var _r_hair_style := -1
+
 func _process(_d: float) -> void:
-	queue_redraw()
 	position = pos * Defs.TILE
+	var sel: bool = Game.selected == self
+	var leaving: bool = state == "leave"
+	if sel != _r_sel or leaving != _r_leave or facing != _r_facing \
+			or roundi(food * 0.2) != _r_food or shirt != _r_shirt or skin != _r_skin \
+			or hair != _r_hair or hair_style != _r_hair_style:
+		_r_sel = sel
+		_r_leave = leaving
+		_r_facing = facing
+		_r_food = roundi(food * 0.2)
+		_r_shirt = shirt
+		_r_skin = skin
+		_r_hair = hair
+		_r_hair_style = hair_style
+		queue_redraw()
 
 func _draw() -> void:
 	draw_texture_rect(TexGen.shadow(), Rect2(-8.5, -2.5, 17.0, 9.5), false)

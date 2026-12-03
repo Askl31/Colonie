@@ -8,7 +8,7 @@ const GIFT_GOODWILL := 10.0  # gain de goodwill par cadeau
 const ALLY_SILVER := 200     # coût de l'appel de renforts
 const ALLY_GOODWILL := 20.0  # goodwill demandé chez les colporteurs
 
-var goodwill := {}   # faction_id -> float (-100..100)
+var goodwill: Dictionary[String, float] = {}   # faction_id -> float (-100..100)
 
 func _init() -> void:
 	for fid in Defs.FACTIONS:
@@ -34,8 +34,8 @@ func price_mult(fid: String) -> float:
 func is_hostile(fid: String) -> bool:
 	return Defs.FACTIONS.get(fid, {}).get("hostile", false) or get_goodwill(fid) <= -60.0
 
-func hostile_factions() -> Array:
-	var out := []
+func hostile_factions() -> Array[String]:
+	var out: Array[String] = []
 	for fid in goodwill:
 		if is_hostile(fid):
 			out.append(fid)

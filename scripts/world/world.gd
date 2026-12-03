@@ -5,19 +5,19 @@ extends RefCounted
 var w := Defs.MAP_W
 var h := Defs.MAP_H
 var terrain := PackedInt32Array()
-var plants := {}        # tile_idx -> Plant
-var buildings := {}     # tile_idx -> Building
-var items := {}         # tile_idx -> Array[ItemStack]
-var designations := {}  # type -> Dictionary(tile_idx -> true)
-var stock_zones := []   # Array[Rect2i]
-var grow_zones := []    # Array[Dictionary {rect: Rect2i, plant: String}]
-var pen_zones := []     # Array[Rect2i] — enclos du bétail (vague 6)
-var complex_sites := [] # Array[Rect2i] — structures complexes multi-tuiles (vague 10)
-var fires := {}         # tile_idx -> ticks restants (incendies, vague 2 : pyromanie)
-var reservations := {}  # clé -> pawn_id
+var plants: Dictionary[int, Plant] = {}    # tile_idx -> Plant
+var buildings: Dictionary[int, Building] = {}   # tile_idx -> Building
+var items: Dictionary[int, Array] = {}     # tile_idx -> Array[ItemStack]
+var designations: Dictionary[String, Dictionary] = {}  # type -> Dictionary(tile_idx -> true)
+var stock_zones: Array[Rect2i] = []   # Array[Rect2i]
+var grow_zones: Array[Dictionary] = []    # Array[{rect: Rect2i, plant: String}]
+var pen_zones: Array[Rect2i] = []    # Array[Rect2i] — enclos du bétail (vague 6)
+var complex_sites: Array[Rect2i] = [] # Array[Rect2i] — structures complexes multi-tuiles (vague 10)
+var fires := {}         # tile_idx -> ticks restants (incendies, vague 2 : pyromanie) — valeurs int/float mixtes, non typable
+var reservations: Dictionary[String, int] = {}  # clé -> pawn_id (négatif = blocage temporaire)
 var next_id := 1
-var dirty := {}         # tile_idx -> true : contenu de tuile à resynchroniser (rendu)
-var dirty_terrain := {} # tile_idx -> true : terrain à redessiner
+var dirty: Dictionary[int, bool] = {}     # tile_idx -> true : contenu de tuile à resynchroniser (rendu)
+var dirty_terrain: Dictionary[int, bool] = {} # tile_idx -> true : terrain à redessiner
 var shelter := PackedByteArray()  # 1 = tuile à l'abri du vent (près de murs)
 var shelter_dirty := true         # carte d'abris à recalculer (vague 4)
 var regions := PackedInt32Array() # composantes connexes franchissables (vague 10)
@@ -27,11 +27,11 @@ var refrigerated := PackedByteArray()  # 1 = tuile réfrigérée (frigo aliment�
 var cam_start := Vector2i(75, 75)
 # --- vague 11 : sols, saleté, salles
 var floors := PackedInt32Array()   # tile_idx -> id de sol (Defs.FLOORS), FLOOR_NONE = nu
-var floor_plans := {}              # tile_idx -> {floor_id, delivered: {item: n}, work_left}
-var filth := {}                    # tile_idx -> {type: String, amt: float}
-var rooms := {}                    # room_id -> Room
+var floor_plans: Dictionary[int, Dictionary] = {}  # tile_idx -> {floor_id, delivered: {item: n}, work_left}
+var filth: Dictionary[int, Dictionary] = {}         # tile_idx -> {type: String, amt: float}
+var rooms: Dictionary[int, Room] = {}               # room_id -> Room
 var room_map := PackedInt32Array() # tile_idx -> room_id (0 = extérieur)
-var room_roles := {}               # anchor (min idx de la salle) -> rôle
+var room_roles: Dictionary[int, String] = {}        # anchor (min idx de la salle) -> rôle
 var rooms_dirty := true
 
 func setup() -> void:
@@ -243,9 +243,9 @@ func total_item(item_id: String) -> int:
 				total += s.n
 	return total
 
-func find_item_stacks(item_id: String) -> Array:
+func find_item_stacks(item_id: String) -> Array[Dictionary]:
 	## Toutes les tuiles contenant un item donné (avec leur pile max).
-	var out := []
+	var out: Array[Dictionary] = []
 	for idx in items:
 		var n := 0
 		for s in items[idx]:
@@ -643,8 +643,8 @@ func reserved(key: String) -> bool:
 			return false
 	return true
 
-func pawn_reservations(pawn_id: int) -> Array:
-	var out := []
+func pawn_reservations(pawn_id: int) -> Array[String]:
+	var out: Array[String] = []
 	for key in reservations:
 		if reservations[key] == pawn_id:
 			out.append(key)
@@ -652,7 +652,7 @@ func pawn_reservations(pawn_id: int) -> Array:
 
 # ------------------------------------------------------------- recherche
 
-const DIRS8 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+const DIRS8: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 		Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
 
 func find_near(from: Vector2i, check: Callable, need_adjacent := true, max_dist := 70) -> Dictionary:

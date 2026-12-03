@@ -11,12 +11,12 @@ const FUEL_PER_TICK := 0.03 # bois brûlé par tick réseau (1 bois = 2000 ticks
 var shortcircuit_chance := 0.03
 
 var dirty := true                 # topologie à recalculer
-var node_comp := {}               # idx bâtiment élec -> id de composante
-var comps := {}                   # id composante -> {produce, consume, charge, capacity}
-var powered := {}                 # idx -> true : bâtiment alimenté ce tick
-var hydro := {}                   # idx des bassins hydroponiques alimentés
-var charges := {}                 # idx batterie -> charge (persiste entre recalculs)
-var cooldowns := {}               # idx tourelle -> tick du prochain tir possible
+var node_comp: Dictionary[int, int] = {}       # idx bâtiment élec -> id de composante
+var comps: Dictionary[int, Dictionary] = {}    # id composante -> {produce, consume, charge, capacity}
+var powered: Dictionary[int, bool] = {}       # idx -> true : bâtiment alimenté ce tick
+var hydro: Dictionary[int, bool] = {}          # idx des bassins hydroponiques alimentés
+var charges: Dictionary[int, float] = {}      # idx batterie -> charge (persiste entre recalculs)
+var cooldowns: Dictionary[int, int] = {}      # idx tourelle -> tick du prochain tir possible
 var blackout_tile := Vector2i(-1, -1)  # premier consommateur éteint (alerte HUD)
 
 func mark_dirty() -> void:

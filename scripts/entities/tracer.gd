@@ -20,6 +20,9 @@ func _ready() -> void:
 	born = Game.tick
 
 func _process(_d: float) -> void:
+	# NB : volontairement piloté par Game.tick (temps de simulation) et non
+	# par un Tween : le tir reste affiché figé quand la sim est en pause
+	# (vitesse 0), ce qu'un Tween temps réel ne reproduirait pas.
 	if Game.tick - born > LIFE:
 		queue_free()
 	else:

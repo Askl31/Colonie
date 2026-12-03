@@ -38,10 +38,10 @@ var tamed := false
 var tame_progress := 0.0     # 0..100
 var tame_flag := false       # désigné pour apprivoisement (outil)
 var slaughter_flag := false  # désigné pour abattage (bétail)
-var train_flags := {}        # action -> progrès 0..100 (dressage)
+var train_flags: Dictionary[String, float] = {}   # action -> progrès 0..100 (dressage)
 var master: Pawn = null      # colon de confiance (dressage/bond)
 var pregnant_until := -1
-var product_ready := {}      # item_id -> n (prêt à collecter)
+var product_ready: Dictionary[String, int] = {}   # item_id -> n (prêt à collecter)
 var product_cd := 0          # tick du prochain produit
 var graze_cd := 0
 var hunt_cd := 0
@@ -629,9 +629,40 @@ func try_nuzzle() -> bool:
 
 # ---------------------------------------------------------------- rendu
 
+## Signature de rendu : l'animal n'a aucune animation continue, il ne
+## redessine que si un élément lu par _draw change (perf rendu).
+var _r_sel := false
+var _r_facing := 0
+var _r_def := ""
+var _r_baby := false
+var _r_tamed := false
+var _r_hunt := false
+var _r_tame := false
+var _r_slaughter := false
+var _r_manh := false
+var _r_hp := -1
+var _r_food := -1
+
 func _process(_d: float) -> void:
-	queue_redraw()
+	# flash rouge (propriété CanvasItem : aucun redraw requis)
 	modulate = Color(2.2, 0.55, 0.55) if Game.tick < flash_until else Color.WHITE
+	var sel: bool = Game.selected == self
+	if sel != _r_sel or facing != _r_facing or def_id != _r_def or baby != _r_baby \
+			or tamed != _r_tamed or hunt_flag != _r_hunt or tame_flag != _r_tame \
+			or slaughter_flag != _r_slaughter or manhunter != _r_manh \
+			or roundi(hp) != _r_hp or roundi(food * 0.2) != _r_food:
+		_r_sel = sel
+		_r_facing = facing
+		_r_def = def_id
+		_r_baby = baby
+		_r_tamed = tamed
+		_r_hunt = hunt_flag
+		_r_tame = tame_flag
+		_r_slaughter = slaughter_flag
+		_r_manh = manhunter
+		_r_hp = roundi(hp)
+		_r_food = roundi(food * 0.2)
+		queue_redraw()
 
 func _draw() -> void:
 	var is_deer := def_id == "deer"

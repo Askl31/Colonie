@@ -192,15 +192,18 @@ static func restore_pawn(pd: Dictionary, ver := VERSION) -> Pawn:
 	p.hair = pd["hair"]
 	p.hair_style = pd.get("hair_style", 0)
 	p.speed_mult = pd["speed"]
-	p.needs = pd["needs"]
-	p.skills = pd["skills"]
-	p.priorities = pd["priorities"]
+	# NB : champs typés (Array[...]/Dictionary[...]) → conversion explicite
+	# via assign() : l'assignation directe d'un Array/Dictionary non typé
+	# (donnée désérialisée) vers un champ typé est refusée par GDScript.
+	p.needs.assign(pd["needs"])
+	p.skills.assign(pd["skills"])
+	p.priorities.assign(pd["priorities"])
 	if ver >= 3 and pd.has("health"):
 		p.health = PawnHealth.deserialize(pd["health"])
 	else:
 		# migration v2 : seul l'hp global était stocké -> répartition
 		p.health.set_total_hp(pd.get("hp", 100.0))
-	p.thoughts = pd["thoughts"]
+	p.thoughts.assign(pd["thoughts"])
 	p.tended_until = pd.get("tended", -1)
 	# v4 : arme équipée, munitions, mobilisation (v3 : sans arme)
 	p.weapon = pd.get("weapon", "")
@@ -208,12 +211,12 @@ static func restore_pawn(pd: Dictionary, ver := VERSION) -> Pawn:
 	p.ammo_pouch = pd.get("ammo", 0)
 	p.drafted = pd.get("drafted", false)
 	# v5 : personnalité (v4 et avant : régénérée, planning « tout travail »)
-	p.traits = pd.get("traits", [])
+	p.traits.assign(pd.get("traits", []))
 	p.backstory = pd.get("backstory", "")
 	p.age = pd.get("age", 25.0)
-	p.apparel = pd.get("apparel", {})
+	p.apparel.assign(pd.get("apparel", {}))
 	if pd.has("schedule"):
-		p.schedule = pd["schedule"]
+		p.schedule.assign(pd["schedule"])
 	else:
 		p._default_schedule()
 	if p.traits.is_empty() or p.backstory.is_empty():
@@ -230,9 +233,7 @@ static func restore_pawn(pd: Dictionary, ver := VERSION) -> Pawn:
 			Defs.WORK_CLEAN]:
 		if not p.priorities.has(wk):
 			p.priorities[wk] = 1 if wk == Defs.WORK_FIREFIGHT else 3
-	p.allowed_zones = []
-	for zr in pd.get("allowed_zones", []):
-		p.allowed_zones.append(zr)
+	p.allowed_zones.assign(pd.get("allowed_zones", []))
 	p.outfit = pd.get("outfit", "anything")
 	p._refresh_trait_cache()
 	p.pawn_died.connect(Game._on_pawn_died)
@@ -280,9 +281,9 @@ static func load_game(path := PATH) -> bool:
 		w.floors = data["floors"]
 	else:
 		w.floors.fill(Defs.FLOOR_NONE)
-	w.floor_plans = data.get("floor_plans", {})
-	w.filth = data.get("filth", {})
-	w.room_roles = data.get("room_roles", {})
+	w.floor_plans.assign(data.get("floor_plans", {}))
+	w.filth.assign(data.get("filth", {}))
+	w.room_roles.assign(data.get("room_roles", {}))
 	w.rooms_dirty = true
 	for e in data["plants"]:
 		var p := Plant.new()
@@ -328,10 +329,10 @@ static func load_game(path := PATH) -> bool:
 				s.rot = ItemStack.fresh_rot(s.id)
 				stacks.append(s)
 		w.items[e[0]] = stacks
-	w.stock_zones = data["stock_zones"]
-	w.grow_zones = data["grow_zones"]
-	w.pen_zones = data.get("pen_zones", [])
-	w.complex_sites = data.get("complex_sites", []).duplicate()
+	w.stock_zones.assign(data["stock_zones"])
+	w.grow_zones.assign(data["grow_zones"])
+	w.pen_zones.assign(data.get("pen_zones", []))
+	w.complex_sites.assign(data.get("complex_sites", []))
 	w.fires = data.get("fires", {})
 	for type in data["designations"]:
 		w.designations[type] = {}
@@ -366,8 +367,8 @@ static func load_game(path := PATH) -> bool:
 	Game.power.prime()
 	Game.infestation = InfestationSystem.deserialize(data.get("infestation", {}))
 	# interface avancée (v11 ; absentes avant → historique vierge, tenues par défaut)
-	Game.history = data.get("history", []).duplicate(true)
-	Game.stats_history = data.get("stats_history", []).duplicate(true)
+	Game.history.assign(data.get("history", []))
+	Game.stats_history.assign(data.get("stats_history", []))
 	Game.outfits = data.get("outfits", Defs.OUTFITS.duplicate(true)).duplicate(true)
 	Game.default_speed = clampi(int(data.get("default_speed", 1)), 1, 3)
 	Game.set_audio_volume(float(data.get("audio_volume", 80.0)))
@@ -399,12 +400,12 @@ static func load_game(path := PATH) -> bool:
 		a.tame_progress = ad.get("tame_progress", 0.0)
 		a.tame_flag = ad.get("tame_flag", false)
 		a.slaughter_flag = ad.get("slaughter", false)
-		a.train_flags = ad.get("train", {}).duplicate()
+		a.train_flags.assign(ad.get("train", {}))
 		var mid: int = int(ad.get("master_id", -1))
 		if mid >= 0 and pawn_by_id.has(mid):
 			a.master = pawn_by_id[mid]
 		a.pregnant_until = ad.get("pregnant", -1)
-		a.product_ready = ad.get("products", {}).duplicate()
+		a.product_ready.assign(ad.get("products", {}))
 		a.product_cd = ad.get("product_cd", 0)
 		a.manhunter = ad.get("manhunter", false)
 	# pillards (restaurer les champs APRÈS add_child : _ready les réinitialise)

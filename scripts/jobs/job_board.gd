@@ -11,6 +11,14 @@ var _fire_scan_cd := -1    # throttle du scan incendies (vague 4)
 var _bench_cache: Array = []   # postes de travail (bills/recettes), rafraîchi
 var _bench_cache_tick := -1
 var _clean_scan_cd := -1       # throttle du scan saletés (vague 11)
+# caches de scans O(items)/O(buildings) partagés entre pions (fenêtre 30 ticks,
+# même compromis que _equip_scan_cd) : manutention et cuisine
+var _haul_cands: Array[Vector2i] = []
+var _haul_cands_tick := -1
+var _meals_cache := -1
+var _meals_cache_tick := -1
+var _cook_fires: Array[Vector2i] = []
+var _cook_fires_tick := -1
 
 func _init(w: GWorld) -> void:
 	world = w
@@ -195,6 +203,18 @@ func _loot(pawn: Pawn) -> Dictionary:
 
 ## ---------------------------------------------------------------- manutention
 
+func _haul_candidate_tiles() -> Array[Vector2i]:
+	## Tuiles d'items hors stockage (cache 30 ticks : le scan coûte O(items)
+	## et _haul est consulté à chaque pensée de chaque colon).
+	if Game.tick - _haul_cands_tick > 30 or _haul_cands_tick < 0:
+		_haul_cands_tick = Game.tick
+		_haul_cands.clear()
+		for idx in world.items:
+			var v := world.xy(idx)
+			if not world.in_stock(v):
+				_haul_cands.append(v)
+	return _haul_cands
+
 func _haul(pawn: Pawn) -> Dictionary:
 	## Priorités : capturer un prisonnier > nourrir les prisonniers >
 	## nourrir les visiteurs > fouiller les ruines désignées > s'équiper
@@ -218,11 +238,10 @@ func _haul(pawn: Pawn) -> Dictionary:
 	if not j.is_empty():
 		return j
 	var cands: Array = []
-	for idx in world.items:
-		var v := world.xy(idx)
-		if world.in_stock(v) or not _zone_ok(pawn, v):
+	for t: Vector2i in _haul_candidate_tiles():
+		if not _zone_ok(pawn, t):
 			continue
-		cands.append(v)
+		cands.append(t)
 	for t: Vector2i in _sorted_candidates(pawn, cands):
 		if world.reserved(_rkey(t)):
 			continue
@@ -671,17 +690,34 @@ func _mine(pawn: Pawn) -> Dictionary:
 
 ## ---------------------------------------------------------------- cuisine
 
+func _cooked_meal_count() -> int:
+	## Repas simples + repas de survie prêts (cache 30 ticks : deux scans
+	## complets des piles d'items sinon, à chaque pensée de cuisinier).
+	if Game.tick - _meals_cache_tick > 30 or _meals_cache_tick < 0:
+		_meals_cache_tick = Game.tick
+		_meals_cache = world.total_item(Defs.MEAL) + world.total_item(Defs.SURVIVAL)
+	return _meals_cache
+
+func _cook_fire_tiles() -> Array[Vector2i]:
+	## Feux de camp construits (cache 30 ticks : le scan brut coûte
+	## O(bâtiments), ~2000 roches comprises).
+	if Game.tick - _cook_fires_tick > 30 or _cook_fires_tick < 0:
+		_cook_fires_tick = Game.tick
+		_cook_fires.clear()
+		for idx in world.buildings:
+			var b: Building = world.buildings[idx]
+			if not b.blueprint and b.def().get("cook", false):
+				_cook_fires.append(world.xy(idx))
+	return _cook_fires
+
 func _cook(pawn: Pawn) -> Dictionary:
-	if world.total_item(Defs.MEAL) + world.total_item(Defs.SURVIVAL) >= 12:
+	if _cooked_meal_count() >= 12:
 		return {}
 	# un feu de camp libre, le plus proche
 	var fires: Array = []
-	for idx in world.buildings:
-		var b: Building = world.buildings[idx]
-		if not b.blueprint and b.def().get("cook", false):
-			var ft := world.xy(idx)
-			if _zone_ok(pawn, ft):
-				fires.append(ft)
+	for ft: Vector2i in _cook_fire_tiles():
+		if _zone_ok(pawn, ft):
+			fires.append(ft)
 	fires = _sorted_candidates(pawn, fires)
 	var fire := Vector2i(-1, -1)
 	for t: Vector2i in fires:
@@ -947,27 +983,37 @@ func nearest_food(pawn: Pawn) -> Dictionary:
 	## Renvoie la meilleure nourriture accessible : {"stand", "target", "item_id"}.
 	## La nourriture avariée n'est envisagée que si le colon a faim (sinon il
 	## la laisse sur place).
+	## Optim : un seul scan des tuiles d'items (au lieu d'un scan par type de
+	## nourriture), puis la même sélection — qualité max d'abord, la plus
+	## proche pile ensuite.
+	var skip_rotten: bool = pawn.needs.food > 20.0
+	var by_type := {}   # food_id -> Array[{t: Vector2i, d: float}]
+	for idx in world.items:
+		var v := world.xy(idx)
+		var d := v.distance_squared_to(pawn.tile())
+		for s: ItemStack in world.items[idx]:
+			if not Defs.is_food(s.id):
+				continue
+			if s.id == Defs.ROTTEN and skip_rotten:
+				continue
+			if not by_type.has(s.id):
+				by_type[s.id] = []
+			(by_type[s.id] as Array).append({"t": v, "d": d})
 	var best_q := -1
 	var found: Dictionary = {}
 	for food_id: String in Defs.ITEMS:
-		if not Defs.is_food(food_id):
+		var piles: Array = by_type.get(food_id, [])
+		if piles.is_empty():
 			continue
-		if food_id == Defs.ROTTEN and pawn.needs.food > 20.0:
-			continue
-		var cands: Array = []
-		for idx in world.items:
-			for s: ItemStack in world.items[idx]:
-				if s.id == food_id:
-					cands.append(world.xy(idx))
-					break
-		for t: Vector2i in _sorted_candidates(pawn, cands):
-			if world.reserved(_rkey(t)):
+		piles.sort_custom(func(a, b): return a.d < b.d)
+		for e in piles:
+			if world.reserved(_rkey(e.t)):
 				continue
 			var q := Defs.food_quality(food_id)
 			if q > best_q:
 				best_q = q
-				found = {"stand": t, "target": t, "item_id": food_id}
-			break  # la plus proche pile de ce type suffit
+				found = {"stand": e.t, "target": e.t, "item_id": food_id}
+				break  # la plus proche pile de ce type suffit
 	return found
 
 ## ---------------------------------------------------------------- animaux (vague 6)

@@ -59,7 +59,7 @@ func _default_duration(w: String) -> int:
 			return Game.rng_event.randi_range(18, 40) * 1000
 		"heat_wave", "cold_snap":
 			return Game.rng_event.randi_range(60, 110) * 1000
-	return 60000
+	return Defs.TICKS_PER_DAY
 
 func tick() -> void:
 	## Appelé tous les 500 ticks depuis Game.sim_tick.

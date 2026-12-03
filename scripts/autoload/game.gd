@@ -13,6 +13,7 @@ signal toast_requested(text)
 
 const SPEED_MULT := [0.0, 1.0, 3.0, 6.0]
 const PAWN_COUNT := 4
+const STATS_SAMPLE_TICKS := Defs.TICKS_PER_DAY / 4   # courbe stats : un point toutes les 6 h
 
 var world: GWorld = null
 var jobs: JobBoard = null
@@ -25,12 +26,12 @@ var world_map: WorldMapSystem = null
 var power: PowerGrid = null
 var infestation: InfestationSystem = null
 var biome := Defs.BIOME_TEMPERATE
-var pawns: Array = []
-var animals: Array = []
-var raiders: Array = []
-var caravans: Array = []
-var visitors: Array = []
-var allies: Array = []          # Raiders friendly (renforts de faction)
+var pawns: Array[Pawn] = []
+var animals: Array[Animal] = []
+var raiders: Array[Raider] = []
+var caravans: Array[Caravan] = []
+var visitors: Array[Visitor] = []
+var allies: Array[Raider] = []     # Raiders friendly (renforts de faction)
 var tick := 0
 var speed := 1
 var acc := 0.0
@@ -38,7 +39,7 @@ var rng := RandomNumberGenerator.new()
 var rng_world := RandomNumberGenerator.new()   # génération de monde (vagues suivantes)
 var rng_event := RandomNumberGenerator.new()   # événements : infections, météo…
 var selected = null
-var selected_pawns: Array = []    # vague 10 : sélection multiple en draft
+var selected_pawns: Array[Pawn] = []   # vague 10 : sélection multiple en draft
 var pawn_seq := 1
 var animal_seq := 1
 var raider_seq := 1
@@ -51,8 +52,8 @@ var orbital_drop_tick := -1     # pod de largage du marchand orbital
 var show_names := true
 var show_vignette := true
 # vague 8 : historique, courbes stats, tenues Assign, options
-var history: Array = []          # anneau max 500 entrées {tick, text, type}
-var stats_history: Array = []    # snapshots toutes les 6 h {tick, food, pop, silver, goodwill}
+var history: Array[Dictionary] = []          # anneau max 500 entrées {tick, text, type}
+var stats_history: Array[Dictionary] = []    # snapshots toutes les 6 h {tick, food, pop, silver, goodwill}
 var outfits: Dictionary = Defs.OUTFITS.duplicate(true)
 var default_speed := 1
 var audio_volume := 80.0
@@ -208,12 +209,12 @@ func spawn_animal(def_id: String, v: Vector2i, baby := false) -> Animal:
 func _spawn_fauna() -> void:
 	## Mix de départ par biome (mêmes tirages par animal : 2 positions + 1
 	## espèce ; les branches jungle/toundra conservent leur randf court-circuité).
-	var temperate := ["deer", "deer", "deer", "rabbit", "rabbit", "rabbit", "fox", "boar"]
-	var jungle := ["deer", "deer", "boar", "boar", "chicken", "rabbit"]
-	var tundra := ["rabbit", "rabbit", "rabbit", "muskox", "wolf", "fox"]
-	var desert := ["rabbit", "camel"]
-	var arid := ["rabbit", "rabbit", "boar", "camel"]
-	var kinds: Array = temperate
+	var temperate: Array[String] = ["deer", "deer", "deer", "rabbit", "rabbit", "rabbit", "fox", "boar"]
+	var jungle: Array[String] = ["deer", "deer", "boar", "boar", "chicken", "rabbit"]
+	var tundra: Array[String] = ["rabbit", "rabbit", "rabbit", "muskox", "wolf", "fox"]
+	var desert: Array[String] = ["rabbit", "camel"]
+	var arid: Array[String] = ["rabbit", "rabbit", "boar", "camel"]
+	var kinds: Array[String] = temperate
 	if biome == Defs.BIOME_JUNGLE:
 		kinds = jungle
 	elif biome == Defs.BIOME_TUNDRA:
@@ -324,7 +325,7 @@ func sim_tick() -> void:
 		if social != null:
 			social.tick()
 		stats_changed.emit()
-	if tick % 15000 == 0:
+	if tick % STATS_SAMPLE_TICKS == 0:
 		record_stats_point()
 
 func is_greenhouse_tile(v: Vector2i) -> bool:
@@ -344,36 +345,63 @@ func _plants_tick() -> void:
 	var amb := ambient_temp()
 	if world.shelter_dirty:
 		world.recompute_shelter()
+	# Tuiles de serre de la passe : abritées et à ≤ 5 tuiles d'un chauffage
+	# branché — précalculées une fois (le test par plante était O(cultures ×
+	# chauffages), cf. is_greenhouse_tile pour la sémantique exacte).
+	var greenhouse := {}
+	if power != null:
+		for spot in _temp_spots():
+			if spot.delta > 0.0 and spot.delta < 10.0:
+				var sv := world.xy(spot.idx)
+				for dy in range(-5, 6):
+					for dx in range(-5, 6):
+						if dx * dx + dy * dy > 25:
+							continue   # disque euclidien (distance_to <= 5.0)
+						var t: Vector2i = sv + Vector2i(dx, dy)
+						if world.in_bounds(t) and world.is_sheltered(t):
+							greenhouse[world.idx_of(t)] = true
+	# tables de passe (8 espèces, 6 terrains) : plus aucun lookup Dictionary
+	# par plante dans la boucle chaude (~5000 plantes × 500 passes/jour)
+	var fert_of := []            # terrain id -> fertilité
+	for t in Defs.T:
+		fert_of.append(Defs.T[t].fert)
+	var per_pass := {}            # def_id -> 120.0 / (days * TICKS_PER_DAY)
+	var crop_ids := {}
+	for d in Defs.PLANTS:
+		per_pass[d] = 120.0 / (Defs.PLANTS[d].days * Defs.TICKS_PER_DAY)
+		if Defs.PLANTS[d].kind == "crop":
+			crop_ids[d] = true
+	var hydro_set := power.hydro if power != null else {}
 	for idx in world.plants:
 		var p: Plant = world.plants[idx]
-		if p.growth < 1.0:
-			var def: Dictionary = p.def()   # une seule recherche par plante
-			var rate := 1.0
-			if crop_mult > 1.0 and def.kind == "crop":
-				rate = crop_mult
-			var fert: float = Defs.T[world.terrain[idx]].fert
-			var hydro := power != null and power.hydro.has(idx)
-			# vague 5 : bassin hydroponique alimenté — hors-sol, fertile et
-			# insensible à la météo de croissance (×1.5)
-			if hydro:
-				fert = 1.2
-				rate = maxf(rate, 1.5)
-			elif def.kind == "crop":
-				if is_greenhouse_tile(world.xy(idx)):
-					rate = maxf(rate, 1.35)
-				elif amb < 2.0:
-					rate *= 0.25
-			p.growth += fert * rate * 120.0 / (def.days * Defs.TICKS_PER_DAY)
-			var stage := clampi(int(p.growth * 4.0), 0, 4)
-			if stage != p.last_stage:
-				p.last_stage = stage
-				world.dirty[idx] = true
+		if p.growth >= 1.0:
+			continue
+		var rate := 1.0
+		var is_crop: bool = crop_ids.has(p.def_id)
+		if crop_mult > 1.0 and is_crop:
+			rate = crop_mult
+		var fert: float = fert_of[world.terrain[idx]]
+		# vague 5 : bassin hydroponique alimenté — hors-sol, fertile et
+		# insensible à la météo de croissance (×1.5)
+		if hydro_set.has(idx):
+			fert = 1.2
+			rate = maxf(rate, 1.5)
+		elif is_crop:
+			if greenhouse.has(idx):
+				rate = maxf(rate, 1.35)
+			elif amb < 2.0:
+				rate *= 0.25
+		p.growth += fert * rate * per_pass[p.def_id]
+		var stage := clampi(int(p.growth * 4.0), 0, 4)
+		if stage != p.last_stage:
+			p.last_stage = stage
+			world.dirty[idx] = true
 
 func _fires_tick() -> void:
 	## Propagation et dégâts des incendies (appelé tous les 60 ticks).
 	if world.fires.is_empty():
 		return
-	var to_extinguish: Array = []
+	var to_extinguish: Array[int] = []
 	for idx in world.fires.keys():
 		var v := world.xy(idx)
 		# la flamme consume la tuile
@@ -421,7 +449,7 @@ func _manhunter_pack() -> void:
 	if world == null:
 		return
 	var kinds := ["wolf", "wolf", "wolf", "bear"]
-	var pack: Array = []
+	var pack: Array[Animal] = []
 	var size := 0
 	if world != null:
 		size = clampi(2 + day() / 12, 2, 4)
@@ -460,7 +488,7 @@ func _breeding_tick() -> void:
 	if tamed_count >= 40:
 		return
 	# une seule espèce candidate par passe (tirée au sort)
-	var species: Array = []
+	var species: Array[String] = []
 	for a in animals:
 		if a.dead or not a.tamed or a.baby:
 			continue
@@ -472,7 +500,7 @@ func _breeding_tick() -> void:
 	if species.is_empty():
 		return
 	var pick: String = species[rng_event.randi() % species.size()]
-	var adults: Array = []
+	var adults: Array[Animal] = []
 	for a in animals:
 		if not a.dead and a.tamed and not a.baby and a.def_id == pick \
 				and a.pregnant_until < 0:
@@ -915,8 +943,8 @@ func toggle_draft(p: Pawn) -> void:
 	draft_changed.emit()
 	stats_changed.emit()
 
-func drafted_pawns() -> Array:
-	var out := []
+func drafted_pawns() -> Array[Pawn]:
+	var out: Array[Pawn] = []
 	for p in pawns:
 		if not p.dead and p.drafted:
 			out.append(p)
@@ -924,7 +952,7 @@ func drafted_pawns() -> Array:
 
 func draft_squad(enable := true) -> void:
 	## Mobilise ou démobilise toute la sélection (ou tous les colons si aucune multi-sélection).
-	var targets: Array = selected_pawns if selected_pawns.size() > 1 else pawns
+	var targets: Array[Pawn] = selected_pawns if selected_pawns.size() > 1 else pawns
 	for p: Pawn in targets:
 		if p.dead:
 			continue
@@ -938,7 +966,7 @@ func draft_squad(enable := true) -> void:
 func draft_squad_order(tile: Vector2i) -> Pawn:
 	## Donne un ordre de mobilisation (attaque/soin/déplacement en formation) à
 	## l'ensemble de l'escouade sélectionnée. Renvoie le premier pion concerné.
-	var squad: Array = []
+	var squad: Array[Pawn] = []
 	for sp: Pawn in selected_pawns:
 		if not sp.dead and sp.drafted:
 			squad.append(sp)
@@ -1193,12 +1221,12 @@ func insulation(p: Pawn) -> float:
 			sum += Defs.APPAREL.get(a.get("id", ""), {}).get("insulate", 0.0)
 	return sum
 
-var _warm_cache: Array = []
+var _warm_cache: Array[Dictionary] = []
 var _warm_cache_tick := -1
 
 ## Tuiles des sources thermiques — cache 300 ticks. Feu de camp +12 °C,
 ## chauffage branché +9 °C, climatisation branchée −9 °C (vague 5).
-func _temp_spots() -> Array:
+func _temp_spots() -> Array[Dictionary]:
 	if tick - _warm_cache_tick > 300 or _warm_cache_tick < 0:
 		_warm_cache_tick = tick
 		_warm_cache.clear()

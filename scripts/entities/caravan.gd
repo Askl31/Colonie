@@ -11,8 +11,8 @@ var facing := 1
 var dead := false
 var state := "arrive"          # arrive | trade | leave
 var trade_until := -1           # fin de la fenêtre d'échange
-var stock: Array = []           # Array[ItemStack]
-var animals: Array = []         # Array[{def_id, price}] — bétail à vendre (vague 6)
+var stock: Array[ItemStack] = []  # marchandises
+var animals: Array[Dictionary] = []    # Array[{def_id, price}] — bétail à vendre (vague 6)
 var silver := 600.0             # budget d'achat de la caravane
 var shirt := Color()
 var spawn_edge := Vector2i.ZERO
@@ -196,9 +196,23 @@ static func deserialize(d: Dictionary) -> Caravan:
 	c.camp_tile = d.get("camp", Vector2i.ZERO)
 	return c
 
+## Signature de rendu : la caravane n'a pas d'animation continue, elle ne
+## redessine que si un élément lu par _draw change (perf rendu).
+var _r_sel := false
+var _r_trading := false
+var _r_facing := 0
+var _r_shirt := Color()
+
 func _process(_d: float) -> void:
-	queue_redraw()
 	position = pos * Defs.TILE
+	var sel: bool = Game.selected == self
+	var trading: bool = is_trading()
+	if sel != _r_sel or trading != _r_trading or facing != _r_facing or shirt != _r_shirt:
+		_r_sel = sel
+		_r_trading = trading
+		_r_facing = facing
+		_r_shirt = shirt
+		queue_redraw()
 
 func _draw() -> void:
 	draw_texture_rect(TexGen.shadow(), Rect2(-9.5, -1.5, 19.0, 9.5), false)

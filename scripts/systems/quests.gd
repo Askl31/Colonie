@@ -4,7 +4,7 @@ extends RefCounted
 ## réfugié à soigner. Récompenses en argent et goodwill. (Le « camp de
 ## bandits » arrive avec la carte du monde, vague 4.)
 
-var active: Array = []          # Array[Dictionary]
+var active: Array[Dictionary] = []          # quêtes actives
 var next_quest_tick := -1
 var seq := 1
 const MAX_ACTIVE := 3

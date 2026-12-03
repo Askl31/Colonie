@@ -26,21 +26,20 @@ const INFECTION_CHANCE := 0.0000001  # par tick, par point de sévérité de ble
 const SCAR_THRESHOLD := 12.0    # sévérité au-delà de laquelle une blessure cicatrise
 const PAIN_MOOD_THRESHOLD := 25.0
 
-var parts := {}                  # part -> {"hp_max": float, "hp": float}
+var parts: Dictionary[String, Dictionary] = {}   # part -> {"hp_max": float, "hp": float}
 var hediffs: Array[Hediff] = []
 var pain := 0.0
+var _wmax := 0.0   # weighted_max figé (hp_max ne change jamais après _init)
 
 func _init() -> void:
 	for part in PART_HP:
 		parts[part] = {"hp_max": PART_HP[part], "hp": PART_HP[part]}
+		_wmax += PART_WEIGHT[part] * PART_HP[part]
 
 # ================================================================ vue globale
 
 func weighted_max() -> float:
-	var sum := 0.0
-	for part in parts:
-		sum += PART_WEIGHT[part] * parts[part].hp_max
-	return sum
+	return _wmax
 
 func weighted_cur() -> float:
 	var sum := 0.0
@@ -60,6 +59,19 @@ func set_total_hp(value: float) -> void:
 	var ratio := (target * weighted_max()) / cur
 	for part in parts:
 		parts[part].hp = minf(parts[part].hp_max, maxf(0.0, parts[part].hp) * ratio)
+
+func adjust_display(amount: float) -> float:
+	## Équivalent exact de « hp = clampf(hp ± amount, 0, 100) » (soin du sommeil,
+	## famine) sans relire le total au passage — le chemin chaud de Pawn.tick.
+	## Renvoie le nouveau total affiché (0..100).
+	var cur := weighted_cur()
+	if cur <= 0.0:
+		return 0.0
+	var target: float = clampf(cur / weighted_max() * 100.0 + amount, 0.0, 100.0)
+	var ratio: float = (target / 100.0 * weighted_max()) / cur
+	for part in parts:
+		parts[part].hp = minf(parts[part].hp_max, maxf(0.0, parts[part].hp) * ratio)
+	return target
 
 func is_dead() -> bool:
 	return parts.head.hp <= 0.0 or parts.torso.hp <= 0.0

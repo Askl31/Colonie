@@ -399,12 +399,70 @@ func _despawn() -> void:
 func res_key() -> String:
 	return "r%d" % id
 
+## Signature de rendu : le pillard ne redessine en continu que lorsqu'une
+## animation tourne (bob de marche, swing de mêlée, sélection) ; sinon
+## seulement si un élément lu par _draw change (perf rendu).
+var _r_facing := 0
+var _r_sel := false
+var _r_prisoner := false
+var _r_surrendered := false
+var _r_fleeing := false
+var _r_friendly := false
+var _r_mech := false
+var _r_mech_type := ""
+var _r_weapon := ""
+var _r_role := ""
+var _r_explosives := -1
+var _r_target := false
+var _r_carried := false
+var _r_hp := -1
+var _r_food := -1
+var _r_shirt := Color()
+var _r_skin := Color()
+var _r_hair := Color()
+var _r_hair_style := -1
+
 func _process(_d: float) -> void:
-	queue_redraw()
 	position = pos * Defs.TILE
 	if state_moving():
 		position.y += sin(float(Game.tick) * 0.35) * 0.8
+	# flash rouge (propriété CanvasItem : aucun redraw requis)
 	modulate = Color(2.2, 0.55, 0.55) if Game.tick < flash_until else Color.WHITE
+	# animations continues : marche (bob), poings qui oscillent, combat, sélection
+	if Game.selected == self or state_moving() or target != null \
+			or (not mech and weapon.is_empty() and not fleeing \
+				and not surrendered and not prisoner and carried_by == null):
+		queue_redraw()
+		return
+	# statique : redessiner seulement si un élément visuel change
+	if facing != _r_facing or (Game.selected == self) != _r_sel \
+			or prisoner != _r_prisoner or surrendered != _r_surrendered \
+			or fleeing != _r_fleeing or friendly != _r_friendly or mech != _r_mech \
+			or mech_type != _r_mech_type or weapon != _r_weapon or role != _r_role \
+			or explosives != _r_explosives or (target != null) != _r_target \
+			or (carried_by != null) != _r_carried or roundi(hp) != _r_hp \
+			or roundi(food * 0.2) != _r_food or shirt != _r_shirt or skin != _r_skin \
+			or hair != _r_hair or hair_style != _r_hair_style:
+		_r_facing = facing
+		_r_sel = Game.selected == self
+		_r_prisoner = prisoner
+		_r_surrendered = surrendered
+		_r_fleeing = fleeing
+		_r_friendly = friendly
+		_r_mech = mech
+		_r_mech_type = mech_type
+		_r_weapon = weapon
+		_r_role = role
+		_r_explosives = explosives
+		_r_target = target != null
+		_r_carried = carried_by != null
+		_r_hp = roundi(hp)
+		_r_food = roundi(food * 0.2)
+		_r_shirt = shirt
+		_r_skin = skin
+		_r_hair = hair
+		_r_hair_style = hair_style
+		queue_redraw()
 
 func state_moving() -> bool:
 	return path_i < path.size()

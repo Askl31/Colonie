@@ -8,6 +8,8 @@ const ST_WORK := 2
 const ST_EAT := 3
 const ST_SLEEP := 4
 const ST_BREAK := 5
+const REST_FULL_TICKS := 25000.0   # repos : de 0 à 100 % en 25000 ticks de sommeil
+const JOY_THOUGHT_INTERVAL := 150  # cadence de la pensée de loisir pendant une activité
 
 var id := 0
 var pname := ""
@@ -33,23 +35,23 @@ var hair_style := 0
 var speed_mult := 1.0
 
 # personnalité (vague 2)
-var traits: Array = []        # ids Defs.TRAITS
+var traits: Array[String] = []   # ids Defs.TRAITS
 var backstory := ""          # id Defs.BACKSTORIES
 var age := 25.0               # années (augmente d'un an tous les 60 jours)
-var schedule := []            # 24 blocs d'heure : 0 libre, 1 travail, 2 sommeil, 3 loisir
-var apparel := {}             # slot -> {id, hp} (vêtements/armure portés)
+var schedule: Array[int] = []   # 24 blocs d'heure : 0 libre, 1 travail, 2 sommeil, 3 loisir
+var apparel: Dictionary[String, Dictionary] = {}  # slot -> {id, hp} (vêtements/armure portés)
 var break_id := ""            # crise mentale en cours (id Defs.MENTAL_BREAKS)
 var break_until := -1
 var break_target = null       # cible de la crise (pawn ou tuile)
 var break_cd := 0             # délai entre deux actions de crise
 var _near_fire_cache := -1    # tick du dernier scan « près d'un feu » (pyromane)
-var allowed_zones: Array = []  # vague 6 : restrictions — Rect2i où travailler (vide = partout)
+var allowed_zones: Array[Rect2i] = []  # vague 6 : restrictions — Rect2i où travailler (vide = partout)
 var outfit := "anything"       # vague 8 : tenue assignée (clé de Game.outfits)
 
-var needs := {"food": 90.0, "rest": 85.0, "joy": 75.0,
+var needs: Dictionary[String, float] = {"food": 90.0, "rest": 85.0, "joy": 75.0,
 		"comfort": 70.0, "beauty": 60.0, "outdoors": 70.0, "space": 70.0}   # vague 11
 var mood := 60.0
-var thoughts := {}            # id -> {expires}
+var thoughts: Dictionary[String, Dictionary] = {}   # id -> {expires}
 var low_mood_since := -1
 var flash_until := -1         # flash rouge quand touché
 var tended_until := -1        # dernier soin reçu (jusqu'à ce tick)
@@ -61,8 +63,8 @@ var trait_mood_offset := 0.0
 var trait_break_shift := 0.0
 var hunger_rate := 100.0 / (2.0 * 60000.0)   # fixé au _ready via Defs
 
-var skills := {}              # skill -> {lv, xp}
-var priorities := {}          # work -> 1..4 (1 = priorité maximale, 4 = jamais)
+var skills: Dictionary[String, Dictionary] = {}     # skill -> {lv, xp, passion}
+var priorities: Dictionary[String, int] = {}        # work -> 1..4 (1 = priorité maximale, 4 = jamais)
 
 var state := ST_IDLE
 var job := {}                 # tâche en cours (voir JobBoard)
@@ -138,7 +140,7 @@ func randomize_look(rng: RandomNumberGenerator) -> void:
 func _default_schedule() -> void:
 	## Tout « travail » par défaut (le cerveau gère faim/sommeil par besoins,
 	## comme avant la vague 2). Le joueur affine via l'onglet Planning.
-	schedule = []
+	schedule.clear()
 	for i in 24:
 		schedule.append(1)
 
@@ -151,7 +153,7 @@ func randomize_personality(rng: RandomNumberGenerator) -> void:
 			skills[sk].lv = mini(20, skills[sk].lv + int(bd.skills[sk]))
 		else:
 			skills[sk] = {"lv": int(bd.skills[sk]), "xp": 0.0, "passion": 0}
-	traits = []
+	traits.clear()
 	for t in bd.get("traits_forced", []):
 		traits.append(t)
 	# 1 à 2 traits aléatoires compatibles (ni doublon ni conflit)
@@ -361,13 +363,17 @@ func draft_order(kind: String, target = null) -> bool:
 # ================================================================ PENSÉES / HUMEUR
 
 func add_thought(id: String, days := 1.0) -> void:
-	thoughts[id] = {"expires": Game.tick + int(days * Defs.TICKS_PER_DAY)}
+	var exp: int = Game.tick + int(days * Defs.TICKS_PER_DAY)
+	if thoughts.has(id):
+		thoughts[id].expires = exp   # rafraîchit sans réallouer le dictionnaire
+	else:
+		thoughts[id] = {"expires": exp}
 
 func _update_needs() -> void:
 	needs.food = maxf(0.0, needs.food - hunger_rate)
 	if state == ST_SLEEP:
-		needs.rest = minf(100.0, needs.rest + 100.0 / 25000.0)
-		hp = minf(100.0, hp + 0.004)  # on guérit en dormant
+		needs.rest = minf(100.0, needs.rest + 100.0 / REST_FULL_TICKS)
+		health.adjust_display(0.004)  # on guérit en dormant
 	else:
 		needs.rest = maxf(0.0, needs.rest - 100.0 / (1.25 * Defs.TICKS_PER_DAY))
 	# joie : s'érode lentement (pleine → vide en ~2 jours sans loisir)
@@ -376,8 +382,7 @@ func _update_needs() -> void:
 	age += 1.0 / (60.0 * Defs.TICKS_PER_DAY)
 	# famine
 	if needs.food <= 0.0:
-		hp -= 0.004
-		if hp <= 0:
+		if health.adjust_display(-0.004) <= 0.0:
 			die()
 	# pensées dynamiques, expiration, humeur et crises : toutes les 25 ticks
 	# (la décroissance des besoins reste continue, l'humeur fluctue lentement)
@@ -411,7 +416,7 @@ func _update_needs() -> void:
 	if mood < break_threshold() and break_id.is_empty():
 		if low_mood_since < 0:
 			low_mood_since = Game.tick
-		elif Game.tick - low_mood_since > 2500:
+		elif Game.tick - low_mood_since > Defs.TICKS_PER_HOUR:
 			low_mood_since = -1
 			start_mental_break()
 	else:
@@ -1229,7 +1234,7 @@ func _joy_work_tick() -> void:
 		return
 	needs["joy"] = minf(100.0, needs.get("joy", 75.0) + b.def().get("joy_rate", 0.01))
 	job.work_left -= maxf(0.4, speed_mult)
-	if Game.tick % 150 == 0:
+	if Game.tick % JOY_THOUGHT_INTERVAL == 0:
 		add_thought(b.def().get("thought", "entertained"), 0.5)
 	if job.work_left <= 0.0 or needs.get("joy", 75.0) >= 99.0:
 		finish_job()
@@ -2251,17 +2256,60 @@ func _fetch_ammo_arrive() -> void:
 
 # ================================================================ RENDU
 
+## Signature de rendu : un colon idle sans animation ne redessine que si un
+## élément lu par _draw change (perf rendu). Les animations continues
+## (pulsations sélection/draft, bob, swing, Zzz, « ! » de crise) forcent le
+## redraw chaque frame.
+var _r_facing := 0
+var _r_state := -1
+var _r_weapon := ""
+var _r_carry := ""
+var _r_hp := -1
+var _r_jk := ""
+var _r_sel := false
+var _r_draft := false
+var _r_break := false
+var _r_shirt := Color()
+var _r_skin := Color()
+var _r_hair := Color()
+var _r_hair_style := -1
+
 func _process(_d: float) -> void:
-	queue_redraw()
 	position = pos * Defs.TILE
 	if state == ST_MOVE:
 		var t := float(Game.tick) * 0.35
 		position.y += sin(t) * 0.8
-	# flash rouge après un coup
+	# flash rouge après un coup (propriété CanvasItem : aucun redraw requis)
 	if Game.tick < flash_until:
 		modulate = Color(2.2, 0.55, 0.55)
 	else:
 		modulate = Color.WHITE
+	var sel: bool = Game.selected == self or Game.selected_pawns.has(self)
+	# animations continues : sélection, draft, crise, travail, marche, sommeil
+	if sel or drafted or not break_id.is_empty() or state == ST_MOVE \
+			or state == ST_WORK or state == ST_SLEEP:
+		queue_redraw()
+		return
+	# statique : redessiner seulement si un élément visuel change
+	if facing != _r_facing or state != _r_state or weapon != _r_weapon \
+			or carrying.get("id", "") != _r_carry or roundi(hp) != _r_hp \
+			or job.get("kind", "") != _r_jk or sel != _r_sel or drafted != _r_draft \
+			or (not break_id.is_empty()) != _r_break or shirt != _r_shirt \
+			or skin != _r_skin or hair != _r_hair or hair_style != _r_hair_style:
+		_r_facing = facing
+		_r_state = state
+		_r_weapon = weapon
+		_r_carry = str(carrying.get("id", ""))
+		_r_hp = roundi(hp)
+		_r_jk = str(job.get("kind", ""))
+		_r_sel = sel
+		_r_draft = drafted
+		_r_break = not break_id.is_empty()
+		_r_shirt = shirt
+		_r_skin = skin
+		_r_hair = hair
+		_r_hair_style = hair_style
+		queue_redraw()
 
 func _draw() -> void:
 	var selected: bool = Game.selected == self or Game.selected_pawns.has(self)

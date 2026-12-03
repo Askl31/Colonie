@@ -13,11 +13,14 @@ func _init(c := Vector2.ZERO, r := 32.0) -> void:
 	radius = r
 	z_index = 26
 
-func _process(delta: float) -> void:
-	age += delta
-	if age >= LIFE:
-		queue_free()
-		return
+func _ready() -> void:
+	## Flash piloté par un Tween (Godot 4) : plus de _process.
+	var tw := create_tween()
+	tw.tween_method(_advance, 0.0, LIFE, LIFE)
+	tw.tween_callback(queue_free)
+
+func _advance(a: float) -> void:
+	age = a
 	queue_redraw()
 
 func _draw() -> void:

@@ -2,14 +2,18 @@ class_name Building
 extends RefCounted
 
 var id := 0
-var def_id := ""
+var _def_cache: Dictionary = {}
+var def_id := "":
+	set(v):
+		def_id = v
+		_def_cache = {}   # définitions figées dans Defs : résolution une fois
 var hp := 100
 var blueprint := false
 var natural := false        # roche / minerai naturel
-var delivered := {}        # matériaux déjà livrés au plan {item_id: count}
+var delivered := {}   # matériaux déjà livrés au plan {item_id: count} — assigné en bloc (plans de sol, chargement), non typable
 var work_left := 0.0
-var bills: Array = []       # commandes de fabrication (vague 3) :
-                            # {recipe, mode ("forever"/"until"), target_n, done_n, paused}
+var bills: Array[Dictionary] = []   # commandes de fabrication (vague 3) :
+                                    # {recipe, mode ("forever"/"until"), target_n, done_n, paused}
 var fuel := 0.0            # vague 5 : bois chargé dans un générateur
 var ammo := 0              # vague 5 : munitions chargées dans une tourelle
 static var lock_epoch := 0    # incrémenté dès qu'une serrure change (invalide la connectivité)
@@ -21,7 +25,11 @@ var locked := false:       # vague 9 : serrure sur les portes
 			lock_epoch += 1
 
 func def() -> Dictionary:
-	return Defs.BUILDINGS[def_id]
+	## Cache de la définition (le lookup brut par StringName est appelé des
+	## milliers de fois par scan de bâtiments, chaque jour de sim).
+	if _def_cache.is_empty():
+		_def_cache = Defs.BUILDINGS[def_id]
+	return _def_cache
 
 func beauty_score() -> float:
 	var base: float = float(def().get("beauty", 0.0))

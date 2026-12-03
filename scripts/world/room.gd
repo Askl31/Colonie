@@ -7,7 +7,7 @@ extends RefCounted
 
 var id := 0
 var anchor := 0            # plus petit index de tuile : clé stable du rôle
-var tiles: Array = []      # Array[int] d'indices de tuiles
+var tiles: Array[int] = []   # indices plats des tuiles de la salle
 var role := "none"
 
 var _cache_tick := -1000000

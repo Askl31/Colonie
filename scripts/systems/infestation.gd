@@ -28,7 +28,7 @@ func spawn_infestation(center := Vector2i(-1, -1), count := 5) -> Vector2i:
 		var ins := Game.spawn_animal(kind, spot)
 		ins.manhunter = true
 		ins.food = 10.0
-	spawn_cd = Game.tick + 2500
+	spawn_cd = Game.tick + Defs.TICKS_PER_HOUR
 	for p: Pawn in Game.pawns:
 		if not p.dead:
 			p.add_thought("infestation_fear", 1.0)
@@ -42,7 +42,7 @@ func tick() -> void:
 	var w := Game.world
 	if w == null or Game.tick < spawn_cd:
 		return
-	spawn_cd = Game.tick + 2500
+	spawn_cd = Game.tick + Defs.TICKS_PER_HOUR
 	var hives: Array = []
 	for idx in w.buildings:
 		var b: Building = w.buildings[idx]

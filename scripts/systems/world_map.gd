@@ -12,8 +12,8 @@ const OUTPOST_COST_SILVER := 400
 const OUTPOST_COST_WOOD := 100
 const OUTPOST_COST_STONE := 100
 
-var sites: Array = []      # {id, kind: home|settlement|camp|ruin|outpost, name, faction, pos: Vector2, threat, cleared}
-var caravans: Array = []  # {id, site_id, pawn_datas, state: travel|return, arrive_tick, loot, report}
+var sites: Array[Dictionary] = []      # {id, kind: home|settlement|camp|ruin|outpost, name, faction, pos: Vector2, threat, cleared}
+var caravans: Array[Dictionary] = []  # {id, site_id, pawn_datas, state: travel|return, arrive_tick, loot, report}
 var home := Vector2(0.5, 0.5)
 var seq := 1
 var caravan_seq := 1
