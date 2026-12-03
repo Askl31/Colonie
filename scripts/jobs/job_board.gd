@@ -404,12 +404,15 @@ func _feed_visitor(pawn: Pawn) -> Dictionary:
 	return {"kind": "feed", "stand": food.t, "src": food.t, "target": food.t,
 		"item_id": food.id, "visitor": best, "work_left": 1.0}
 
-## Ravitaillement des bâtiments électriques (vague 5) : bois aux générateurs,
-## munitions aux tourelles. Le dépôt se fait via le champ fuel_to du job.
+## Ravitaillement des bâtiments (vague 5, étendu vague 13) : bois aux
+## générateurs, munitions aux tourelles, charges aux éteigneurs, obusiers aux
+## mortiers. Le dépôt se fait via le champ fuel_to du job.
 func _refuel(pawn: Pawn) -> Dictionary:
-	if Game.power == null:
-		return {}
-	for need in Game.power.resupply_needs():
+	var needs: Array = []
+	if Game.power != null:
+		needs.append_array(Game.power.resupply_needs())
+	needs.append_array(DefenseSystem.mortar_supply_needs())
+	for need in needs:
 		var found := nearest_stack(pawn, need.item_id, 1)
 		if found.is_empty():
 			continue

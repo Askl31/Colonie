@@ -37,6 +37,18 @@ func tick() -> void:
 
 # ---------------------------------------------------------------- génération
 
+## Une quête peut-elle être demandée depuis une console de comms ? (vague 13)
+func can_request() -> bool:
+	return active.size() < MAX_ACTIVE
+
+## Demande explicite d'une nouvelle quête (console de comms).
+func request_quest() -> bool:
+	if not can_request():
+		return false
+	_generate()
+	Game.toast_requested.emit("Une nouvelle quête est arrivée par la console de comms.")
+	return true
+
 func _generate() -> void:
 	var roll := Game.rng_event.randf()
 	if roll < 0.36:

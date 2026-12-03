@@ -23,6 +23,7 @@ var desig_layer: Overlay
 var items_layer: Overlay
 var fx_layer: Overlay
 var power_layer: Overlay
+var smoke_layer: Overlay
 var vignette_layer: CanvasLayer
 var labels_layer: CanvasLayer
 var labels_ctrl: LabelsOverlay
@@ -233,6 +234,12 @@ func _ready() -> void:
 	power_layer.visible = false
 	add_child(power_layer)
 
+	smoke_layer = Overlay.new()
+	smoke_layer.mode = 5
+	smoke_layer.view = self
+	smoke_layer.z_index = 30
+	add_child(smoke_layer)
+
 	_build_vignette()
 	_build_labels_layer()
 	_build_weather_layer()
@@ -341,6 +348,9 @@ func _process(d: float) -> void:
 		items_layer.queue_redraw()
 		if show_power and power_layer != null:
 			power_layer.queue_redraw()
+		if smoke_layer != null and (not Game.smoke_zones.is_empty() or Game.smoke_dirty):
+			smoke_layer.queue_redraw()
+			Game.smoke_dirty = false
 
 	var darkness := 1.0 - day_factor()
 	if Game.tick % 30 == 0:
@@ -750,6 +760,19 @@ func _draw_power(c: Node2D) -> void:
 		c.draw_string(font, center - Vector2(ts.x * 0.5, 0), txt,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.95, 0.88, 0.6))
 
+## Nuages de fumée (vague 13) : cercles concentriques translucides, pulsation lente.
+func _draw_smoke(c: Node2D) -> void:
+	if Game.smoke_zones.is_empty():
+		return
+	var t := Time.get_ticks_msec() * 0.004
+	for z in Game.smoke_zones:
+		var center := Vector2(int(z.cx) * Defs.TILE + 8.0, int(z.cy) * Defs.TILE + 8.0)
+		var r := float(z.radius) * Defs.TILE
+		var pulse := 0.88 + 0.12 * sin(t + float(z.cx) * 0.7)
+		c.draw_circle(center, r * pulse, Color(0.72, 0.74, 0.76, 0.20))
+		c.draw_circle(center, r * 0.7 * pulse, Color(0.80, 0.82, 0.84, 0.22))
+		c.draw_circle(center, r * 0.4 * pulse, Color(0.88, 0.89, 0.91, 0.22))
+
 ## Garde les halos des lampes branchées en phase avec le réseau (vague 5).
 func _sync_lamp_lights(darkness: float) -> void:
 	var w := Game.world
@@ -852,6 +875,8 @@ class Overlay:
 				view._draw_items_overlay(self)
 			4:
 				view._draw_power(self)
+			5:
+				view._draw_smoke(self)
 
 func _draw_screen_labels(c: Control) -> void:
 	## Dessine prénoms des colons et quantités d'objets en pixels écran 1:1 (netteté parfaite à tout zoom).

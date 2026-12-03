@@ -37,6 +37,7 @@ Godot_v4.7.2-stable_win64.exe --path .
 | Zoom | Molette |
 | Suivre un colon / colon suivant | Portrait en haut-gauche ou Tab |
 | Construire | 🔨 Architecte (bas-gauche) → clic pour poser, glisser pour les murs |
+| Défense active (pièges IED, mortier, éteigneur, console de comms) | Architecte → **Défense** ; mortier : inspecter → **Bombarder** puis clic gauche sur la zone (15–80 tuiles) |
 | Ordres (abattre, miner, récolter, démolir, chasser, apprivoiser, abattre bétail, fouiller) | Onglet ⛏ Ordres |
 | Zones (stock, culture, enclos) | Onglet ▤ Zones |
 | Priorités de travail & arborescence | Onglet ✎ Travail — table 1-4, `+` par colon pour déplier ses métiers |
@@ -250,8 +251,19 @@ Commandes, Aide & Guide et Partie & Options (graine personnalisée).
   au bord d'une eau courante. La **pompe à humidité** assèche eau et marais, les
   **ponts** franchissent l'eau, et la culture de **coton** fournit le **tissu** de
   la couture.
-- **Sauvegarde** binaire complète (`user://colonie.save`), version 15 — les
-  sauvegardes plus anciennes (v2 à v14) sont chargées et migrées à la volée.
+- **Défense active (vague 13)** : l'onglet **Défense** de l'Architecte propose des
+  **pièges IED** (incendiaire, EMP, mousse, antigrain, fumigène) — posés au sol,
+  armés à la construction, non adjacents, invisibles pour l'IA ennemie et à usage
+  unique : un pillard qui marche dessus déclenche l'effet (explosion et incendie,
+  coupure EMP du réseau, extinction, nuage de fumée qui réduit la vision à 6
+  tuiles). Le **mortier** tire en indirect (portée 15–80, **sans ligne de vue**) des
+  **obusiers HE / incendiaires / fumigènes** stockés sur place et ravitaillés par
+  les colons ; l'**éteigneur à mousse** électrique éteint automatiquement un feu de
+  sa salle ; la **console de comms** appelée depuis le réseau demande des
+  **renforts** (200 argent), un **marchand orbital** (100) ou une **quête**, avec
+  une réponse sous quelques heures.
+- **Sauvegarde** binaire complète (`user://colonie.save`), version 16 — les
+  sauvegardes plus anciennes (v2 à v15) sont chargées et migrées à la volée.
 
 ## Rendu
 
@@ -296,6 +308,7 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_raid_
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_infestation.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_prisoner_full.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_deepmining.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_defense.tscn
 ```
 
 - `test_gameplay.tscn` : ~9 jours in-game — stock, construction, agriculture, récolte,
@@ -373,8 +386,13 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_deepm
   foreuse qui extrait un minerai (job Forage profond), turbine productive
   seulement sur un geyser, moulin près de l'eau, pompe à humidité qui assèche,
   pont franchissable, coton récolté en tissu, save v15 + migration v14.
+- `test_defense.tscn` : piège IED armé/déclenché/détruit (usage unique), pose
+  adjacente refusée, fumée (zone, vision, expiration), mortier (portée 15–80,
+  obus consommé, impact sans ligne de vue), ravitaillement des mortiers,
+  éteigneur qui éteint un feu alimenté, console de comms (renforts avec délai,
+  coût), save v16 (armé/obusiers/charges restaurés).
 
-## Architecture (GDScript, ~19 700 lignes)
+## Architecture (GDScript, ~20 200 lignes)
 
 ```
 scripts/
@@ -388,10 +406,11 @@ scripts/
               research.gd (arbre, progression, déverrouillages) · factions.gd (goodwill, cadeaux, renforts) · quests.gd (générateur de quêtes)
               weather.gd (météo saisonnière, foudre, pluie) · world_map.gd (sites, caravanes du joueur, avant-postes)
               power.gd (réseau électrique : composantes, batteries, blackout, tourelles, court-circuit, turbine géothermique, moulin à eau)
+              defense.gd (vague 13 : pièges IED, mortier/obusiers, éteigneur à mousse, console de comms, fumée)
   jobs/       job_board.gd (recherche de tâches par métier : capture, nourrissage, armes, loisir, recherche, fabrication, ravitaillement élec, forage profond)
   render/     texture_gen.gd (textures HD procédurales) · world_view.gd (shaders terrain/eau, vent, braises, lumières, aperçu élec) · camera_rig.gd
   ui/         hud.gd (interface complète, barre draft, inventaire, Planning, Recherche/Factions/Quêtes, commerce, bills) · system_menu.gd (menu Sauvegardes/Commandes/Aide/Options) · world_map_panel.gd (carte du monde plein écran)
-  util/       save_load.gd (v15, migrations v2→v14, emplacements nommés)
+  util/       save_load.gd (v16, migrations v2→v15, emplacements nommés)
   main.gd     (point d'entrée : entrées joueur, raccourcis, ordres de mobilisation, cycle jour/nuit)
 ```
 
@@ -400,15 +419,12 @@ Boucle de simulation : 60 ticks/s × multiplicateur de vitesse (x1/x2/x3),
 
 ## Pistes d'extension
 
-### Vagues 13–15 prévues (détail dans [PLAN.md](PLAN.md), état dans [SUIVI.md](SUIVI.md))
+### Vagues 14–15 prévues (détail dans [PLAN.md](PLAN.md), état dans [SUIVI.md](SUIVI.md))
 
 Écarts restants face au RimWorld Wiki pour le jeu de base (hors DLC), documentés
-en décembre 2026. **Vague 12 (minage profond, géothermie, hydraulique, coton) :
-terminée, save v15.** Restent :
+en décembre 2026. **Vague 13 (défense active : pièges IED, mortier, éteigneur à
+mousse, console de comms) : terminée, save v16.** Restent :
 
-- **Vague 13** — Défense active : pièges IED (incendiary/EMP/firefoam/antigrain/
-  smoke), mortier joueur (tir sans ligne de vue), firefoam popper, console de
-  comms. *Save v16.*
 - **Vague 14** — Drogues & addiction (overdose, sevrage), peste/malaria/sleeping
   sickness + immunité, AI storytellers (Équilibré/Paisible/Aléatoire), scénarios
   de départ (Crashlanded, Lost Tribe, Rich Explorer, Naked Brutality), événements

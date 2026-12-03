@@ -987,6 +987,58 @@ static func building(def_id: String, blueprint := false, mask := 0) -> Texture2D
 					Color(0.92, 0.94, 0.96, 0.55 - i * 0.12))
 			_aa_outline(im, Color(0.12, 0.09, 0.06, 0.9), 1.1)
 
+		# --- vague 13 : défense active
+		Defs.B_IED_INCENDIARY, Defs.B_IED_EMP, Defs.B_IED_FIREFOAM, Defs.B_IED_ANTIGRAIN, Defs.B_IED_SMOKE:
+			# Petite plaque de piège : rondelle métallique, voyant coloré par type
+			var tint := Color("#b04a2a")
+			match def_id:
+				Defs.B_IED_EMP: tint = Color("#6a8ac8")
+				Defs.B_IED_FIREFOAM: tint = Color("#7ac0c8")
+				Defs.B_IED_ANTIGRAIN: tint = Color("#c8c86a")
+				Defs.B_IED_SMOKE: tint = Color("#8a9aa8")
+			_aa_ellipse(im, 24, 30, 15.0, 11.0, Color(0, 0, 0, 0.28))
+			_aa_circle(im, 24, 26, 13.0, Color("#4a4e52"))
+			_aa_circle(im, 24, 26, 10.5, Color("#6a7076"))
+			_aa_circle(im, 24, 26, 4.2, tint)
+			_aa_circle(im, 22, 23, 1.6, tint.lightened(0.45))
+			for i in 6:
+				var a := TAU * float(i) / 6.0
+				_aa_circle(im, 24 + cos(a) * 8.0, 26 + sin(a) * 8.0, 1.1, Color("#2e3236"))
+			_aa_outline(im, Color(0.08, 0.09, 0.10, 0.9), 1.1)
+
+		Defs.B_MORTAR:
+			# Mortier : base circulaire, tube incliné et obus prêt
+			_aa_ellipse(im, 24, 38, 15.0, 6.0, Color(0, 0, 0, 0.30))
+			_aa_circle(im, 24, 34, 12.0, Color("#4c5258"))
+			_aa_circle(im, 24, 33, 9.5, Color("#6a7264"))
+			_aa_capsule(im, Vector2(20, 34), Vector2(33, 10), 4.2, Color("#3a4046"))
+			_aa_capsule(im, Vector2(20, 32), Vector2(32, 10), 2.6, Color("#7a8274"))
+			_aa_circle(im, 33, 9, 3.0, Color("#2e3438"))
+			_aa_rrect(im, 13, 30, 7, 5, 1.2, Color("#b8a26a"))
+			_aa_outline(im, Color(0.08, 0.09, 0.08, 0.9), 1.1)
+
+		Defs.B_FIREFOAM_POPPER:
+			# Éteigneur : bonbonne de mousse avec buse et voyant vert
+			_aa_ellipse(im, 24, 40, 14.0, 4.5, Color(0, 0, 0, 0.28))
+			_aa_rrect(im, 12, 12, 24, 28, 4.0, Color("#3e5a5e"))
+			_aa_rrect(im, 14, 14, 20, 24, 3.0, Color("#7ac0c8"))
+			_aa_rrect(im, 17, 17, 6, 16, 1.6, Color("#e8f6f8"))
+			_aa_capsule(im, Vector2(24, 12), Vector2(24, 6), 2.0, Color("#4a5a5e"))
+			_aa_circle(im, 24, 6, 2.6, Color("#3e4a4e"))
+			_aa_circle(im, 30, 20, 1.8, Color("#6ae06a"))
+			_aa_outline(im, Color(0.06, 0.12, 0.13, 0.9), 1.1)
+
+		Defs.B_COMMS_CONSOLE:
+			# Console de comms : pupitre, écran et antenne
+			_aa_rrect(im, 8, 22, 32, 18, 2.5, Color("#3e4256"))
+			_aa_rrect(im, 10, 24, 28, 14, 2.0, Color("#5a6284"))
+			_aa_rrect(im, 13, 26, 22, 8, 1.2, Color("#1e2a3a"))
+			_aa_capsule(im, Vector2(15, 30), Vector2(33, 28), 0.8, Color("#8ad8ff"))
+			_aa_capsule(im, Vector2(24, 22), Vector2(24, 8), 1.4, Color("#9aa8c8"))
+			_aa_circle(im, 24, 7, 2.6, Color("#c8d8ff"))
+			_aa_arc(im, Vector2(24, 7), 5.5, 0.4, 2.7, 8, Color(0.7, 0.85, 1.0, 0.7), 0.8)
+			_aa_outline(im, Color(0.08, 0.09, 0.14, 0.9), 1.1)
+
 		_:
 			im.fill(Color.MAGENTA)
 

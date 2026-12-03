@@ -18,6 +18,7 @@ var hydro: Dictionary[int, bool] = {}          # idx des bassins hydroponiques a
 var charges: Dictionary[int, float] = {}      # idx batterie -> charge (persiste entre recalculs)
 var cooldowns: Dictionary[int, int] = {}      # idx tourelle -> tick du prochain tir possible
 var blackout_tile := Vector2i(-1, -1)  # premier consommateur éteint (alerte HUD)
+var emp_until: Dictionary[int, int] = {}      # vague 13 : comp_id -> tick de fin de coupure EMP
 
 func mark_dirty() -> void:
 	dirty = true
@@ -187,6 +188,13 @@ func tick() -> void:
 	for idx in node_comp:
 		var pw: Dictionary = world.buildings[idx].def()["power"]
 		powered[idx] = not (pw.has("consume") and comps[node_comp[idx]].get("_black", false))
+	# vague 13 : coupure EMP — la composante reste hors tension jusqu'à l'échéance
+	for comp_id in emp_until.keys():
+		if Game.tick >= emp_until[comp_id]:
+			emp_until.erase(comp_id)
+	for idx in node_comp:
+		if emp_until.has(node_comp[idx]):
+			powered[idx] = false
 	_refresh_refrigerated()
 	_refresh_hydro()
 	_shortcircuit()
@@ -285,7 +293,25 @@ func _shortcircuit() -> void:
 func is_on(idx: int) -> bool:
 	if dirty:
 		recompute()
+	var cid: int = node_comp.get(idx, -1)
+	if emp_until.has(cid):
+		if Game.tick >= emp_until[cid]:
+			emp_until.erase(cid)
+		else:
+			return false
 	return powered.get(idx, false)
+
+## Coupure EMP (vague 13) : la composante contenant `idx` est hors tension
+## pendant `ticks` ticks de simulation (les accumulateurs ne sont pas vidés).
+func emp_component_at(idx: int, ticks: int) -> void:
+	if dirty:
+		recompute()
+	var cid: int = node_comp.get(idx, -1)
+	if cid < 0:
+		return
+	emp_until[cid] = maxi(int(emp_until.get(cid, 0)), Game.tick + ticks)
+	tick()   # applique immédiatement la coupure
+	Game.log_event("Coupure EMP sur un réseau électrique.", "Colonie")
 
 ## Passe tourelle (15 ticks) : les tourelles alimentées avec munitions tirent
 ## sur le pillard le plus proche à portée et en ligne de vue.
@@ -365,6 +391,9 @@ func resupply_needs() -> Array:
 			out.append({"idx": idx, "item_id": d.fuel_item, "want": int(d.fuel_max - b.fuel)})
 		elif d.has("ammo_max") and b.ammo < d.ammo_max * 0.4:
 			out.append({"idx": idx, "item_id": d.ammo_item, "want": int(d.ammo_max - b.ammo)})
+		elif d.has("foam_max") and b.foam_charges < int(d.foam_max):   # vague 13
+			out.append({"idx": idx, "item_id": d.get("foam_item", Defs.COMPONENT),
+				"want": int(d.foam_max) - b.foam_charges})
 	return out
 
 # ---------------------------------------------------------------- sérialisation
@@ -373,10 +402,15 @@ func serialize() -> Dictionary:
 	var ch := []
 	for idx in charges:
 		ch.append([idx, charges[idx]])
-	return {"charges": ch}
+	var emp := []
+	for cid in emp_until:
+		emp.append([cid, emp_until[cid]])
+	return {"charges": ch, "emp": emp}
 
 static func deserialize(data: Dictionary) -> PowerGrid:
 	var g := PowerGrid.new()
 	for e in data.get("charges", []):
 		g.charges[e[0]] = e[1]
+	for e in data.get("emp", []):
+		g.emp_until[e[0]] = e[1]
 	return g

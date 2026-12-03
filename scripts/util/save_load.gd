@@ -1,5 +1,7 @@
 class_name SaveLoad
 ## Sauvegarde/chargement binaire (FileAccess.store_var) de tout l'état de partie.
+## VERSION 16 : défense active (pièges IED armés, obusiers des mortiers, charges
+## des éteigneurs, fumée, obus en vol et appels de comms) — vague 13.
 ## VERSION 15 : minage profond (filons cachés, foreuse, scanners), géothermie
 ## (geysers), ponts et moulin à eau (vague 12).
 ## VERSION 14 : sols construisibles, saleté, salles (rôles) et besoins
@@ -19,7 +21,7 @@ class_name SaveLoad
 
 const PATH := "user://colonie.save"
 const SAVES_DIR := "user://saves"
-const VERSION := 15
+const VERSION := 16
 
 static func slot_path(save_name: String) -> String:
 	var clean := ""
@@ -50,7 +52,8 @@ static func save_game(path := PATH, label := "") -> bool:
 	for idx in w.buildings:
 		var b: Building = w.buildings[idx]
 		buildings.append([idx, b.def_id, b.hp, b.blueprint, b.natural, b.delivered, b.work_left,
-			b.bills.duplicate(true), b.fuel, b.ammo, b.quality, b.locked])
+			b.bills.duplicate(true), b.fuel, b.ammo, b.quality, b.locked,
+			b.armed, b.shells.duplicate(), b.foam_charges])
 	var items := []
 	for idx in w.items:
 		var ser := []
@@ -160,6 +163,10 @@ static func save_game(path := PATH, label := "") -> bool:
 		"outfits": Game.outfits.duplicate(true),
 		"default_speed": Game.default_speed,
 		"audio_volume": Game.audio_volume,
+		# --- vague 13 : défense active
+		"smoke_zones": Game.smoke_zones.duplicate(true),
+		"pending_shells": Game.pending_shells.duplicate(true),
+		"pending_calls": Game.pending_calls.duplicate(true),
 	}
 	f.store_var(data)
 	return true
@@ -318,6 +325,16 @@ static func load_game(path := PATH) -> bool:
 			b.quality = e[10]   # v12 : qualité du meuble
 		if e.size() >= 12:
 			b.locked = e[11]    # v12 : serrure de porte
+		if e.size() >= 13:
+			b.armed = e[12]     # v16 : piège armé
+		if e.size() >= 14:
+			b.shells.assign(e[13])   # v16 : obusiers du mortier
+		if e.size() >= 15:
+			b.foam_charges = e[14]   # v16 : charges de l'éteigneur
+		if b.def().has("foam_max"):
+			b.foam_max = int(b.def().foam_max)
+			if e.size() < 15:
+				b.foam_charges = b.foam_max   # migration v15 : charges pleines
 		w.buildings[e[0]] = b
 	for e in data["items"]:
 		var stacks := []
@@ -378,6 +395,11 @@ static func load_game(path := PATH) -> bool:
 	Game.outfits = data.get("outfits", Defs.OUTFITS.duplicate(true)).duplicate(true)
 	Game.default_speed = clampi(int(data.get("default_speed", 1)), 1, 3)
 	Game.set_audio_volume(float(data.get("audio_volume", 80.0)))
+	# défense active (v16 ; absente avant → aucun nuage, obus ni appel en attente)
+	Game.smoke_zones.assign(data.get("smoke_zones", []))
+	Game.pending_shells.assign(data.get("pending_shells", []))
+	Game.pending_calls.assign(data.get("pending_calls", []))
+	Game.smoke_dirty = true
 	# colons
 	var pawn_by_id := {}
 	for pd in data["pawns"]:

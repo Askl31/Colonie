@@ -22,19 +22,20 @@
 | 10 | Structures complexes multi-tuiles & Draft multiple d'escouade | ✅ **Terminée** | 15 |
 | 11 | Sols construisibles, salles (rôles & stats), propreté (filth) + métier Nettoyage, besoins Confort/Beauté/Extérieur/Espace | ✅ **Terminée** | 17 |
 | 12 | Minage profond (foreuse + scanners), minerais avancés (composant/or/plasteel/uranium/chemfuel), géothermie, moisture pump, ponts & moulin, coton | ✅ **Terminée** | 18 |
-| 13 | Défense active : pièges IED, mortier joueur, firefoam popper, console de comms | 📋 **Prévue** | — |
+| 13 | Défense active : pièges IED, mortier joueur, firefoam popper, console de comms | ✅ **Terminée** | 19 |
 | 14 | Drogues & addiction, peste/malaria/sleeping sickness + immunité, AI storytellers, scénarios de départ, événements aléatoires, learning helper | 📋 **Prévue** | — |
 | 15 | Caravane avancée (provisions, embuscades, animaux de bât), armure fine (tranchant/contondant/AP), allow/forbid, minifiables, étagères, zone hôpital, routes du monde | 📋 **Prévue** | — |
 
 Sessions **hors plan d'origine** (ne comptent pas dans les vagues) : 5 — refonte
 graphique & HUD HD, 6 — menu système & polish HUD. Détails dans [SUIVI.md](SUIVI.md).
 
-État de référence : 34 tests automatisés au vert (`smoke` + 33 `tests/test_*.tscn` dont `test_wave9`, `test_wave10`, `test_wave11` et `test_deepmining`) + `analyze` / `analyze_hud`, save **v15**.
-Global SUIVI = **100 %** des vagues 0–12 (hors DLC).
+État de référence : 35 tests automatisés au vert (`smoke` + 34 `tests/test_*.tscn` dont `test_wave9`, `test_wave10`, `test_wave11`, `test_deepmining` et `test_defense`) + `analyze` / `analyze_hud`, save **v16**.
+Global SUIVI = **100 %** des vagues 0–13 (hors DLC).
 
-> **Vagues 13–15 📋 prévues** : écarts restants constatés face au RimWorld Wiki
-> (analyse des pages *Guides* et *Main Page*, déc. 2026) pour le jeu de base.
-> Documentées ci-dessous (section « Vagues 12–15 — PRÉVUES »), **non commencées**.
+> **Vague 13 ✅ terminée, vagues 14–15 📋 prévues** : la défense active (save v16)
+> est livrée avec `test_defense`. Les écarts restants face au RimWorld Wiki pour
+> le jeu de base sont documentés ci-dessous (drogues/conteurs/événements,
+> caravane avancée & armure fine) — **non commencées**.
 
 ---
 
@@ -661,20 +662,24 @@ geyser, moulin 600 W près de l'eau) ; ponts franchissables (`walkable`,
 + migration v14 (`deep`/`geysers` par défaut). Test `test_deepmining.tscn` (41
 vérifications) + les 33 tests existants.
 
-### Vague 13 — Défense active : pièges, mortiers, firefoam, comms — 📋 PRÉVUE (save v16)
+### Vague 13 — Défense active : pièges, mortiers, firefoam, comms — ✅ TERMINÉE (save v16, session 19)
 
-- `B_IED_*` (incendiary/EMP/firefoam/antigrain/smoke) : posés au sol, invisibles
-  pour les ennemis, non adjacents, usage unique ; déclenchement dans `raider.gd`
-  au déplacement (explosion `Combat.explode`, EMP = composante `power.gd` off,
-  fumigène = vision réduite) puis détruit. Coût : composants + munitions.
-- `B_MORTAR` + obusiers `SHELL_HE/INC/SMOKE` stockés à côté ; ordre « Bombarder »
-  (clic droit sur zone, portée 15–80, **pas de ligne de vue**, trajectoire
-  balistique via `tracer.gd`).
-- `B_FIREFOAM_POPPER` (élec) : éteint automatiquement un feu dans sa salle.
-- `B_COMMS_CONSOLE` : appels renforts/quête/marchand avec délai de réponse
-  (généralise `factions.gd` + marchand orbital).
-- Test `test_defense.tscn` : sapeur marche sur un IED → explosion ; mortier tire
-  sans LOS sur cible désignée ; popper éteint un feu.
+Implémentée : `scripts/systems/defense.gd` (`class_name DefenseSystem`) — **pièges IED**
+(5 variantes incendiaire/EMP/mousse/antigrain/fumigène, `trigger_trap` déclenché au
+passage des pillards dans `Raider._move`, usage unique, pose non adjacente), **mortier**
+(`bombard` / `shell_tick`, portée 15–80, **sans ligne de vue**, impacts différés de
+45 ticks, obusiers `SHELL_HE/INC/SMOKE`), **éteigneur à mousse** (`popper_tick`,
+éteint un feu de sa salle, charges ravitaillées), **console de comms**
+(`request_call` / `calls_tick` : renforts 200, marchand orbital 100, quête — réponse
+sous 6 h) et **nuages de fumée** (`Game.smoke_zones`, vision réduite à 6 tuiles).
+Définitions : 5 `B_IED_*`, `B_MORTAR`, `B_FIREFOAM_POPPER`, `B_COMMS_CONSOLE`, items
+`SHELL_HE/INC/SMOKE`, catégorie Architecte « Défense », nœuds `ied_traps`,
+`mortars`, `firefoam`, `comms_console`, 3 recettes d'obusiers. `Building` : `armed`,
+`shells`, `foam_charges` ; `PowerGrid` : coupure EMP (`emp_component_at`) et
+ravitaillement des éteigneurs ; `Game` : `smoke_zones` / `pending_shells` /
+`pending_calls` ; HUD : inspection mortier/éteigneur/console et outil « Bombarder » ;
+rendu : 8 textures HD + nuages de fumée. `SaveLoad.VERSION := 16` + migration v15.
+Test `test_defense.tscn` (39 vérifications) + les 34 tests existants.
 
 ### Vague 14 — Drogues, maladies, conteurs & événements — 📋 PRÉVUE (save v17)
 
@@ -729,15 +734,15 @@ vérifications) + les 33 tests existants.
 
 ```
 ✅ Vague 0 → ✅ Vague 1 → ✅ Vague 2 → ✅ Vague 3 → ✅ Vague 4 → ✅ Vague 5 → ✅ Vague 6 → ✅ Vague 7 → ✅ Vague 8 → ✅ Vague 9 → ✅ Vague 10
-✅ Vague 11 → ✅ Vague 12
-📋 Vague 13 → 📋 Vague 14 → 📋 Vague 15   (prévues — voir section ci-dessus)
+✅ Vague 11 → ✅ Vague 12 → ✅ Vague 13
+📋 Vague 14 → 📋 Vague 15   (prévues — voir section ci-dessus)
 ```
 
-**Toutes les vagues 0 à 12 sont terminées et validées (100 % du périmètre hors DLC).**
-La **vague 12** (minage profond, géothermie, hydraulique, coton) est livrée en save
-v15 avec son test dédié (`test_deepmining`). Les **vagues 13 à 15** documentent les
-écarts restants face au RimWorld Wiki pour le jeu de base (défense active,
-drogues/conteurs/événements, caravane avancée & armure fine) — **prévues, non
+**Toutes les vagues 0 à 13 sont terminées et validées (100 % du périmètre hors DLC).**
+La **vague 13** (défense active : pièges IED, mortier, éteigneur à mousse, console de
+comms) est livrée en save v16 avec son test dédié (`test_defense`). Les **vagues 14 et
+15** documentent les écarts restants face au RimWorld Wiki pour le jeu de base
+(drogues/conteurs/événements, caravane avancée & armure fine) — **prévues, non
 commencées**.
 Au-delà : brouillard de guerre temps réel, cartes multiples simultanées et contenus
 inspirés des DLC (idéologies, royauté, génétique, anomalies).

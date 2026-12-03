@@ -23,6 +23,11 @@ var locked := false:       # vague 9 : serrure sur les portes
 		if locked != v:
 			locked = v
 			lock_epoch += 1
+# --- vague 13 : défense active
+var armed := true          # piège IED : armé (usage unique)
+var shells: Dictionary = {}   # mortier : obusiers stockés {shell_id: count}
+var foam_charges := 0      # éteigneur à mousse : charges restantes
+var foam_max := 0          # capacité en charges (copiée depuis la définition)
 
 func def() -> Dictionary:
 	## Cache de la définition (le lookup brut par StringName est appelé des

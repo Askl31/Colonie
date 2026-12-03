@@ -1043,6 +1043,11 @@ func _arrive() -> void:
 							fb.fuel = minf(fd.fuel_max, fb.fuel + carrying.n)
 						elif fd.has("ammo_max"):
 							fb.ammo = mini(fd.ammo_max, fb.ammo + carrying.n)
+						elif fd.has("shell_max"):   # vague 13 : obusiers du mortier
+							var sid: String = job.get("item_id", fd.get("shell_item", Defs.SHELL_HE))
+							fb.shells[sid] = int(fb.shells.get(sid, 0)) + carrying.n
+						elif fd.has("foam_max"):    # vague 13 : charges de l'éteigneur
+							fb.foam_charges = mini(int(fd.foam_max), fb.foam_charges + carrying.n)
 					carrying = {}
 				elif not carrying.is_empty():
 					Game.world.add_item(job.dest, carrying.id, carrying.n)
@@ -2058,6 +2063,9 @@ func _fight_step() -> void:
 			vision = Game.weather_sys.vision_limit()
 			if vision <= 0.0:
 				vision = 1e9
+		# vague 13 : un nuage de fumée réduit fortement la portée de tir
+		if DefenseSystem.smoke_at(tile()):
+			vision = minf(vision, DefenseSystem.SMOKE_VISION)
 		var ammo_ok: bool = wd.get("ammo", "").is_empty() or ammo_pouch > 0
 		if dist <= minf(wd.range, vision) and ammo_ok \
 				and Combat.has_los(Game.world, tile(), Vector2i(floori(foe.pos.x), floori(foe.pos.y))):

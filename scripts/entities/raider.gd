@@ -390,6 +390,10 @@ func _move(speed: float) -> void:
 			pos += to / d * budget
 			facing = 1 if to.x > 0.01 else (-1 if to.x < -0.01 else facing)
 			budget = 0.0
+	# vague 13 : un pillard hostile qui marche sur un piège IED le déclenche
+	# (les renforts alliés et les captifs ne sont pas concernés)
+	if not dead and not friendly and not prisoner and not surrendered and not fleeing:
+		DefenseSystem.trigger_trap(tile())
 
 func _despawn() -> void:
 	dead = true

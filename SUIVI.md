@@ -25,8 +25,8 @@ développement.
 | Combat & menaces | **100 %** | ✅ mêlée, armes à distance (LOS/couverture/munitions), **draft individuel ou multiple (Maj+Clic / escouade)**, raids variés (assaut, tireurs d'élite, sapeurs explosifs, sièges au mortier, pods de largage), factions, renforts alliés, médecine, dégâts localisés, incendies/pompiers, tourelles, chiens/loups/ours de garde, prisonniers complets, infestations d'insectes, mécanoïdes, anciens dangers |
 | Économie & progression | **100 %** | ✅ argent, commerce (caravanes + bétail + orbital + bioniques/tenues), recherche (28 nœuds, 9 branches), bills/qualité, **artisanat avancé (sculpture, couture, prothèse bionique, beauté des salles)**, factions (4), quêtes (4 types), carte du monde, caravanes du joueur, avant-postes |
 | Interface | **100 %** | ✅ HUD RimWorld complet, alertes cliquables (incendie, panne de courant, bêtes enragées, infestation), barre de mobilisation (individuelle & escouade), inventaire, onglets Planning/Animaux/Accès/Recherche/Factions/Quêtes/Monde/Tenues/Historique/Stats, filtres de recherche, arborescence priorités par colon, inspecteur (prothèse bionique, qualité/beauté, verrou de porte), menu système + Options, aperçu réseau élec (P) |
-| **Vagues 0–12 (hors DLC)** | **100 %** | vagues 0 à 12 complètes — implémentées et testées (save v15) |
-| **Vagues 13–15 (prévues)** | **0 %** | écarts restants vs RimWorld Wiki (analyse déc. 2026), listés 🔴 ci-dessous et détaillés dans [PLAN.md](PLAN.md) « Vagues 12–15 — PRÉVUES » |
+| **Vagues 0–13 (hors DLC)** | **100 %** | vagues 0 à 13 complètes — implémentées et testées (save v16) |
+| **Vagues 14–15 (prévues)** | **0 %** | écarts restants vs RimWorld Wiki (analyse déc. 2026), listés 🔴 ci-dessous et détaillés dans [PLAN.md](PLAN.md) « Vagues 12–15 — PRÉVUES » |
 
 ---
 
@@ -177,7 +177,7 @@ développement.
 - ✅ **Serrures de portes (vague 9)** : verrouillage/déverrouillage joueur depuis l'inspecteur sur les portes (`Door`/`AutoDoor`, blocage A* et passage) et portes verrouillées dans les complexes anciens
 - ✅ **Sols & salles (vague 11)** : **sols construisibles** (plancher bois, dalles de pierre, tôle, moquette : chantiers avec livraison, coût de déplacement, beauté, propreté, bloquent les cultures, démolition remboursée) et **salles** avec rôles (chambre, dortoir, salle à manger, cuisine, hôpital, labo…) et stats (propreté, richesse, beauté, espace, impressivité), panneau d'inspection de salle
 - ✅ **Minage profond & énergie (vague 12)** : foreuse profonde + scanner géologique + scanner longue portée, pompe à humidité, pont, moulin à eau, turbine géothermique (geysers), nouveaux minerais (composant, or, jade, plasteel, uranium, carburant chimique)
-- 🔴 **Prévu vague 13** : **pièges IED** (incendiary/EMP/firefoam/antigrain/smoke), **mortier joueur** (obusiers HE/incendiary/smoke, tir sans ligne de vue), **firefoam popper**, **console de comms**
+- ✅ **Défense active (vague 13)** : **pièges IED** (incendiaire, EMP, mousse, antigrain, fumigène — posés au sol, armés, non adjacents, usage unique, déclenchés au passage des pillards), **mortier joueur** (obusiers HE/incendiaire/fumigène, tir indirect sans ligne de vue, portée 15–80, impacts différés), **éteigneur à mousse** (électrique, éteint un feu de sa salle, charges ravitaillées par les colons) et **console de comms** (renforts 200, marchand orbital 100, quête — réponse sous 6 h)
 - 🔴 **Prévu vagues 12/14** : production avancée — boucherie, tailleur de pierre, machining table (composants), forge/smelter (recyclage des scories), brasserie, labo de drogues, cuisinière électrique, distributeur de nutrient paste ; **étagères** (3 piles/tuile) ; bâtiments **minifiables** (démontage → réinstallation) ; textiles (culture de **coton** → tissu, tissus synthétiques)
 
 ## 5. Agriculture & cuisine
@@ -260,7 +260,7 @@ développement.
   **anciens dangers** déclenchables à la fouille de ruines (14 %) réveillant un
   groupe de mécanoïdes ou une infestation
 - 🔴 **Prévu vague 15** : **armure fine** — types de dégâts tranchant/contondant/thermique, pénétration d'armure (AP%) et couches par partie du corps ; objets utilitaires (ceinture bouclier, jump pack, smokepop)
-- 🔴 **Prévu vague 13** : pièges IED et mortier joueur (voir §4) côté défense active
+- ✅ **Défense active (vague 13)** : pièges IED et mortier joueur (voir §4), nuages de fumée (vision réduite à 6 tuiles) et coupure EMP du réseau électrique
 
 ## 8. Économie & progression
 
@@ -381,7 +381,7 @@ développement.
 | `test_raid` | Raid forcé de 4 pillards : survie, soin, XP mêlée | `… res://tests/test_raid.tscn` |
 | `test_items` | Piles : fusion par qualité, péremption → nourriture avariée, sérialisation | `… res://tests/test_items.tscn` |
 | `test_health` | Corps détaillé : dégâts localisés, saignement, soins, guérison, mort | `… res://tests/test_health.tscn` |
-| `test_save_migration` | Charge une save v2 (migration à la volée), aller-retour v3, v6, v9, v10, v11, **v12**, **v13** et **v14** (bioniques, qualité/serrures, `complex_sites`, sols/saleté/rôles de salle) + migrations v4→v13 | `… res://tests/test_save_migration.tscn` |
+| `test_save_migration` | Charge une save v2 (migration à la volée), aller-retour v3, v6, v9, v10, v11, **v12**, **v13**, **v14** et **v15** (bioniques, qualité/serrures, `complex_sites`, sols/saleté/rôles de salle, deep/geysers) + migrations v4→v15 | `… res://tests/test_save_migration.tscn` |
 | `test_menu_saves` | Menu système : sauvegardes nommées multi-emplacements (écrire/lister/charger/supprimer), ouverture/fermeture, pause auto | `… res://tests/test_menu_saves.tscn` |
 | `test_ranged` | Combat à distance : LOS/couverture, précision, dégâts à distance sans mêlée, munitions, qualité | `… res://tests/test_ranged.tscn` |
 | `test_draft` | Mobilisation : ordres move/attack tenus, cerveau suspendu, besoins vitaux, reprise après démobilisation | `… res://tests/test_draft.tscn` |
@@ -409,6 +409,8 @@ développement.
 | `test_wave9` | Vague 9 : grippe saisonnière, prothèse bionique (bonus mobilité/manip/vue + pensée), couture & tenues depuis le stock, meubles qualifiables + sculpture + beauté de salle, serrures de portes (A*/passage), serre chauffée ×1.35 vs gel ×0.25, save v12 | `… res://tests/test_wave9.tscn` |
 | `test_wave10` | Vague 10 : structure complexe multi-tuiles (avant-poste verrouillé + coffre + butin), sélection multiple (`Maj+Clic`) et draft d'escouade (déplacement en formation / attaque groupée / « Libérer tout »), save v13 | `… res://tests/test_wave10.tscn` |
 | `test_wave11` | Vague 11 : sol posé/bâti/démoli (coût de déplacement, cultures bloquées, remboursement), saleté nettoyée par le métier Nettoyage, salles détectées (taille, rôle, cloisonnement), besoins Confort/Extérieur/Espace + pensées (sans table, à l'étroit), textures sol/saleté, save v14 + migration v13 | `… res://tests/test_wave11.tscn` |
+| `test_deepmining` | Vague 12 : filons cachés & geysers générés, scanner qui révèle, foreuse qui extrait un minerai (job Forage profond), turbine productive seulement sur un geyser, moulin près de l'eau, pompe à humidité qui assèche, pont franchissable, coton récolté en tissu, save v15 + migration v14 | `… res://tests/test_deepmining.tscn` |
+| `test_defense` | Vague 13 : piège IED armé/déclenché/détruit (usage unique), pose adjacente refusée, fumée (zone, vision, expiration), mortier (portée 15–80, obus consommé, impact sans LOS), ravitaillement des mortiers, éteigneur qui éteint un feu alimenté, console de comms (renforts avec délai, coût), save v16 (armé/obusiers/charges restaurés) | `… res://tests/test_defense.tscn` |
 | `analyze` / `analyze_hud` | Captures d'écran : richesse visuelle, placement des panneaux (dont Historique, Stats, Assign) | `… res://tests/analyze.tscn` / `… res://tests/analyze_hud.tscn` |
 
 ---
@@ -437,8 +439,10 @@ développement.
 
 | 18 — Vague 12 : minage profond, géothermie & hydraulique | **Définitions** : `COMPONENT/GOLD/JADE/PLASTEEL/URANIUM/CHEMFUEL/CLOTH`, culture `P_COTTON` (nœud `cotton_cultivation`), 7 bâtiments (`B_GROUND_SCANNER`, `B_DEEP_DRILL`, `B_LONG_SCANNER`, `B_MOISTURE_PUMP`, `B_BRIDGE`, `B_WATERMILL`, `B_STEAM_TURBINE`), catégorie Architecte « Minage & Énergie », nœuds recherche `deep_mining`/`advanced_minerals`/`geothermal_energy`/`hydraulics`, métier `WORK_DRILL` ; **monde** `GWorld.deep` (filons `{id, qty, revealed}`) et `GWorld.geysers` générés dans les montagnes, `reveal_deep_near`/`drain_near`, ponts franchissables (`walkable`/`move_cost`/régions) ; **jobs** forage (`JobBoard._deep_drill`, `Pawn._deep_drill_work_tick`) ; **systèmes** `Game._deep_tick` (scanner, pompe, long-range scanner), `PowerGrid.unit_output` (turbine sur geyser 1200 W, moulin 600 W près de l'eau), gisements miniers de la carte du monde ; **rendu** textures des 7 bâtiments + items + `TexGen.vapor` + panaches de geyser + marqueur de filon ; **UI** zones coton, inspection (filon, geyser, rayons) ; `SaveLoad.VERSION := 15` + migration v14 (deep/geysers par défaut) | **34 tests** (`test_deepmining` + les 33 existants) ; `smoke` au vert (proche du seuil de 20 s sur la machine de dev, variable selon la charge) |
 
-## Feuille de route vagues 0–12 terminée ✅ — vagues 13–15 documentées 📋
+| 19 — Vague 13 : défense active | **Système** `DefenseSystem` (`scripts/systems/defense.gd`) : pièges IED (5 variantes, `trigger_trap` au passage des pillards, usage unique, non adjacents), mortier (`bombard`/`shell_tick`, portée 15–80, impacts différés 45 ticks, obusiers HE/INC/SMOKE), éteigneur à mousse (`popper_tick`, feu de la salle + charges), console de comms (`request_call`/`calls_tick` : renforts 200, marchand orbital 100, quête — réponse sous 6 h), fumée (`Game.smoke_zones`, vision réduite à 6 tuiles) ; **définitions** 8 bâtiments + 3 items + catégorie Architecte « Défense » + 4 nœuds de recherche + 3 recettes ; **monde** `Building.armed/shells/foam_charges`, `PowerGrid.emp_component_at` (coupure EMP) et ravitaillement des éteigneurs ; **jobs** obusiers livrés au mortier, charges à l'éteigneur ; **UI** inspection mortier/éteigneur/console + outil « Bombarder » ; **rendu** 8 textures HD + nuages de fumée ; `SaveLoad.VERSION := 16` + migration v15 ; `test_defense` | **35 tests au vert** (`test_defense` + les 34 existants), `analyze`/`analyze_hud`, save v16. Note perf : `smoke` mesuré ~28 s sur la machine de dev lors de cette session, **identique sur le commit d'origine** (vérification comparative) — lenteur de l'environnement, pas de régression liée à la vague |
 
-Toutes les vagues 0 à 12 définies dans [PLAN.md](PLAN.md) sont implémentées et couvertes par les 34 tests automatisés (`smoke`, `test_*` dont `test_wave11` et `test_deepmining`), `analyze`/`analyze_hud` et l'audit zéro-fuite (**save v15**).
+## Feuille de route vagues 0–13 terminée ✅ — vagues 14–15 documentées 📋
 
-Les **vagues 13 à 15** (écarts restants vs le RimWorld Wiki pour le jeu de base, hors DLC) sont **documentées mais non commencées** : voir les entrées 🔴 ci-dessus et la section « Vagues 12–15 — PRÉVUES » de [PLAN.md](PLAN.md). Les seuls éléments volontairement exclus restent les extensions DLC (🚫).
+Toutes les vagues 0 à 13 définies dans [PLAN.md](PLAN.md) sont implémentées et couvertes par les 35 tests automatisés (`smoke`, `test_*` dont `test_wave11`, `test_deepmining` et `test_defense`), `analyze`/`analyze_hud` et l'audit zéro-fuite (**save v16**).
+
+Les **vagues 14 et 15** (écarts restants vs le RimWorld Wiki pour le jeu de base, hors DLC) sont **documentées mais non commencées** : voir les entrées 🔴 ci-dessus et la section « Vagues 12–15 — PRÉVUES » de [PLAN.md](PLAN.md). Les seuls éléments volontairement exclus restent les extensions DLC (🚫).

@@ -166,6 +166,10 @@ const PLASTEEL := "plasteel"
 const URANIUM := "uranium"
 const CHEMFUEL := "chemfuel"
 const CLOTH := "cloth"
+# --- vague 13 : obusiers du mortier joueur
+const SHELL_HE := "shell_he"
+const SHELL_INC := "shell_inc"
+const SHELL_SMOKE := "shell_smoke"
 
 ## cat: ressource | food | meal | med | money. nutrition: remplissage de faim
 ## (0..1) si nourriture. rot_days: jours de fraîcheur avant pourrissement.
@@ -189,6 +193,10 @@ const ITEMS := {
 	PLASTEEL: {"name": "Plasteel", "c": Color("#c8d8e8"), "stack": 75, "cat": "res", "value": 10.0},
 	URANIUM: {"name": "Uranium", "c": Color("#7ac04a"), "stack": 75, "cat": "res", "value": 14.0},
 	CHEMFUEL: {"name": "Carburant chimique", "c": Color("#c86a3a"), "stack": 75, "cat": "res", "value": 4.0},
+	# --- vague 13 : munitions de mortier
+	SHELL_HE: {"name": "Obus HE", "c": Color("#b8a26a"), "stack": 25, "cat": "res", "value": 18.0},
+	SHELL_INC: {"name": "Obus incendiaire", "c": Color("#c86a3a"), "stack": 25, "cat": "res", "value": 20.0},
+	SHELL_SMOKE: {"name": "Obus fumigène", "c": Color("#8a9aa8"), "stack": 25, "cat": "res", "value": 16.0},
 	RICE: {"name": "Riz cru", "c": Color("#d8c27a"), "stack": 75, "cat": "food", "nut": 0.10, "raw": true, "rot_days": 30, "value": 1.8},
 	POTATO: {"name": "Pomme de terre", "c": Color("#c9a874"), "stack": 75, "cat": "food", "nut": 0.11, "raw": true, "rot_days": 30, "value": 1.7},
 	CORN: {"name": "Maïs", "c": Color("#e2c465"), "stack": 75, "cat": "food", "nut": 0.12, "raw": true, "rot_days": 45, "value": 1.6},
@@ -367,6 +375,15 @@ const B_MOISTURE_PUMP := "moisture_pump"
 const B_BRIDGE := "bridge"
 const B_WATERMILL := "watermill"
 const B_STEAM_TURBINE := "steam_turbine"
+# --- vague 13 : défense active (pièges IED, mortier, éteigneur, console de comms)
+const B_IED_INCENDIARY := "ied_incendiary"
+const B_IED_EMP := "ied_emp"
+const B_IED_FIREFOAM := "ied_firefoam"
+const B_IED_ANTIGRAIN := "ied_antigrain"
+const B_IED_SMOKE := "ied_smoke"
+const B_MORTAR := "mortar"
+const B_FIREFOAM_POPPER := "firefoam_popper"
+const B_COMMS_CONSOLE := "comms_console"
 const BIONIC_PART := "bionic_part"
 const APPAREL_SHIRT := "item_shirt_cloth"
 const APPAREL_PANTS := "item_pants_cloth"
@@ -466,6 +483,33 @@ const BUILDINGS := {
 	B_STEAM_TURBINE: {"name": "Turbine géothermique", "cat": "structure", "hp": 160, "blocks": true,
 		"work": 1000, "cost": {STEEL: 60, COMPONENT: 8}, "power": {"produce": 1200, "geothermal": true},
 		"c": Color("#d8b06a"), "locked_node": "geothermal_energy"},
+	# --- vague 13 : défense active. Les pièges (trap) sont posés au sol, armés à
+	#     la construction, invisibles pour l'IA ennemie et à usage unique.
+	B_IED_INCENDIARY: {"name": "Piège IED incendiaire", "cat": "structure", "hp": 40, "blocks": false,
+		"work": 180, "cost": {COMPONENT: 1, STEEL: 4, CHEMFUEL: 2}, "trap": true, "trap_kind": "incendiary",
+		"c": Color("#b04a2a"), "locked_node": "ied_traps"},
+	B_IED_EMP: {"name": "Piège IED EMP", "cat": "structure", "hp": 40, "blocks": false,
+		"work": 200, "cost": {COMPONENT: 2, STEEL: 4}, "trap": true, "trap_kind": "emp",
+		"c": Color("#6a8ac8"), "locked_node": "ied_traps"},
+	B_IED_FIREFOAM: {"name": "Piège IED à mousse", "cat": "structure", "hp": 40, "blocks": false,
+		"work": 180, "cost": {COMPONENT: 1, STEEL: 3, CHEMFUEL: 2}, "trap": true, "trap_kind": "firefoam",
+		"c": Color("#7ac0c8"), "locked_node": "ied_traps"},
+	B_IED_ANTIGRAIN: {"name": "Piège IED antigrain", "cat": "structure", "hp": 50, "blocks": false,
+		"work": 320, "cost": {COMPONENT: 3, URANIUM: 2, STEEL: 6}, "trap": true, "trap_kind": "antigrain",
+		"c": Color("#c8c86a"), "locked_node": "ied_traps"},
+	B_IED_SMOKE: {"name": "Piège IED fumigène", "cat": "structure", "hp": 40, "blocks": false,
+		"work": 160, "cost": {COMPONENT: 1, STEEL: 2, CHEMFUEL: 1}, "trap": true, "trap_kind": "smoke",
+		"c": Color("#8a9aa8"), "locked_node": "ied_traps"},
+	B_MORTAR: {"name": "Mortier", "cat": "structure", "hp": 140, "blocks": true,
+		"work": 900, "cost": {STEEL: 50, COMPONENT: 5}, "mortar": true, "range_min": 15.0,
+		"range_max": 80.0, "shell_item": SHELL_HE, "shell_max": 15,
+		"c": Color("#6a7264"), "locked_node": "mortars"},
+	B_FIREFOAM_POPPER: {"name": "Éteigneur à mousse", "cat": "structure", "hp": 90, "blocks": true,
+		"work": 500, "cost": {STEEL: 25, COMPONENT: 3}, "power": {"consume": 20, "popper": true},
+		"foam_max": 3, "foam_item": COMPONENT, "c": Color("#7ac0c8"), "locked_node": "firefoam"},
+	B_COMMS_CONSOLE: {"name": "Console de comms", "cat": "structure", "hp": 100, "blocks": true,
+		"work": 700, "cost": {STEEL: 35, COMPONENT: 6}, "power": {"consume": 40, "comms": true},
+		"c": Color("#8a9ac8"), "locked_node": "comms_console"},
 }
 
 ## Butin possible d'un sarcophage fouillé (chance indépendante par entrée).
@@ -489,6 +533,8 @@ const BUILD_MENU := [
 		B_COOLER, B_FRIDGE, B_TURRET, B_HYDRO]},
 	{"label": "Minage & Énergie", "items": [B_GROUND_SCANNER, B_DEEP_DRILL, B_LONG_SCANNER,
 		B_STEAM_TURBINE, B_WATERMILL, B_MOISTURE_PUMP, B_BRIDGE]},
+	{"label": "Défense", "items": [B_IED_INCENDIARY, B_IED_EMP, B_IED_FIREFOAM, B_IED_ANTIGRAIN,
+		B_IED_SMOKE, B_MORTAR, B_FIREFOAM_POPPER, B_COMMS_CONSOLE]},
 ]
 
 # ---------------------------------------------------------------- compétences & métiers
@@ -604,6 +650,13 @@ const RECIPES := {
 		"work": 550.0, "in": {CLOTH: 5}, "out": {APPAREL_PANTS: 1}, "requires": "cotton_cultivation"},
 	"craft_bionic": {"name": "Prothèse bionique", "bench": B_TABLE, "skill": SK_INTELLECT,
 		"work": 1600.0, "in": {STEEL: 25, MED2: 1}, "out": {BIONIC_PART: 1}, "requires": "industrial_medicine"},
+	# --- vague 13 : obusiers de mortier (tir indirect)
+	"shell_he": {"name": "Obus HE", "bench": B_TABLE, "skill": SK_BUILD,
+		"work": 500.0, "in": {STEEL: 3, CHEMFUEL: 1}, "out": {SHELL_HE: 1}, "requires": "mortars"},
+	"shell_inc": {"name": "Obus incendiaire", "bench": B_TABLE, "skill": SK_BUILD,
+		"work": 550.0, "in": {STEEL: 3, CHEMFUEL: 2}, "out": {SHELL_INC: 1}, "requires": "mortars"},
+	"shell_smoke": {"name": "Obus fumigène", "bench": B_TABLE, "skill": SK_BUILD,
+		"work": 450.0, "in": {STEEL: 3, CHEMFUEL: 1}, "out": {SHELL_SMOKE: 1}, "requires": "mortars"},
 }
 
 # ---------------------------------------------------------------- recherche
@@ -643,6 +696,11 @@ const RESEARCH_TREE := {
 		"requires": ["gunsmithing"], "desc": "Fusils et lance-grenades."},
 	"sniper_optics": {"name": "Optique de précision", "branch": "Armes", "cost": 4600,
 		"requires": ["advanced_gunsmithing"], "desc": "Fusils de précision."},
+	# Défense active (vague 13)
+	"ied_traps": {"name": "Pièges IED", "branch": "Armes", "cost": 1800,
+		"requires": ["gunsmithing"], "desc": "Pièges IED : incendiaire, EMP, mousse, antigrain, fumigène."},
+	"mortars": {"name": "Mortiers", "branch": "Armes", "cost": 3000,
+		"requires": ["ied_traps"], "desc": "Mortier et obusiers HE / incendiaires / fumigènes (tir indirect)."},
 	# Loisir
 	"recreation_room": {"name": "Salle de détente", "branch": "Loisir", "cost": 1100,
 		"desc": "Table de billard (loisir amélioré)."},
@@ -653,6 +711,8 @@ const RESEARCH_TREE := {
 		"desc": "Tôle métallique et moquette."},
 	"hydraulics": {"name": "Hydraulique", "branch": "Construction", "cost": 1600,
 		"requires": ["flooring"], "desc": "Ponts, moulin à eau et pompe à humidité."},
+	"firefoam": {"name": "Mousse anti-incendie", "branch": "Construction", "cost": 1500,
+		"requires": ["basic_electricity"], "desc": "Éteigneur à mousse automatique pour les salles."},
 	# Minage profond (vague 12)
 	"deep_mining": {"name": "Minage profond", "branch": "Minage", "cost": 2000,
 		"requires": ["basic_electricity"], "desc": "Scanner géologique et foreuse profonde."},
@@ -663,6 +723,8 @@ const RESEARCH_TREE := {
 		"desc": "Meilleurs prix avec les caravanes (±10 %)."},
 	"orbital_beacon": {"name": "Balise orbitale", "branch": "Commerce", "cost": 2400,
 		"requires": ["trade_negotiation"], "desc": "Appeler un marchand orbital (100 argent)."},
+	"comms_console": {"name": "Console de comms", "branch": "Commerce", "cost": 2200,
+		"requires": ["trade_negotiation"], "desc": "Appels de renforts, marchand et quêtes avec délai de réponse."},
 	# Électricité (gate de la vague 5 : déverrouillage automatique des bâtiments)
 	"basic_electricity": {"name": "Électricité de base", "branch": "Électricité", "cost": 1800,
 		"requires": ["basic_electronics"], "desc": "Générateurs et câbles (vague 5)."},

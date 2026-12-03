@@ -57,6 +57,11 @@ var stats_history: Array[Dictionary] = []    # snapshots toutes les 6 h {tick, f
 var outfits: Dictionary = Defs.OUTFITS.duplicate(true)
 var default_speed := 1
 var audio_volume := 80.0
+# --- vague 13 : défense active
+var smoke_zones: Array[Dictionary] = []      # {cx, cy, radius, until} — fumée (vision réduite)
+var pending_shells: Array[Dictionary] = []   # {tick, target, shell} — obus de mortier en vol
+var pending_calls: Array[Dictionary] = []    # {kind, tick} — réponses de la console de comms
+var smoke_dirty := false                     # le rendu doit rafraîchir les nuages de fumée
 
 func _ready() -> void:
 	rng.randomize()
@@ -105,6 +110,10 @@ func new_game(seed_val := -1, biome_id := "") -> void:
 	visitors.clear()
 	allies.clear()
 	orbital_drop_tick = -1
+	smoke_zones.clear()
+	pending_shells.clear()
+	pending_calls.clear()
+	smoke_dirty = false
 	# premier raid vers le jour 6-7
 	next_raid_tick = rng.randi_range(6, 7) * Defs.TICKS_PER_DAY
 	# NB : tout appel à rng AVANT WorldGen.generate décale la génération du
@@ -267,11 +276,16 @@ func sim_tick() -> void:
 	tick += 1
 	if tick % 15 == 0 and power != null:
 		power.turret_tick()
+	if tick % 15 == 0:
+		DefenseSystem.shell_tick()   # vague 13 : impacts d'obus de mortier
 	if tick % 60 == 0:
 		if power != null:
 			power.tick()
 		world.tick_items()
 		_fires_tick()
+		DefenseSystem.popper_tick()   # vague 13 : éteigneurs à mousse
+		DefenseSystem.smoke_tick()
+		DefenseSystem.calls_tick()
 		if world.rooms_dirty:
 			world.recompute_rooms()   # vague 11 : salles (murs/portes changés)
 		if tick % 120 == 0:

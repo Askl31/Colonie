@@ -833,6 +833,8 @@ func _refresh_tool_hint() -> void:
 			tool_hint.text = "Fouiller — clic sur un sarcophage ancien · Clic droit : annuler"
 		"cancel":
 			tool_hint.text = "Annuler les désignations — glisser un rectangle · Clic droit : quitter"
+		"bombard":   # vague 13 : tir indirect du mortier
+			tool_hint.text = "Bombarder — clic sur la zone cible (portée 15–80, sans ligne de vue) · Clic droit : annuler"
 		_:
 			hint_panel.visible = false
 
@@ -3058,6 +3060,47 @@ func _inspect_tile(v: Vector2i) -> void:
 				inspect_content.add_child(_label("Localise des gisements miniers sur la carte du monde.", 11, C_MUTED))
 			elif b.def_id == Defs.B_WATERMILL:
 				inspect_content.add_child(_label("Produit de l'électricité s'il touche une eau courante.", 11, C_MUTED))
+			# --- vague 13 : défense active
+			elif b.def_id == Defs.B_MORTAR:
+				var total := 0
+				for sid in b.shells:
+					total += int(b.shells[sid])
+				inspect_content.add_child(_label("Obusiers : %d / %d" % [total, int(d.get("shell_max", 15))],
+					11, Color(0.85, 0.78, 0.45)))
+				var mi := w.idx_of(v)
+				for sid in [Defs.SHELL_HE, Defs.SHELL_INC, Defs.SHELL_SMOKE]:
+					var n := int(b.shells.get(sid, 0))
+					var sid_ref: String = sid
+					var sb := _button("Bombarder · %s (%d)" % [Defs.ITEMS[sid].name, n], func():
+						_set_tool({"kind": "bombard", "mortar": mi, "shell": sid_ref}), 10)
+					sb.disabled = n <= 0
+					sb.tooltip_text = "Clic gauche sur la carte : impact dans la zone (portée 15–80, sans ligne de vue)."
+					inspect_content.add_child(sb)
+				inspect_content.add_child(_hint("Tir indirect : portée 15–80, aucune ligne de vue requise."))
+			elif b.def_id == Defs.B_FIREFOAM_POPPER:
+				var on := Game.power != null and Game.power.is_on(w.idx_of(v))
+				inspect_content.add_child(_label("Charges de mousse : %d / %d%s" % [b.foam_charges, b.foam_max,
+					"" if on else " (hors tension)"], 11,
+					Color(0.55, 0.85, 0.5) if on else C_MUTED))
+				inspect_content.add_child(_label("Éteint automatiquement un feu dans sa salle.", 11, C_MUTED))
+			elif b.def_id == Defs.B_COMMS_CONSOLE:
+				var on := Game.power != null and Game.power.is_on(w.idx_of(v))
+				if not on:
+					inspect_content.add_child(_label("Console hors tension — branchez-la au réseau.", 11, C_MUTED))
+				var ci := w.idx_of(v)
+				var rb := _button("Appeler des renforts (200)", func():
+					DefenseSystem.request_call(ci, "reinforcements"), 10)
+				rb.disabled = not on
+				inspect_content.add_child(rb)
+				var tb := _button("Marchand orbital (100)", func():
+					DefenseSystem.request_call(ci, "trader"), 10)
+				tb.disabled = not on
+				inspect_content.add_child(tb)
+				var qb := _button("Demander une quête", func():
+					DefenseSystem.request_call(ci, "quest"), 10)
+				qb.disabled = not on
+				inspect_content.add_child(qb)
+				inspect_content.add_child(_hint("Réponse sous quelques heures (marchand orbital : 1 jour)."))
 			if d.get("door", false):
 				var b_ref := b
 				var v_ref := v
@@ -3282,7 +3325,6 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 					a2.tame_flag = false
 					a2.slaughter_flag = false
 			_clear_tool()
-
 func _place_blueprint(v: Vector2i, def_id: String) -> void:
 	var w := Game.world
 	if w.building_at(v) != null:
@@ -3290,6 +3332,12 @@ func _place_blueprint(v: Vector2i, def_id: String) -> void:
 	# vague 12 : seul le pont se pose sur l'eau
 	if w.t_at(v) == Defs.WATER and not Defs.BUILDINGS[def_id].get("bridge", false):
 		return
+	# vague 13 : les pièges IED ne se posent pas côte à côte
+	if Defs.BUILDINGS[def_id].get("trap", false):
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var nb: Building = w.building_at(v + d)
+			if nb != null and nb.def().get("trap", false):
+				return
 	w.add_building(v, def_id, true)
 
 func apply_tool_click(v: Vector2i) -> bool:
@@ -3334,6 +3382,18 @@ func apply_tool_click(v: Vector2i) -> bool:
 				Game.world.designate("loot", v)
 				_clear_tool()
 				return true
+		"bombard":
+			# vague 13 : tir indirect — le mortier reste sélectionnable pour
+			# enchaîner les tirs tant qu'il reste des obus.
+			var mi: int = int(tool.get("mortar", -1))
+			if mi < 0:
+				return false
+			var mtile: Vector2i = Game.world.xy(mi)
+			var shell: String = tool.get("shell", Defs.SHELL_HE)
+			if DefenseSystem.bombard(mtile, v, shell):
+				return true
+			show_toast("Tir impossible : obus manquant, hors de portée (15–80) ou cible invalide.")
+			return true
 	return false
 
 # ================================================================ sauvegarde

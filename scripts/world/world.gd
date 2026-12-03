@@ -120,6 +120,10 @@ func add_building(v: Vector2i, def_id: String, blueprint := false, natural := fa
 		b.work_left = b.def().work
 	else:
 		b.hp = b.def().hp
+	# vague 13 : éteigneur à mousse — charges pleines à la construction
+	if b.def().has("foam_max"):
+		b.foam_max = int(b.def().foam_max)
+		b.foam_charges = b.foam_max
 	buildings[idx_of(v)] = b
 	dirty[idx_of(v)] = true
 	shelter_dirty = true
