@@ -1,0 +1,234 @@
+extends Node
+## Test de la vague 15 (domaines 3 & 4) : allow/forbid (objets au sol et
+## portes), bâtiments minifiables (dépose/réinstallation avec qualité),
+## étagères (3 piles/tuile), salle d'hôpital (soins ×1.5 / ×2) et ventilation
+## (relais thermique), save v18.
+
+var failures := 0
+
+func check(cond: bool, msg: String) -> void:
+	print(("OK   " if cond else "FAIL ") + msg)
+	if not cond:
+		failures += 1
+
+func spawn_pawn() -> Pawn:
+	var p := Pawn.new()
+	p.id = 9100 + Game.pawns.size()
+	p.pname = "Cobaye QoL"
+	p.pos = Vector2(Game.world.cam_start.x + 0.5, Game.world.cam_start.y + 0.5)
+	Game.add_child(p)
+	return p
+
+func clear_area(w: GWorld, center: Vector2i, radius: int) -> void:
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var v := center + Vector2i(dx, dy)
+			if w.building_at(v) != null:
+				w.remove_building(v)
+			if w.plant_at(v) != null:
+				w.remove_plant(v)
+
+func _ready() -> void:
+	Game.new_game(616)
+	var w := Game.world
+	var start := w.cam_start
+	clear_area(w, start, 10)
+	var p0 := spawn_pawn()
+	p0.priorities[Defs.WORK_HAUL] = 1
+
+	# --- 1. Allow/Forbid : une pile interdite n'est ni rangée ni mangée
+	var loot := start + Vector2i(1, 0)
+	w.add_item(loot, Defs.STEEL, 10)
+	w.stock_zones.append(Rect2i(start + Vector2i(5, 0), Vector2i(2, 2)))
+	var job := Game.jobs.find_job_for(p0, Defs.WORK_HAUL)
+	check(not job.is_empty() and job.get("kind", "") == "haul" and job.get("source", Vector2i(-9, -9)) == loot,
+		"la pile d'acier propose un job de rangement")
+	# libère les réservations du job noté (le test reste maître des candidats)
+	if not job.is_empty():
+		w.unreserve(Game.jobs._rkey(loot))
+		var dest0: Vector2i = job.get("dest", Vector2i(-9, -9))
+		if dest0 != Vector2i(-9, -9):
+			w.unreserve(Game.jobs._rkey(dest0))
+	w.set_tile_forbidden(loot, true)
+	check(w.tile_forbidden(loot), "la tuile est interdite")
+	Game.jobs._haul_cands_tick = -1   # force le rafraîchissement du cache (≤30 ticks en jeu)
+	job = Game.jobs.find_job_for(p0, Defs.WORK_HAUL)
+	check(job.is_empty() or job.get("source", Vector2i(-9, -9)) != loot,
+		"la pile interdite n'est plus candidate au rangement")
+	# les repas interdits ne sont pas mangés
+	var meal_t := start + Vector2i(-4, 0)
+	w.add_item(meal_t, Defs.MEAL, 2)
+	w.set_tile_forbidden(meal_t, true)
+	p0.needs.food = 10.0
+	var food := Game.jobs.nearest_food(p0)
+	check(food.is_empty() or food.get("target", Vector2i(-9, -9)) != meal_t,
+		"le repas interdit n'est pas visé pour manger")
+	w.set_tile_forbidden(meal_t, false)
+	check(not w.has_forbidden(meal_t), "ré-autorisation de la pile")
+	food = Game.jobs.nearest_food(p0)
+	check(not food.is_empty() and food.get("target", Vector2i(-9, -9)) == meal_t,
+		"le repas ré-autorisé redevient comestible")
+
+	# --- 2. Porte interdite : passage bloqué, A* contourne
+	var wall_y := start.y + 6
+	var door_t := start + Vector2i(0, 6)
+	for dx in range(-4, 5):
+		var v := start + Vector2i(dx, 6)
+		if dx == 0:
+			w.add_building(v, Defs.B_DOOR)
+		else:
+			w.add_building(v, Defs.B_WALL_WOOD)
+	var door: Building = w.building_at(door_t)
+	check(w.walkable(door_t), "porte franchissable par défaut")
+	door.forbidden = true
+	check(not w.walkable(door_t), "porte interdite : infranchissable")
+	door.forbidden = false
+	check(w.walkable(door_t), "porte ré-autorisée : franchissable")
+
+	# --- 3. Minifiable : dépose puis réinstallation avec la qualité d'origine
+	var tbl := start + Vector2i(6, 4)
+	var table := w.add_building(tbl, Defs.B_TABLE)
+	table.quality = 4   # excellente
+	var view := WorldView.new()
+	add_child(view)
+	var hud := HUD.new()
+	hud.view = view
+	add_child(hud)
+	hud._set_tool({"kind": "deconstruct"})
+	w.designations["deconstruct"] = {} if not w.designations.has("deconstruct") else w.designations["deconstruct"]
+	w.designations["deconstruct"][w.idx_of(tbl)] = true
+	var djob := Game.jobs.find_job_for(p0, Defs.WORK_BUILD)
+	check(djob.get("kind", "") == "deconstruct" and djob.get("target", Vector2i(-9, -9)) == tbl,
+		"la désignation Déconstruire propose la table")
+	p0.job = djob
+	p0.pos = Vector2(tbl.x + 0.5, tbl.y + 0.5)
+	p0.state = Pawn.ST_WORK
+	p0.finish_job()
+	check(w.building_at(tbl) == null, "table démontée")
+	var minified_n := w.total_item("minified_table")
+	check(minified_n >= 1, "la dépose produit un item minified_table")
+	var quality_kept := -2
+	for s: ItemStack in w.items_at(tbl):
+		if s.id == "minified_table":
+			quality_kept = s.quality
+	check(quality_kept == 4, "la qualité du meuble démonté est conservée (%d)" % quality_kept)
+	# réinstallation : le plan devient minifié et consomme l'item démonté
+	var new_t := start + Vector2i(6, 5)
+	hud._place_blueprint(new_t, Defs.B_TABLE)
+	var plan: Building = w.building_at(new_t)
+	check(plan != null and plan.blueprint, "plan de réinstallation posé")
+	check(plan.minified, "le plan est en mode installation (item démonté)")
+	check(plan.cost_missing().has("minified_table"), "l'item minifié remplace les matériaux")
+	check(plan.work_left < float(Defs.BUILDINGS[Defs.B_TABLE].work),
+		"l'installation demande moins de travail")
+	plan.delivered["minified_table"] = 1
+	plan.minified_quality = quality_kept
+	plan.work_left = 0.1
+	var builder := spawn_pawn()
+	builder.pos = Vector2(new_t.x + 0.5, new_t.y + 0.5)
+	builder.job = {"kind": "build", "target": new_t, "work_left": 0.1}
+	builder.state = Pawn.ST_WORK
+	builder._build_work_tick()
+	var rebuilt: Building = w.building_at(new_t)
+	check(rebuilt != null and not rebuilt.blueprint, "la table est réinstallée")
+	check(rebuilt != null and rebuilt.quality == 4,
+		"la qualité d'origine est conservée à la réinstallation")
+
+	# --- 4. Étagère : 3 piles distinctes par tuile
+	var shelf_t := start + Vector2i(7, 6)
+	w.add_building(shelf_t, Defs.B_SHELF)
+	w.add_item(shelf_t, Defs.WOOD, 10)
+	w.add_item(shelf_t, Defs.STEEL, 5)
+	w.add_item(shelf_t, Defs.STONE, 7)
+	check(w.items_at(shelf_t).size() == 3, "étagère : 3 piles distinctes posées")
+	# une étagère pleine n'est plus choisie pour un objet d'un autre type
+	var dest_med := Game.jobs._stock_dest_for(shelf_t, Defs.MED, p0)
+	check(dest_med != shelf_t, "l'étagère pleine n'accepte pas une 4ᵉ pile")
+	var steel_pile: ItemStack = null
+	for s: ItemStack in w.items_at(shelf_t):
+		if s.id == Defs.STEEL:
+			steel_pile = s
+	steel_pile.n = 70   # presque pleine
+	w.add_item(shelf_t, Defs.STEEL, 10)
+	check(steel_pile.n == 75, "le dépôt en excès complète la pile existante")
+
+	# --- 5. Salle d'hôpital : soins ×1.5 (rôle) et ×2 (lit médical + moniteur)
+	var med_p := spawn_pawn()
+	med_p.health.set_total_hp(50.0)
+	# sans salle : multiplicateur neutre
+	check(med_p._hospital_care_mult(med_p) == 1.0, "hors hôpital : soins ×1")
+	# salle 5×3 fermée : murs au périmètre (le générateur fait office de mur
+	# droit — bloquant), intérieur de 3 tuiles : lit, moniteur, câble
+	var ox := start.x + 12
+	var oy := start.y + 8
+	for dy in 3:
+		for dx in 5:
+			var v := Vector2i(ox + dx, oy + dy)
+			clear_area(w, v, 0)
+			if dy == 0 or dy == 2 or dx == 0:
+				w.add_building(v, Defs.B_WALL_WOOD)
+			elif dx == 4:
+				w.add_building(v, Defs.B_GENERATOR)   # bloquant : ferme la salle
+	# remplace le mur du bas central par une porte
+	w.remove_building(Vector2i(ox + 2, oy + 2))
+	w.add_building(Vector2i(ox + 2, oy + 2), Defs.B_DOOR)
+	w.recompute_rooms()
+	var room := w.room_at(Vector2i(ox + 1, oy + 1))
+	check(room != null and room.size_tiles() == 3, "salle d'hôpital détectée (3 tuiles)")
+	room.role = "hospital"
+	var bed_v := Vector2i(ox + 1, oy + 1)
+	w.add_building(bed_v, Defs.B_BED_MEDICAL)
+	med_p.pos = Vector2(bed_v.x + 0.5, bed_v.y + 0.5)
+	check(med_p._hospital_care_mult(med_p) == 1.5,
+		"salle d'hôpital avec lit médical : soins ×1.5")
+	# moniteur alimenté dans la salle → ×2 (réseau : générateur-câble-moniteur)
+	w.add_building(Vector2i(ox + 3, oy + 1), Defs.B_CABLE)
+	var mon_b: Building = w.add_building(Vector2i(ox + 2, oy + 1), Defs.B_VITALS_MONITOR)
+	var gen_med: Building = w.building_at(Vector2i(ox + 4, oy + 1))
+	gen_med.fuel = 25.0   # bois chargé : le générateur produit
+	Game.power.recompute()
+	Game.power.tick()
+	check(Game.power.is_on(w.idx_of(Vector2i(ox + 2, oy + 1))),
+		"le moniteur de vitaux est alimenté")
+	check(med_p._hospital_care_mult(med_p) == 2.0,
+		"lit médical + moniteur alimenté : soins ×2")
+
+	# --- 6. Ventilation : relais du chauffage à travers la distance
+	var heater_t := start + Vector2i(-10, -8)
+	clear_area(w, heater_t, 0)
+	clear_area(w, heater_t + Vector2i(0, 6), 0)
+	var gen_h: Building = w.add_building(heater_t, Defs.B_GENERATOR)
+	gen_h.fuel = 25.0   # bois chargé : le chauffage produira sa chaleur
+	w.add_building(heater_t + Vector2i(1, 0), Defs.B_CABLE)
+	w.add_building(heater_t + Vector2i(2, 0), Defs.B_HEATER)
+	Game.power.recompute()
+	Game.power.tick()
+	var warm_p := spawn_pawn()
+	# à 3 tuiles du vent (relais actif) mais à > 4 du chauffage (hors rayon
+	# direct : distance euclidienne (1,4) ≈ 4.12)
+	warm_p.pos = Vector2(heater_t.x + 1.5, heater_t.y + 4.5)
+	var t_far := Game.felt_temp(warm_p)
+	var t_base := Game.ambient_temp()
+	check(absf(t_far - t_base) < 9.0,
+		"hors rayon du chauffage : température proche de l'ambiante (%.1f vs %.1f)" % [t_far, t_base])
+	w.add_building(heater_t + Vector2i(1, 1), Defs.B_VENT)
+	Game.power.recompute()
+	Game.power.tick()
+	Game._vent_cache_tick = -1000000   # invalide le cache des vents
+	var t_relais := Game.felt_temp(warm_p)
+	check(t_relais > t_far + 2.0,
+		"la ventilation relaya la chaleur au loin (%.1f → %.1f)" % [t_far, t_relais])
+
+	# --- 7. Save v18 : forbidden, minifiables, étagères restaurés
+	check(SaveLoad.VERSION == 18, "version de sauvegarde 18")
+	check(SaveLoad.save_game("user://test_qol_v18.save", "QoL v18"), "save v18 écrite")
+	check(SaveLoad.load_game("user://test_qol_v18.save"), "save v18 rechargée")
+	w = Game.world
+	check(w.tile_forbidden(loot), "la pile interdite est restaurée après save/load")
+	var restored_shelf := w.items_at(shelf_t)
+	check(restored_shelf.size() >= 3, "les piles de l'étagère sont restaurées")
+	var restored_door: Building = w.building_at(door_t)
+	check(restored_door != null and not restored_door.forbidden, "porte restaurée non interdite")
+
+	print("---- %s ----" % ("SUCCÈS" if failures == 0 else "ÉCHEC"))
+	get_tree().quit(1 if failures > 0 else 0)

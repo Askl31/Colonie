@@ -43,6 +43,8 @@ Godot_v4.7.2-stable_win64.exe --path .
 | Priorités de travail & arborescence | Onglet ✎ Travail — table 1-4, `+` par colon pour déplier ses métiers |
 | Planning horaire par colon (sommeil/travail/loisir) | Onglet ⏰ Plan. — clic sur un bloc d'heure |
 | Tenues / uniformes des colons | Onglet Tenues (Assign) — matrice colons × tenues & pièces requises |
+| Drogues : prendre une dose / politique par colon | Inspecteur du colon → section SUBSTANCES → **Prendre** ; Onglet Tenues → **Politique de drogues** |
+| Conteur, scénario de départ, nouvelle carte | Menu (Échap) → Partie & Options |
 | Animaux apprivoisés (santé, dressage, gestation, abattage) | Onglet Animaux (avec filtre de recherche) |
 | Restrictions de zones par colon | Onglet Accès — tracer une zone autorisée |
 | Recherche (projet, progression, déverrouillages) | Onglet ◎ Rech. — cliquer un nœud pour le sélectionner |
@@ -126,7 +128,7 @@ Commandes, Aide & Guide et Partie & Options (graine personnalisée).
   Un prisonnier affamé s'évade ou meurt.
 - **Médecine** : les colons blessés sont soignés par leurs camarades (métier Médecine),
   deux fois plus efficacement avec de la médecine herbale ; on guérit aussi en dormant.
-- **Recherche** : un arbre de 28 technologies en 9 branches (Cuisine,
+- **Recherche** : un arbre de 30 technologies en 9 branches (Cuisine,
   Agriculture, Médecine, Armes, Loisir, Construction, Commerce, Électricité,
   Minage). Un colon
   affecté au métier Recherche bosse au banc (compétence Intellect) et fait
@@ -262,8 +264,55 @@ Commandes, Aide & Guide et Partie & Options (graine personnalisée).
   sa salle ; la **console de comms** appelée depuis le réseau demande des
   **renforts** (200 argent), un **marchand orbital** (100) ou une **quête**, avec
   une réponse sous quelques heures.
-- **Sauvegarde** binaire complète (`user://colonie.save`), version 16 — les
-  sauvegardes plus anciennes (v2 à v15) sont chargées et migrées à la volée.
+- **Drogues & maladies (vague 14)** : un laboratoire de fortune (table + recherche
+  **Pharmacologie**) produit **bière**, **herbe à fumer**, **go-juice**, **wake-up**,
+  **flake**, **thé de psychite** et, avec **Chimie avancée**, le **luciferium**.
+  Chaque dose applique un effet temporaire (humeur, douleur soulagée, vitesse ou
+  travail modifiés) mais fait monter la **tolérance** vers l'**overdose** ; les
+  produits durs créent une **dépendance** avec **manque** douloureux (le luciferium
+  peut tuer). La **peste** est contagieuse entre colons proches, le **paludisme**
+  frappe la jungle et la **maladie du sommeil** les climats chauds ; guérir confère
+  une **immunité** temporaire. Un **vagabond** peut rejoindre la colonie, un pod
+  s'écraser, etc.
+- **Conteurs, scénarios & événements (vague 14)** : choisissez à la création un
+  **conteur** (**Équilibré**, **Paisible**, **Aléatoire**) qui module la **courbe de
+  menace** (taille et fréquence des raids) et les **événements aléatoires**
+  (aurores, éclipse, **éruption solaire** qui coupe le réseau, retombées toxiques,
+  hiver volcanique, bourdonnements psychiques, grappe mécanoïde, troupeau,
+  bétail égaré, épidémie…) ; quatre **scénarios de départ** (Rescapés du crash,
+  Tribu perdue, Explorateur fortuné, Nudité brutale). Un **learning helper**
+  affiche en haut-droite les leçons contextuelles (premier raid, premier
+  prisonnier, première maladie, drogues…).
+- **Armure fine & dégâts typés (vague 15)** : chaque arme porte un **type de dégât**
+  (tranchant, contondant) et une **pénétration d'armure** (AP % — les balles
+  percent les plaques, les masses les écrasent) ; la chaleur **brûle**. Le
+  **plastron**, le **casque** et les **grèves d'acier** protègent par type et par
+  partie du corps, s'usent sous les coups et se fabriquent après la recherche
+  **Armure en plaques**. Trois **ceintures utilitaires** à déclenchement
+  automatique : **ceinture bouclier** (amortit un coup puis recharge), **jump
+  pack** (bond à l'opposé de l'agresseur sous 35 % de vie) et **ceinture
+  fumigène** (nuage de fumée sous 40 %) — après la recherche **Ceintures
+  utilitaires**. L'inspecteur permet de **retirer** chaque pièce portée.
+- **Allow/Forbid, étagères & meubles démontables (vague 15)** : **interdisez** les
+  objets d'une tuile ou le **passage d'une porte** depuis l'inspecteur (piles
+  rouges) — les colons les ignorent. Les meubles qualifiables (lits, tables,
+  loisirs, lampe, sculpture, étagère) se **démontent** en items transportables et
+  se **réinstallent** à qualité conservée (travail ÷ 4). L'**étagère** accepte
+  3 piles distinctes par tuile ; le **lit médical** et le **moniteur de vitaux**
+  (nœud **Salle d'hôpital**) portent les soins à ×1.5, puis ×2 en salle propre ;
+  la **ventilation** alimentée relaie chauffages et climatiseurs à travers les
+  murs (×0.75).
+- **Caravane avancée (vague 15)** : les caravanes embarquent des **provisions**
+  (1 repas/membre/jour, la faim ralentit et blesse en cas de pénurie), des
+  **animaux de bât** (cheval, dromadaire, bœuf musqué : +40 à +60 de portage,
+  légère lenteur) et pratiquent le **foraging** (bonus près des **landmarks** :
+  lac, col, bosquet). Chaque journée peut apporter une **embuscade** (résolue
+  par la force de frappe du groupe — butin ou blessés) ; au 3ᵉ jour la caravane
+  **campe** 8 h (repos soignant). Plusieurs caravanes simultanées, **routes**
+  dessinées entre sites proches, et un butin limité par la capacité (le surplus
+  reste sur place).
+- **Sauvegarde** binaire complète (`user://colonie.save`), version 18 — les
+  sauvegardes plus anciennes (v2 à v17) sont chargées et migrées à la volée.
 
 ## Rendu
 
@@ -309,6 +358,10 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_infes
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_prisoner_full.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_deepmining.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_defense.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_wave14.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_armor.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_qol.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_caravan2.tscn
 ```
 
 - `test_gameplay.tscn` : ~9 jours in-game — stock, construction, agriculture, récolte,
@@ -391,8 +444,22 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_defen
   obus consommé, impact sans ligne de vue), ravitaillement des mortiers,
   éteigneur qui éteint un feu alimenté, console de comms (renforts avec délai,
   coût), save v16 (armé/obusiers/charges restaurés).
+- `test_wave14.tscn` : conteurs (points de menace), 4 scénarios, drogues
+  (tolérance, overdose, dépendance), peste contagieuse, immunité, 15
+  événements, leçons, save v17 + migration v16.
+- `test_armor.tscn` : canonisation des types de dégâts, plastron (tranchant vs
+  contondant), pénétration d'armure, usure, ceinture bouclier (absorption +
+  recharge + casse), jump pack (bond), smokepop (fumée), équipement
+  automatique, dépose, recettes verrouillées par la recherche.
+- `test_qol.tscn` : pile interdite (jobs haul/repas filtrés), porte interdite
+  (pathfinding), démontage/réinstallation d'un meuble (qualité conservée),
+  étagère (3 piles), salle d'hôpital (×1.5/×2), ventilation (relais thermique),
+  save v18 aller-retour.
+- `test_caravan2.tscn` : routes & landmarks, provisions (déduction, consommation
+  journalière), embuscades (victoire/blessés), campement du 3ᵉ jour, cheval de
+  bât (portage, lenteur, retour), deux caravanes simultanées, save v18.
 
-## Architecture (GDScript, ~20 200 lignes)
+## Architecture (GDScript, ~22 100 lignes)
 
 ```
 scripts/
@@ -402,15 +469,15 @@ scripts/
   entities/   pawn.gd (colons : cerveau, personnalité, planning, crises mentales, armes, fabrication) · health.gd (corps par membre) · hediff.gd (blessures/maladies)
               animal.gd · raider.gd (pillards : reddition, captivité, renforts alliés) · caravan.gd (caravanes marchandes) · visitor.gd (visiteurs/hospitalité)
               float_text.gd · tracer.gd (tracés de tir) · explosion.gd (flashes d'explosion)
-  systems/    combat.gd (ligne de vue Bresenham, couverture, tirs, explosions) · social.gd (relations, interactions, mariages)
+  systems/    combat.gd (ligne de vue Bresenham, couverture, tirs typés sharp/blunt + AP, explosions) · social.gd (relations, interactions, mariages)
               research.gd (arbre, progression, déverrouillages) · factions.gd (goodwill, cadeaux, renforts) · quests.gd (générateur de quêtes)
-              weather.gd (météo saisonnière, foudre, pluie) · world_map.gd (sites, caravanes du joueur, avant-postes)
+              weather.gd (météo saisonnière, foudre, pluie) · world_map.gd (sites, caravanes du joueur, avant-postes, provisions, animaux de bât, embuscades, routes & landmarks)
               power.gd (réseau électrique : composantes, batteries, blackout, tourelles, court-circuit, turbine géothermique, moulin à eau)
               defense.gd (vague 13 : pièges IED, mortier/obusiers, éteigneur à mousse, console de comms, fumée)
-  jobs/       job_board.gd (recherche de tâches par métier : capture, nourrissage, armes, loisir, recherche, fabrication, ravitaillement élec, forage profond)
+  jobs/       job_board.gd (recherche de tâches par métier : capture, nourrissage, armes, loisir, recherche, fabrication, ravitaillement élec, forage profond, filtrage des piles interdites)
   render/     texture_gen.gd (textures HD procédurales) · world_view.gd (shaders terrain/eau, vent, braises, lumières, aperçu élec) · camera_rig.gd
-  ui/         hud.gd (interface complète, barre draft, inventaire, Planning, Recherche/Factions/Quêtes, commerce, bills) · system_menu.gd (menu Sauvegardes/Commandes/Aide/Options) · world_map_panel.gd (carte du monde plein écran)
-  util/       save_load.gd (v16, migrations v2→v15, emplacements nommés)
+  ui/         hud.gd (interface complète, barre draft, inventaire, Planning, Recherche/Factions/Quêtes, commerce, bills, allow/forbid) · system_menu.gd (menu Sauvegardes/Commandes/Aide/Options) · world_map_panel.gd (carte du monde plein écran)
+  util/       save_load.gd (v18, migrations v2→v17, emplacements nommés)
   main.gd     (point d'entrée : entrées joueur, raccourcis, ordres de mobilisation, cycle jour/nuit)
 ```
 
@@ -419,20 +486,14 @@ Boucle de simulation : 60 ticks/s × multiplicateur de vitesse (x1/x2/x3),
 
 ## Pistes d'extension
 
-### Vagues 14–15 prévues (détail dans [PLAN.md](PLAN.md), état dans [SUIVI.md](SUIVI.md))
+### Vague 15 livrée — vagues 0 à 15 terminées (save v18)
 
 Écarts restants face au RimWorld Wiki pour le jeu de base (hors DLC), documentés
-en décembre 2026. **Vague 13 (défense active : pièges IED, mortier, éteigneur à
-mousse, console de comms) : terminée, save v16.** Restent :
-
-- **Vague 14** — Drogues & addiction (overdose, sevrage), peste/malaria/sleeping
-  sickness + immunité, AI storytellers (Équilibré/Paisible/Aléatoire), scénarios
-  de départ (Crashlanded, Lost Tribe, Rich Explorer, Naked Brutality), événements
-  aléatoires (aurora, solar flare, toxic fallout…), learning helper. *Save v17.*
-- **Vague 15** — Caravane avancée (provisions, embuscades, animaux de bât),
-  armure fine (tranchant/contondant/AP, ceintures bouclier/jump pack),
-  allow/forbid sur objets et portes, meubles minifiables, étagères, zone hôpital,
-  routes & landmarks sur la carte du monde. *Save v18.*
+en décembre 2026. **Vagues 0 à 15 terminées (save v18)** : armure fine
+(tranchant/contondant/AP, ceintures bouclier/jump pack/fumigène), allow/forbid
+sur objets et portes, meubles minifiables, étagères, salle d'hôpital (lit
+médical + moniteur), ventilation et caravane avancée (provisions, embuscades,
+animaux de bât, campement, routes & landmarks).
 
 ### Au-delà
 

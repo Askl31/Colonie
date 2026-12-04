@@ -72,6 +72,53 @@ const BIOMES := {
 			"rock": 0.35, "rich": 2, "fauna": 10}},
 }
 
+# ---------------------------------------------------------------- conteurs & scénarios (vague 14)
+## AI storytellers : orientent la pression des raids (courbe de points de
+## menace) et la fréquence des événements. ramp = points gagnés par jour ;
+## step = points gagnés par raid passé ; size_scale = multiplicateur de taille ;
+## first/gap = premier raid et intervalle (jours) ; event_gap = intervalle des
+## événements (jours).
+const STORYTELLERS := {
+	"equilibre": {"name": "Équilibré", "desc": "Une colonie éprouvée mais juste : raids réguliers, événements variés.",
+		"threat_ramp": 1.0, "threat_step": 1.5, "size_scale": 1.0,
+		"first": [6, 7], "gap": [3, 5], "event_gap": [2, 4], "event_mult": 1.0},
+	"paisible": {"name": "Paisible", "desc": "Pour découvrir le jeu : raids rares et clairsemés.",
+		"threat_ramp": 0.55, "threat_step": 0.8, "size_scale": 0.75,
+		"first": [9, 12], "gap": [5, 8], "event_gap": [4, 7], "event_mult": 0.6},
+	"aleatoire": {"name": "Aléatoire", "desc": "Imprévisible : la pression monte vite, les événements pleuvent.",
+		"threat_ramp": 1.15, "threat_step": 2.2, "size_scale": 1.25,
+		"first": [4, 8], "gap": [2, 6], "event_gap": [1, 5], "event_mult": 1.4},
+}
+
+## Scénarios de départ (vague 14) : nombre de colons, provisions (positions
+## relatives au camp), argent et options. Le scénario « crashlanded » reproduit
+## exactement la colonie de départ des vagues précédentes (mêmes tirages RNG).
+const SCENARIOS := {
+	"crashlanded": {"name": "Rescapés du crash", "desc": "Quatre survivants et des vivres pour tenir quelques jours.",
+		"pawns": 4, "silver": 250, "naked": false,
+		"provisions": [
+			[Vector2i(2, 0), {"survival_meal": 12, "herbal_med": 5}],
+			[Vector2i(3, 1), {"wood": 75, "steel": 40}],
+			[Vector2i(2, 2), {"rice": 40}],
+			[Vector2i(-3, 2), {"berries": 30}]]},
+	"lost_tribe": {"name": "Tribu perdue", "desc": "Cinq membres d'une tribu isolée, riches en bois et en vivres.",
+		"pawns": 5, "silver": 100, "naked": false,
+		"provisions": [
+			[Vector2i(2, 0), {"survival_meal": 8, "herbal_med": 3}],
+			[Vector2i(3, 1), {"wood": 120, "stone": 60}],
+			[Vector2i(2, 2), {"rice": 60}],
+			[Vector2i(-3, 2), {"berries": 40}]]},
+	"rich_explorer": {"name": "Explorateur fortuné", "desc": "Un solitaire bien équipé et richement approvisionné.",
+		"pawns": 1, "silver": 1200, "naked": false,
+		"provisions": [
+			[Vector2i(2, 0), {"survival_meal": 20, "herbal_med": 10}],
+			[Vector2i(3, 1), {"steel": 80, "wood": 40}],
+			[Vector2i(2, 2), {"rice": 30}],
+			[Vector2i(-3, 2), {"fine_meal": 6}]]},
+	"naked_brutality": {"name": "Nudité brutale", "desc": "Un colon nu, sans vivres ni argent. Survivre est toute l'histoire.",
+		"pawns": 1, "silver": 0, "naked": true, "provisions": []},
+}
+
 # ---------------------------------------------------------------- météo
 ## Météos : move = multiplicateur de vitesse de déplacement ; temp = écart de
 ## température (°C) ; vision = portée de vue max en tuiles (0 = illimitée) ;
@@ -118,19 +165,35 @@ const W_GRENADE_LAUNCHER := "grenade_launcher"
 
 const WEAPONS := {
 	W_BOW: {"name": "Arc", "item": "weapon_bow", "dmg": 9.0, "range": 18.0, "cd": 55,
-		"prec": 0.75, "ammo": "", "tier": 1, "cost": {WOOD: 30}},
+		"prec": 0.75, "ammo": "", "tier": 1, "cost": {WOOD: 30},
+		"dmg_type": "sharp", "ap": 0.0},
 	W_CROSSBOW: {"name": "Arbalète", "item": "weapon_crossbow", "dmg": 13.0, "range": 22.0,
-		"cd": 75, "prec": 0.80, "ammo": "", "tier": 2, "cost": {WOOD: 45, STEEL: 5}},
+		"cd": 75, "prec": 0.80, "ammo": "", "tier": 2, "cost": {WOOD: 45, STEEL: 5},
+		"dmg_type": "sharp", "ap": 0.1},
 	W_PISTOL: {"name": "Pistolet", "item": "weapon_pistol", "dmg": 11.0, "range": 16.0,
-		"cd": 35, "prec": 0.72, "ammo": "ammo", "tier": 2, "cost": {STEEL: 30}},
+		"cd": 35, "prec": 0.72, "ammo": "ammo", "tier": 2, "cost": {STEEL: 30},
+		"dmg_type": "sharp", "ap": 0.3},
 	W_RIFLE: {"name": "Fusil", "item": "weapon_rifle", "dmg": 16.0, "range": 28.0,
-		"cd": 65, "prec": 0.82, "ammo": "ammo", "tier": 3, "cost": {STEEL: 50, WOOD: 10}},
+		"cd": 65, "prec": 0.82, "ammo": "ammo", "tier": 3, "cost": {STEEL: 50, WOOD: 10},
+		"dmg_type": "sharp", "ap": 0.35},
 	W_SNIPER: {"name": "Fusil de précision", "item": "weapon_sniper", "dmg": 26.0,
-		"range": 40.0, "cd": 110, "prec": 0.90, "ammo": "ammo", "tier": 4, "cost": {STEEL: 70}},
+		"range": 40.0, "cd": 110, "prec": 0.90, "ammo": "ammo", "tier": 4, "cost": {STEEL: 70},
+		"dmg_type": "sharp", "ap": 0.45},
 	W_GRENADE_LAUNCHER: {"name": "Lance-grenades", "item": "weapon_grenade_launcher",
 		"dmg": 20.0, "range": 14.0, "cd": 120, "prec": 0.60, "ammo": "ammo", "tier": 3,
-		"explode": true, "cost": {STEEL: 60}},
+		"explode": true, "cost": {STEEL: 60}, "dmg_type": "blunt", "ap": 0.6},
 }
+
+# ---------------------------------------------------------------- types de dégâts (vague 15)
+## Trois types canoniques : sharp (tranchant/perforant), blunt (contondant),
+## heat (thermique). Les alias historiques (cut/bullet/bite → sharp,
+## explosion → blunt) sont mappés à la volée (PawnHealth.apply_damage).
+## ap = pénétration d'armure de l'arme (0..0.95) : réduit l'efficacité de
+## l'armure de la partie touchée (les balles percent, les masses écrasent).
+const DMG_SHARP := "sharp"
+const DMG_BLUNT := "blunt"
+const DMG_HEAT := "heat"
+const DMG_CANON := {"cut": "sharp", "bullet": "sharp", "bite": "sharp", "explosion": "blunt"}
 
 ## Armes que les pillards peuvent laisser au sol (butin, pondérées).
 const RAIDER_WEAPON_LOOT := [W_BOW, W_BOW, W_CROSSBOW, W_PISTOL, W_RIFLE]
@@ -170,6 +233,15 @@ const CLOTH := "cloth"
 const SHELL_HE := "shell_he"
 const SHELL_INC := "shell_inc"
 const SHELL_SMOKE := "shell_smoke"
+# --- vague 14 : drogues (bière, herbe, psychotropes…)
+const BEER := "beer"
+const SMOKELEAF := "smokeleaf"
+const GO_JUICE := "go_juice"
+const WAKE_UP := "wake_up"
+const FLAKE := "flake"
+const AMBROSIA := "ambrosia"
+const LUCIFERIUM := "luciferium"
+const PSYCHITE_TEA := "psychite_tea"
 
 ## cat: ressource | food | meal | med | money. nutrition: remplissage de faim
 ## (0..1) si nourriture. rot_days: jours de fraîcheur avant pourrissement.
@@ -197,6 +269,15 @@ const ITEMS := {
 	SHELL_HE: {"name": "Obus HE", "c": Color("#b8a26a"), "stack": 25, "cat": "res", "value": 18.0},
 	SHELL_INC: {"name": "Obus incendiaire", "c": Color("#c86a3a"), "stack": 25, "cat": "res", "value": 20.0},
 	SHELL_SMOKE: {"name": "Obus fumigène", "c": Color("#8a9aa8"), "stack": 25, "cat": "res", "value": 16.0},
+	# --- vague 14 : drogues (cat « drug », champ drug = clé Defs.DRUGS)
+	BEER: {"name": "Bière", "c": Color("#c98d3a"), "stack": 25, "cat": "drug", "value": 12.0, "drug": BEER},
+	SMOKELEAF: {"name": "Herbe à fumer", "c": Color("#7aa84e"), "stack": 25, "cat": "drug", "value": 10.0, "drug": SMOKELEAF},
+	GO_JUICE: {"name": "Go-juice", "c": Color("#a06ac8"), "stack": 10, "cat": "drug", "value": 55.0, "drug": GO_JUICE},
+	WAKE_UP: {"name": "Wake-up", "c": Color("#d8c84a"), "stack": 10, "cat": "drug", "value": 40.0, "drug": WAKE_UP},
+	FLAKE: {"name": "Flake", "c": Color("#e8e4dc"), "stack": 10, "cat": "drug", "value": 35.0, "drug": FLAKE},
+	AMBROSIA: {"name": "Ambroisie", "c": Color("#f0c84a"), "stack": 10, "cat": "drug", "value": 80.0, "drug": AMBROSIA},
+	LUCIFERIUM: {"name": "Luciferium", "c": Color("#c83a4a"), "stack": 5, "cat": "drug", "value": 200.0, "drug": LUCIFERIUM},
+	PSYCHITE_TEA: {"name": "Thé de psychite", "c": Color("#5aa8a0"), "stack": 15, "cat": "drug", "value": 20.0, "drug": PSYCHITE_TEA},
 	RICE: {"name": "Riz cru", "c": Color("#d8c27a"), "stack": 75, "cat": "food", "nut": 0.10, "raw": true, "rot_days": 30, "value": 1.8},
 	POTATO: {"name": "Pomme de terre", "c": Color("#c9a874"), "stack": 75, "cat": "food", "nut": 0.11, "raw": true, "rot_days": 30, "value": 1.7},
 	CORN: {"name": "Maïs", "c": Color("#e2c465"), "stack": 75, "cat": "food", "nut": 0.12, "raw": true, "rot_days": 45, "value": 1.6},
@@ -221,6 +302,57 @@ const ITEMS := {
 	"weapon_rifle": {"name": "Fusil", "c": Color("#5d6672"), "stack": 1, "cat": "weapon", "weapon": W_RIFLE, "qualifiable": true, "value": 450.0},
 	"weapon_sniper": {"name": "Fusil de précision", "c": Color("#4a5260"), "stack": 1, "cat": "weapon", "weapon": W_SNIPER, "qualifiable": true, "value": 700.0},
 	"weapon_grenade_launcher": {"name": "Lance-grenades", "c": Color("#5a4a3a"), "stack": 1, "cat": "weapon", "weapon": W_GRENADE_LAUNCHER, "qualifiable": true, "value": 500.0},
+	# --- vague 15 : armure fine & ceintures utilitaires (cat apparel, champ
+	#     apparel = id Defs.APPAREL porté)
+	"item_armor_plate": {"name": "Plastron d'acier", "c": Color("#8a95a2"), "stack": 3, "cat": "apparel", "apparel": "armor_plate", "qualifiable": true, "value": 180.0},
+	"item_armor_helmet": {"name": "Casque d'acier", "c": Color("#7a8592"), "stack": 3, "cat": "apparel", "apparel": "armor_helmet", "qualifiable": true, "value": 120.0},
+	"item_armor_legs_plate": {"name": "Grèves d'acier", "c": Color("#6a7582"), "stack": 3, "cat": "apparel", "apparel": "armor_legs_plate", "qualifiable": true, "value": 140.0},
+	"item_shield_belt": {"name": "Ceinture bouclier", "c": Color("#5ac8c8"), "stack": 3, "cat": "apparel", "apparel": "shield_belt", "value": 240.0},
+	"item_jump_pack": {"name": "Jump pack", "c": Color("#c88a5a"), "stack": 3, "cat": "apparel", "apparel": "jump_pack", "value": 280.0},
+	"item_smokepop_belt": {"name": "Ceinture fumigène", "c": Color("#8a9aa8"), "stack": 3, "cat": "apparel", "apparel": "smokepop_belt", "value": 160.0},
+	# --- vague 15 : meubles démontés (minifiables) — installs : id du bâtiment
+	#     réinstallable tel quel (qualité conservée, pas de matériaux). Les ids
+	#     sont des littéraux : les constantes B_* sont déclarées plus bas.
+	"minified_bed": {"name": "Lit démonté", "c": Color("#b08060"), "stack": 1, "cat": "minified", "installs": "bed", "qualifiable": true, "value": 6.0},
+	"minified_table": {"name": "Table démontée", "c": Color("#b08060"), "stack": 1, "cat": "minified", "installs": "table", "qualifiable": true, "value": 7.0},
+	"minified_stool": {"name": "Tabouret démonté", "c": Color("#b08060"), "stack": 1, "cat": "minified", "installs": "stool", "qualifiable": true, "value": 2.0},
+	"minified_pool": {"name": "Billard démonté", "c": Color("#b08060"), "stack": 1, "cat": "minified", "installs": "pool_table", "qualifiable": true, "value": 28.0},
+	"minified_chess": {"name": "Échiquier démonté", "c": Color("#b08060"), "stack": 1, "cat": "minified", "installs": "chess_table", "qualifiable": true, "value": 16.0},
+	"minified_tv": {"name": "Télévision démontée", "c": Color("#b08060"), "stack": 1, "cat": "minified", "installs": "tv", "qualifiable": true, "value": 26.0},
+	"minified_lamp": {"name": "Lampe démontée", "c": Color("#b08060"), "stack": 1, "cat": "minified", "installs": "lamp", "qualifiable": true, "value": 6.0},
+	"minified_sculpture": {"name": "Sculpture démontée", "c": Color("#b08060"), "stack": 1, "cat": "minified", "installs": "sculpture", "qualifiable": true, "value": 15.0},
+	"minified_shelf": {"name": "Étagère démontée", "c": Color("#b08060"), "stack": 1, "cat": "minified", "installs": "shelf", "qualifiable": true, "value": 5.0},
+	"minified_bed_medical": {"name": "Lit médical démonté", "c": Color("#b08060"), "stack": 1, "cat": "minified", "installs": "bed_medical", "qualifiable": true, "value": 30.0},
+}
+
+## Id de l'item minifié d'un bâtiment ("" si non minifiable).
+static func minified_item_of(def_id: String) -> String:
+	if not BUILDINGS.has(def_id) or not BUILDINGS[def_id].get("minifiable", false):
+		return ""
+	return "minified_" + def_id
+
+# ---------------------------------------------------------------- drogues (vague 14)
+## Chaque drogue : hediff temporaire appliqué, durée (jours), dépendance,
+## tolérance gagnée par prise (pousse à l'overdose), chance d'overdose de base,
+## gain de joie, politique d'usage automatique par défaut, hediff de sevrage.
+const DRUGS := {
+	BEER: {"name": "Bière", "hediff": "beer_high", "duration_days": 0.7, "addictive": false,
+		"tolerance": 0.35, "overdose": 0.01, "joy": 18.0, "policy": true, "withdrawal": "withdrawal_beer"},
+	SMOKELEAF: {"name": "Herbe à fumer", "hediff": "smokeleaf_high", "duration_days": 1.0, "addictive": false,
+		"tolerance": 0.30, "overdose": 0.01, "joy": 22.0, "policy": true, "withdrawal": "withdrawal_smokeleaf"},
+	GO_JUICE: {"name": "Go-juice", "hediff": "go_juice_high", "duration_days": 0.6, "addictive": true,
+		"tolerance": 1.0, "overdose": 0.06, "joy": 5.0, "policy": false, "withdrawal": "withdrawal_go_juice"},
+	WAKE_UP: {"name": "Wake-up", "hediff": "wake_up_high", "duration_days": 0.8, "addictive": true,
+		"tolerance": 0.8, "overdose": 0.08, "joy": 4.0, "policy": false, "withdrawal": "withdrawal_wake_up"},
+	FLAKE: {"name": "Flake", "hediff": "flake_high", "duration_days": 0.5, "addictive": true,
+		"tolerance": 0.9, "overdose": 0.07, "joy": 8.0, "policy": false, "withdrawal": "withdrawal_flake"},
+	AMBROSIA: {"name": "Ambroisie", "hediff": "ambrosia_high", "duration_days": 1.2, "addictive": false,
+		"tolerance": 0.0, "overdose": 0.0, "joy": 30.0, "policy": true, "withdrawal": ""},
+	LUCIFERIUM: {"name": "Luciferium", "hediff": "luciferium_high", "duration_days": 5.0, "addictive": true,
+		"tolerance": 0.0, "overdose": 0.10, "joy": 6.0, "policy": false, "withdrawal": "withdrawal_luciferium",
+		"deadly_withdrawal": true},
+	PSYCHITE_TEA: {"name": "Thé de psychite", "hediff": "psychite_tea_high", "duration_days": 1.0, "addictive": true,
+		"tolerance": 0.6, "overdose": 0.03, "joy": 10.0, "policy": false, "withdrawal": "withdrawal_psychite_tea"},
 }
 
 # ---------------------------------------------------------------- sols (vague 11)
@@ -308,6 +440,54 @@ const HEDIFFS := {
 		"pain": 1.2, "grow": 0.0, "mood": "sick"},
 	"scar": {"name": "Cicatrice", "c": Color("#d9b9a2"), "pain": 0.3},
 	"bionic": {"name": "Prothèse bionique", "c": Color("#53a6ff")},
+	# --- vague 15 : brûlure (dégâts thermiques — feux, flammes)
+	"burn": {"name": "Brûlure", "c": Color("#e07a3a"), "bleed": 0.000015, "pain": 1.5},
+	# --- vague 14 : maladies contagieuses (duration/immunity en jours)
+	"plague": {"name": "Peste", "c": Color("#8a6a3a"), "dps": 0.000014, "pain": 1.6,
+		"grow": 0.000022, "mood": "sick", "duration_days": 3.0, "immunity_days": 15.0,
+		"contagious": 0.35, "contagion_range": 3.5},
+	"malaria": {"name": "Paludisme", "c": Color("#7a9a5a"), "dps": 0.000009, "pain": 1.2,
+		"grow": 0.000012, "mood": "sick", "duration_days": 4.0, "immunity_days": 20.0},
+	"sleeping_sickness": {"name": "Maladie du sommeil", "c": Color("#5a7a9a"), "dps": 0.000005,
+		"pain": 0.8, "grow": 0.000008, "mood": "sick", "duration_days": 6.0, "immunity_days": 24.0,
+		"work_mult": 0.7},
+	"toxic_buildup": {"name": "Retombées toxiques", "c": Color("#9ab04a"), "dps": 0.00002,
+		"pain": 1.0, "grow": 0.0, "mood": "sick", "duration_days": 1.0},
+	# --- vague 14 : effets des drogues (move/work : multiplicateurs ;
+	#     relief : douleur soulagée ; heal : PV rendus par tick)
+	"beer_high": {"name": "Éméché", "c": Color("#d8a85a"), "mood": "beer_high",
+		"move_mult": 0.95, "work_mult": 0.95, "relief": 0.3},
+	"smokeleaf_high": {"name": "Détendu", "c": Color("#8ab86a"), "mood": "smokeleaf_high",
+		"move_mult": 0.9, "work_mult": 0.88, "relief": 0.5},
+	"go_juice_high": {"name": "Exalté", "c": Color("#b07ad8"), "mood": "go_juice_high",
+		"move_mult": 1.35, "work_mult": 1.2, "relief": 1.0},
+	"wake_up_high": {"name": "Stimulé", "c": Color("#e8d86a"), "mood": "wake_up_high",
+		"work_mult": 1.25},
+	"flake_high": {"name": "Planant", "c": Color("#e8e4dc"), "mood": "flake_high",
+		"move_mult": 0.92, "work_mult": 0.9, "relief": 1.2},
+	"ambrosia_high": {"name": "Extase", "c": Color("#f0c84a"), "mood": "ambrosia_high",
+		"relief": 0.4},
+	"luciferium_high": {"name": "Lucide", "c": Color("#d85a6a"), "mood": "luciferium_high",
+		"heal": 0.00004},
+	"psychite_tea_high": {"name": "Serein", "c": Color("#7ac8c0"), "mood": "psychite_tea_high",
+		"relief": 0.6},
+	# sevrages : douleur et mal-être tant que la dose manque
+	"withdrawal_beer": {"name": "Manque de bière", "c": Color("#d8a85a"), "mood": "withdrawal_beer",
+		"pain": 1.0, "work_mult": 0.9},
+	"withdrawal_smokeleaf": {"name": "Manque d'herbe", "c": Color("#8ab86a"), "mood": "withdrawal_smokeleaf",
+		"pain": 1.0, "work_mult": 0.9},
+	"withdrawal_go_juice": {"name": "Manque de go-juice", "c": Color("#b07ad8"), "mood": "withdrawal_go_juice",
+		"pain": 1.4, "work_mult": 0.8, "move_mult": 0.9},
+	"withdrawal_wake_up": {"name": "Manque de wake-up", "c": Color("#e8d86a"), "mood": "withdrawal_wake_up",
+		"pain": 1.0, "work_mult": 0.85},
+	"withdrawal_flake": {"name": "Manque de flake", "c": Color("#e8e4dc"), "mood": "withdrawal_flake",
+		"pain": 1.3, "work_mult": 0.85},
+	"withdrawal_luciferium": {"name": "Manque de luciferium", "c": Color("#c83a4a"),
+		"mood": "withdrawal_luciferium", "pain": 2.0, "work_mult": 0.6, "dps": 0.00002},
+	"withdrawal_psychite_tea": {"name": "Manque de psychite", "c": Color("#7ac8c0"),
+		"mood": "withdrawal_psychite_tea", "pain": 1.1, "work_mult": 0.9},
+	"overdose": {"name": "Overdose", "c": Color("#e83a5a"), "dps": 0.00006, "pain": 3.0,
+		"grow": 0.00001, "mood": "overdose", "duration_days": 1.0},
 }
 
 # ---------------------------------------------------------------- plantes
@@ -384,6 +564,11 @@ const B_IED_SMOKE := "ied_smoke"
 const B_MORTAR := "mortar"
 const B_FIREFOAM_POPPER := "firefoam_popper"
 const B_COMMS_CONSOLE := "comms_console"
+# --- vague 15 : QoL (étagère, lit médical, moniteur, ventilation)
+const B_SHELF := "shelf"
+const B_BED_MEDICAL := "bed_medical"
+const B_VITALS_MONITOR := "vitals_monitor"
+const B_VENT := "vent"
 const BIONIC_PART := "bionic_part"
 const APPAREL_SHIRT := "item_shirt_cloth"
 const APPAREL_PANTS := "item_pants_cloth"
@@ -398,14 +583,14 @@ const BUILDINGS := {
 	B_WALL_WOOD: {"name": "Mur en bois", "cat": "structure", "hp": 150, "blocks": true, "work": 180, "cost": {WOOD: 5}, "c": Color("#8a6134")},
 	B_WALL_STONE: {"name": "Mur de pierre", "cat": "structure", "hp": 320, "blocks": true, "work": 320, "cost": {STONE: 5}, "c": Color("#8e8e86")},
 	B_DOOR: {"name": "Porte", "cat": "structure", "hp": 120, "blocks": false, "door": true, "work": 200, "cost": {WOOD: 4}, "c": Color("#7a5a30")},
-	B_BED: {"name": "Lit", "cat": "mobilier", "hp": 90, "blocks": false, "bed": true, "qualifiable": true, "beauty": 5.0, "work": 260, "cost": {WOOD: 8}, "c": Color("#b03030")},
+	B_BED: {"name": "Lit", "cat": "mobilier", "hp": 90, "blocks": false, "bed": true, "qualifiable": true, "beauty": 5.0, "work": 260, "cost": {WOOD: 8}, "minifiable": true, "c": Color("#b03030")},
 	B_BED_PRISON: {"name": "Lit de prison", "cat": "mobilier", "hp": 90, "blocks": false, "bed": true, "prison": true, "work": 300, "cost": {WOOD: 10, STONE: 4}, "c": Color("#c06a20")},
 	B_FIRE: {"name": "Feu de camp", "cat": "mobilier", "hp": 80, "blocks": false, "fire": true, "cook": true, "work": 150, "cost": {WOOD: 2}, "c": Color("#e08a30")},
-	B_TABLE: {"name": "Table", "cat": "mobilier", "hp": 100, "blocks": false, "qualifiable": true, "beauty": 4.0, "table": true, "work": 300, "cost": {WOOD: 8}, "c": Color("#9a713d")},
-	B_STOOL: {"name": "Tabouret", "cat": "mobilier", "hp": 60, "blocks": false, "qualifiable": true, "beauty": 2.0, "work": 120, "cost": {WOOD: 2}, "c": Color("#8a6134")},
-	B_POOL: {"name": "Table de billard", "cat": "mobilier", "hp": 90, "blocks": false, "joy": true, "joy_rate": 0.011, "thought": "played_pool", "qualifiable": true, "beauty": 10.0, "work": 420, "cost": {WOOD: 30}, "c": Color("#2e7d4f"), "locked_node": "recreation_room"},
-	B_CHESS: {"name": "Échiquier", "cat": "mobilier", "hp": 70, "blocks": false, "joy": true, "joy_rate": 0.009, "thought": "played_chess", "qualifiable": true, "beauty": 7.0, "work": 300, "cost": {WOOD: 12, STONE: 4}, "c": Color("#c8c2b4")},
-	B_TV: {"name": "Télévision", "cat": "mobilier", "hp": 60, "blocks": false, "joy": true, "joy_rate": 0.013, "thought": "watched_tv", "qualifiable": true, "beauty": 8.0, "work": 380, "cost": {STEEL: 25, WOOD: 6}, "c": Color("#4a4e55"), "locked_node": "basic_electronics"},
+	B_TABLE: {"name": "Table", "cat": "mobilier", "hp": 100, "blocks": false, "qualifiable": true, "beauty": 4.0, "table": true, "work": 300, "cost": {WOOD: 8}, "minifiable": true, "c": Color("#9a713d")},
+	B_STOOL: {"name": "Tabouret", "cat": "mobilier", "hp": 60, "blocks": false, "qualifiable": true, "beauty": 2.0, "work": 120, "cost": {WOOD: 2}, "minifiable": true, "c": Color("#8a6134")},
+	B_POOL: {"name": "Table de billard", "cat": "mobilier", "hp": 90, "blocks": false, "joy": true, "joy_rate": 0.011, "thought": "played_pool", "qualifiable": true, "beauty": 10.0, "work": 420, "cost": {WOOD: 30}, "minifiable": true, "c": Color("#2e7d4f"), "locked_node": "recreation_room"},
+	B_CHESS: {"name": "Échiquier", "cat": "mobilier", "hp": 70, "blocks": false, "joy": true, "joy_rate": 0.009, "thought": "played_chess", "qualifiable": true, "beauty": 7.0, "work": 300, "cost": {WOOD: 12, STONE: 4}, "minifiable": true, "c": Color("#c8c2b4")},
+	B_TV: {"name": "Télévision", "cat": "mobilier", "hp": 60, "blocks": false, "joy": true, "joy_rate": 0.013, "thought": "watched_tv", "qualifiable": true, "beauty": 8.0, "work": 380, "cost": {STEEL: 25, WOOD: 6}, "minifiable": true, "c": Color("#4a4e55"), "locked_node": "basic_electronics"},
 	B_RESEARCH: {"name": "Banc de recherche", "cat": "mobilier", "hp": 100, "blocks": false, "research": true, "work": 900, "cost": {WOOD: 30, STONE: 10}, "c": Color("#7a6a9a")},
 	B_SARCOPHAGUS: {"name": "Sarcophage ancien", "cat": "mobilier", "hp": 100, "blocks": false,
 		"loot": true, "ruin": true, "work": 420, "c": Color("#5a5348")},
@@ -425,7 +610,7 @@ const BUILDINGS := {
 		"locked_node": "batteries"},
 	B_LAMP: {"name": "Lampe", "cat": "mobilier", "hp": 40, "blocks": false,
 		"work": 150, "cost": {STEEL: 6}, "power": {"consume": 30, "light": true},
-		"c": Color("#e8d890"), "locked_node": "basic_electricity"},
+		"minifiable": true, "c": Color("#e8d890"), "locked_node": "basic_electricity"},
 	B_DOOR_AUTO: {"name": "Porte automatique", "cat": "structure", "hp": 120, "blocks": false,
 		"door": true, "work": 260, "cost": {WOOD: 4, STEEL: 2},
 		"power": {"consume": 10}, "c": Color("#6a7a86"), "locked_node": "basic_electricity"},
@@ -458,7 +643,24 @@ const BUILDINGS := {
 		"work": 900, "hive": true, "c": Color("#c8b46a"), "insect": true},
 	B_SCULPTURE: {"name": "Sculpture", "cat": "mobilier", "hp": 110, "blocks": false,
 		"work": 550, "cost": {STONE: 12, WOOD: 8}, "qualifiable": true, "beauty": 18.0,
-		"c": Color("#c8bea8")},
+		"minifiable": true, "c": Color("#c8bea8")},
+	# --- vague 15 : QoL — étagère, lit médical, moniteur de vitaux.
+	#     shelf : 3 piles par tuile ; medical : salle hôpital (soins ×1.5) ;
+	#     monitor : adjacent à un lit médical et alimenté → soins ×2.
+	B_SHELF: {"name": "Étagère", "cat": "mobilier", "hp": 80, "blocks": false,
+		"shelf": true, "qualifiable": true, "beauty": 3.0, "work": 220,
+		"cost": {WOOD: 6}, "minifiable": true, "c": Color("#8a6134")},
+	B_BED_MEDICAL: {"name": "Lit médical", "cat": "mobilier", "hp": 100, "blocks": false,
+		"bed": true, "medical": true, "qualifiable": true, "beauty": 4.0,
+		"work": 420, "cost": {WOOD: 12, STEEL: 6, COMPONENT: 1}, "minifiable": true,
+		"c": Color("#d8e8e8"), "locked_node": "hospital"},
+	B_VITALS_MONITOR: {"name": "Moniteur de vitaux", "cat": "mobilier", "hp": 70, "blocks": false,
+		"medical": true, "work": 480, "cost": {STEEL: 20, COMPONENT: 3},
+		"power": {"consume": 30, "monitor": true}, "c": Color("#7ac8c8"),
+		"locked_node": "hospital"},
+	B_VENT: {"name": "Ventilation", "cat": "structure", "hp": 50, "blocks": false,
+		"vent": true, "work": 180, "cost": {STEEL: 8, COMPONENT: 1},
+		"power": {"consume": 20}, "c": Color("#a8b0b8"), "locked_node": "basic_electricity"},
 	# --- vague 12 : minage profond, géothermie et hydraulique.
 	#     scan_ground/scan_long/drill/moisture/watermill/geothermal : marqueurs
 	#     de comportement lus par Game._deep_tick et PowerGrid.
@@ -527,10 +729,11 @@ const RUIN_TRAP_CHANCE := 0.18   # piège ancien : explosion à la fouille
 const BUILD_MENU := [
 	{"label": "Structure", "items": [B_WALL_WOOD, B_WALL_STONE, B_DOOR, B_DOOR_AUTO, B_FENCE, B_FENCE_GATE]},
 	{"label": "Sols", "items": [], "floors": [FLOOR_WOOD, FLOOR_STONE, FLOOR_METAL, FLOOR_CARPET]},
-	{"label": "Mobilier", "items": [B_BED, B_BED_PRISON, B_TABLE, B_STOOL, B_FIRE, B_POOL, B_CHESS, B_TV, B_LAMP, B_SCULPTURE]},
+	{"label": "Mobilier", "items": [B_BED, B_BED_PRISON, B_TABLE, B_STOOL, B_FIRE, B_POOL, B_CHESS, B_TV, B_LAMP, B_SCULPTURE,
+		B_SHELF, B_BED_MEDICAL, B_VITALS_MONITOR]},
 	{"label": "Production", "items": [B_RESEARCH]},
 	{"label": "Électricité", "items": [B_CABLE, B_GENERATOR, B_WIND, B_BATTERY, B_HEATER,
-		B_COOLER, B_FRIDGE, B_TURRET, B_HYDRO]},
+		B_COOLER, B_FRIDGE, B_TURRET, B_HYDRO, B_VENT]},
 	{"label": "Minage & Énergie", "items": [B_GROUND_SCANNER, B_DEEP_DRILL, B_LONG_SCANNER,
 		B_STEAM_TURBINE, B_WATERMILL, B_MOISTURE_PUMP, B_BRIDGE]},
 	{"label": "Défense", "items": [B_IED_INCENDIARY, B_IED_EMP, B_IED_FIREFOAM, B_IED_ANTIGRAIN,
@@ -657,6 +860,41 @@ const RECIPES := {
 		"work": 550.0, "in": {STEEL: 3, CHEMFUEL: 2}, "out": {SHELL_INC: 1}, "requires": "mortars"},
 	"shell_smoke": {"name": "Obus fumigène", "bench": B_TABLE, "skill": SK_BUILD,
 		"work": 450.0, "in": {STEEL: 3, CHEMFUEL: 1}, "out": {SHELL_SMOKE: 1}, "requires": "mortars"},
+	# --- vague 14 : drogues (laboratoire de fortune : table + herbes/carburant)
+	"brew_beer": {"name": "Bière de baies", "bench": B_TABLE, "skill": SK_COOK,
+		"work": 700.0, "in": {BERRIES: 4}, "out": {BEER: 2}, "requires": "drug_production"},
+	"smokeleaf_joint": {"name": "Herbe à fumer", "bench": B_TABLE, "skill": SK_PLANT,
+		"work": 600.0, "in": {MED: 1, BERRIES: 1}, "out": {SMOKELEAF: 2}, "requires": "drug_production"},
+	"go_juice": {"name": "Go-juice", "bench": B_TABLE, "skill": SK_MED,
+		"work": 900.0, "in": {CHEMFUEL: 2, MED: 1}, "out": {GO_JUICE: 1}, "requires": "drug_production"},
+	"wake_up": {"name": "Wake-up", "bench": B_TABLE, "skill": SK_MED,
+		"work": 800.0, "in": {CHEMFUEL: 1, MED: 1}, "out": {WAKE_UP: 1}, "requires": "drug_production"},
+	"flake": {"name": "Flake", "bench": B_TABLE, "skill": SK_MED,
+		"work": 750.0, "in": {CHEMFUEL: 2, MED: 1}, "out": {FLAKE: 1}, "requires": "drug_production"},
+	"psychite_tea": {"name": "Thé de psychite", "bench": B_TABLE, "skill": SK_PLANT,
+		"work": 700.0, "in": {BERRIES: 2, MED: 1}, "out": {PSYCHITE_TEA: 1}, "requires": "drug_production"},
+	"craft_luciferium": {"name": "Luciferium", "bench": B_TABLE, "skill": SK_MED,
+		"work": 2000.0, "in": {COMPONENT: 2, PLASTEEL: 1, MED2: 1}, "out": {LUCIFERIUM: 1},
+		"requires": "advanced_drugs"},
+	# --- vague 15 : armure fine & ceintures utilitaires
+	"craft_armor_plate": {"name": "Plastron d'acier", "bench": B_TABLE, "skill": SK_BUILD,
+		"qualifiable": true, "work": 1400.0, "in": {STEEL: 40, COMPONENT: 2},
+		"out": {"item_armor_plate": 1}, "requires": "plate_armor"},
+	"craft_armor_helmet": {"name": "Casque d'acier", "bench": B_TABLE, "skill": SK_BUILD,
+		"qualifiable": true, "work": 1000.0, "in": {STEEL: 25},
+		"out": {"item_armor_helmet": 1}, "requires": "plate_armor"},
+	"craft_armor_legs": {"name": "Grèves d'acier", "bench": B_TABLE, "skill": SK_BUILD,
+		"qualifiable": true, "work": 1100.0, "in": {STEEL: 30},
+		"out": {"item_armor_legs_plate": 1}, "requires": "plate_armor"},
+	"craft_shield_belt": {"name": "Ceinture bouclier", "bench": B_TABLE, "skill": SK_BUILD,
+		"work": 1300.0, "in": {STEEL: 15, COMPONENT: 3},
+		"out": {"item_shield_belt": 1}, "requires": "utility_belts"},
+	"craft_jump_pack": {"name": "Jump pack", "bench": B_TABLE, "skill": SK_BUILD,
+		"work": 1500.0, "in": {STEEL: 20, COMPONENT: 4, CHEMFUEL: 2},
+		"out": {"item_jump_pack": 1}, "requires": "utility_belts"},
+	"craft_smokepop_belt": {"name": "Ceinture fumigène", "bench": B_TABLE, "skill": SK_BUILD,
+		"work": 900.0, "in": {STEEL: 10, COMPONENT: 2, CHEMFUEL: 4},
+		"out": {"item_smokepop_belt": 1}, "requires": "utility_belts"},
 }
 
 # ---------------------------------------------------------------- recherche
@@ -685,6 +923,14 @@ const RESEARCH_TREE := {
 		"desc": "Bandages de fortune : soins à 42 PV."},
 	"industrial_medicine": {"name": "Médecine industrielle", "branch": "Médecine", "cost": 2400,
 		"requires": ["bandage_making"], "desc": "Médecine propre : soins à 55 PV."},
+	# Hôpital (vague 15)
+	"hospital": {"name": "Salle d'hôpital", "branch": "Médecine", "cost": 2800,
+		"requires": ["industrial_medicine"], "desc": "Lit médical et moniteur de vitaux : soins jusqu'à ×2 en salle d'hôpital propre."},
+	# Drogues (vague 14)
+	"drug_production": {"name": "Pharmacologie", "branch": "Médecine", "cost": 1800,
+		"requires": ["bandage_making"], "desc": "Bière, herbe, go-juice, wake-up, flake et thé de psychite."},
+	"advanced_drugs": {"name": "Chimie avancée", "branch": "Médecine", "cost": 3200,
+		"requires": ["drug_production"], "desc": "Luciferium : régénération permanente, dépendance mortelle."},
 	# Armes
 	"bowmaking": {"name": "Arcourerie", "branch": "Armes", "cost": 600,
 		"desc": "Fabriquer des arcs (30 bois)."},
@@ -701,6 +947,11 @@ const RESEARCH_TREE := {
 		"requires": ["gunsmithing"], "desc": "Pièges IED : incendiaire, EMP, mousse, antigrain, fumigène."},
 	"mortars": {"name": "Mortiers", "branch": "Armes", "cost": 3000,
 		"requires": ["ied_traps"], "desc": "Mortier et obusiers HE / incendiaires / fumigènes (tir indirect)."},
+	# Armure fine (vague 15)
+	"plate_armor": {"name": "Armure en plaques", "branch": "Armes", "cost": 3200,
+		"requires": ["advanced_gunsmithing"], "desc": "Armure d'acier : tranchant, contondant, thermique."},
+	"utility_belts": {"name": "Ceintures utilitaires", "branch": "Armes", "cost": 2800,
+		"requires": ["plate_armor"], "desc": "Ceintures bouclier, jump pack et fumigène (usage automatique)."},
 	# Loisir
 	"recreation_room": {"name": "Salle de détente", "branch": "Loisir", "cost": 1100,
 		"desc": "Table de billard (loisir amélioré)."},
@@ -848,6 +1099,40 @@ const APPAREL := {
 	"pants_cloth": {"name": "Pantalon de toile", "slot": "legs", "armor": 0.05, "hp": 60.0, "insulate": 1.5, "c": Color("#5d5748")},
 	"cap_leather": {"name": "Casquette de cuir", "slot": "head", "armor": 0.10, "hp": 45.0, "insulate": 2.0, "c": Color("#6d4a2a")},
 	"vest_leather": {"name": "Veste de cuir", "slot": "torso", "armor": 0.16, "hp": 80.0, "insulate": 3.5, "c": Color("#5c3d22")},
+	# --- vague 15 : armure fine — protections par type de dégât (sharp/blunt/
+	#     heat ; fallback "armor" pour toutes les pièces ci-dessus)
+	"armor_plate": {"name": "Plastron d'acier", "slot": "torso", "armor_sharp": 0.35,
+		"armor_blunt": 0.45, "armor_heat": 0.10, "hp": 120.0, "insulate": 1.0,
+		"c": Color("#8a95a2")},
+	"armor_helmet": {"name": "Casque d'acier", "slot": "head", "armor_sharp": 0.30,
+		"armor_blunt": 0.40, "hp": 90.0, "insulate": 1.0, "c": Color("#7a8592")},
+	"armor_legs_plate": {"name": "Grèves d'acier", "slot": "legs", "armor_sharp": 0.25,
+		"armor_blunt": 0.35, "hp": 100.0, "insulate": 1.0, "c": Color("#6a7582")},
+	# ceintures utilitaires (slot belt, effets automatiques en combat) :
+	# shield_belt amortit un coup (shield) puis recharge (shield_cd) ;
+	# jump_pack bondit à l'opposé de l'agresseur sous 35 % de vie ;
+	# smokepop_belt déploie un nuage de fumée (cf vague 13) sous 40 % de vie.
+	"shield_belt": {"name": "Ceinture bouclier", "slot": "belt", "hp": 100.0,
+		"shield": 0.8, "shield_cd": 1200, "c": Color("#5ac8c8")},
+	"jump_pack": {"name": "Jump pack", "slot": "belt", "hp": 100.0,
+		"jump_dist": 8.0, "jump_cd": 3600, "c": Color("#c88a5a")},
+	"smokepop_belt": {"name": "Ceinture fumigène", "slot": "belt", "hp": 60.0,
+		"smoke_cd": 6000, "c": Color("#8a9aa8")},
+}
+
+## Mapping inverse apparel -> item d'inventaire (dépose au sol, équipement
+## automatique depuis le stock, revente aux caravanes).
+const APPAREL_ITEMS := {
+	"shirt_cloth": APPAREL_SHIRT,
+	"pants_cloth": APPAREL_PANTS,
+	"cap_leather": APPAREL_CAP,
+	"vest_leather": APPAREL_VEST,
+	"armor_plate": "item_armor_plate",
+	"armor_helmet": "item_armor_helmet",
+	"armor_legs_plate": "item_armor_legs_plate",
+	"shield_belt": "item_shield_belt",
+	"jump_pack": "item_jump_pack",
+	"smokepop_belt": "item_smokepop_belt",
 }
 
 ## Partie du corps -> slot de vêtement qui la protège.
@@ -947,6 +1232,29 @@ const THOUGHTS := {
 	"beautiful_outdoors": {"name": "Paysage splendide", "mood": 3},
 	"ugly_outdoors": {"name": "Paysage désolé", "mood": -3},
 	"kitchen_in_bedroom": {"name": "Cuisine dans la chambre", "mood": -4},
+	# --- vague 14 : drogues, maladies, événements
+	"beer_high": {"name": "Éméché par la bière", "mood": 8},
+	"smokeleaf_high": {"name": "Détendu par l'herbe", "mood": 10},
+	"go_juice_high": {"name": "Exalté par le go-juice", "mood": 12},
+	"wake_up_high": {"name": "Stimulé par le wake-up", "mood": 6},
+	"flake_high": {"name": "Planant (flake)", "mood": 9},
+	"ambrosia_high": {"name": "Extase d'ambroisie", "mood": 14},
+	"luciferium_high": {"name": "Esprit lucide (luciferium)", "mood": 6},
+	"psychite_tea_high": {"name": "Sérénité du thé de psychite", "mood": 7},
+	"withdrawal_beer": {"name": "Manque de bière", "mood": -6},
+	"withdrawal_smokeleaf": {"name": "Manque d'herbe", "mood": -7},
+	"withdrawal_go_juice": {"name": "Manque de go-juice", "mood": -10},
+	"withdrawal_wake_up": {"name": "Manque de wake-up", "mood": -7},
+	"withdrawal_flake": {"name": "Manque de flake", "mood": -9},
+	"withdrawal_luciferium": {"name": "Le luciferium me ronge", "mood": -14},
+	"withdrawal_psychite_tea": {"name": "Manque de psychite", "mood": -7},
+	"overdose": {"name": "Overdose", "mood": -15},
+	"aurora": {"name": "Aurores boréales", "mood": 6},
+	"eclipse": {"name": "Éclipse inquiétante", "mood": -3},
+	"toxic_fallout": {"name": "Retombées toxiques", "mood": -8},
+	"volcanic_winter": {"name": "Hiver volcanique", "mood": -6},
+	"psychic_drone": {"name": "Bourdonnement psychique", "mood": -10},
+	"psychic_soothe": {"name": "Apaisement psychique", "mood": 10},
 }
 
 # ---------------------------------------------------------------- pillards (raids)
@@ -1032,7 +1340,7 @@ const ANIMALS := {
 	"horse": {"name": "Cheval", "hp": 90, "speed": 0.088, "meat": 30, "hide": 10,
 		"diet": "herb", "tameable": true, "tame_diff": 8.0, "trainable": ["obey"],
 		"breed": {"gestation": 26, "litter": 1}, "adult_days": 15,
-		"biomes": ["arid"], "c": Color("#8a5c34")},
+		"biomes": ["arid"], "carry": 40, "c": Color("#8a5c34")},
 	"dog": {"name": "Labrador", "hp": 45, "speed": 0.078, "meat": 12, "hide": 4, "dmg": 6.0,
 		"diet": "omni", "tameable": true, "tame_diff": 15.0,
 		"trainable": ["guard", "obey"], "pet": true,
@@ -1057,11 +1365,11 @@ const ANIMALS := {
 		"diet": "herb", "tameable": true, "tame_diff": 9.0, "trainable": [],
 		"products": {WOOL: {"n": 10, "every_days": 14.0}},
 		"breed": {"gestation": 26, "litter": 1}, "adult_days": 14,
-		"biomes": ["tundra"], "c": Color("#5d4a3e")},
+		"biomes": ["tundra"], "carry": 50, "c": Color("#5d4a3e")},
 	"camel": {"name": "Dromadaire", "hp": 110, "speed": 0.062, "meat": 32, "hide": 12,
 		"diet": "herb", "tameable": true, "tame_diff": 8.0, "trainable": ["obey"],
 		"breed": {"gestation": 28, "litter": 1}, "adult_days": 15,
-		"biomes": ["desert", "arid"], "c": Color("#c8a062")},
+		"biomes": ["desert", "arid"], "carry": 60, "c": Color("#c8a062")},
 	# --- vague 7 : insectes d'infestation (hostiles, non apprivoisables)
 	"megabeetle": {"name": "Mégascarabée", "hp": 36, "speed": 0.064, "meat": 10, "hide": 0, "dmg": 6.0,
 		"diet": "carn", "predator": true, "insect": true, "tameable": false, "trainable": [],
@@ -1083,6 +1391,10 @@ const TRAINABLE := {
 ## Races achetables auprès des caravanes (bétail de départ du joueur).
 const PURCHASABLE_ANIMALS := ["chicken", "cow", "sheep", "pig", "horse", "dog", "cat"]
 
+## Animaux de bât (vague 15) : capacité de portage (poids de butin) par
+## espèce (champ carry de ANIMALS). Seuls les apprivoisés adultes embarquent.
+const PACK_ANIMALS := ["horse", "camel", "muskox"]
+
 ## Noms donnés aux animaux apprivoisés.
 const ANIMAL_NAMES := ["Belle", "Rusty", "Pompon", "Câlin", "Nuage", "Réglisse",
 	"Cacahuète", "Biscotte", "Frisson", "Troquet", "Mirabelle", "Choupix",
@@ -1092,6 +1404,65 @@ const ANIMAL_NAMES := ["Belle", "Rusty", "Pompon", "Câlin", "Nuage", "Réglisse
 ## pâturent l'herbe ; les carnivores chassent ou réclament de la viande.
 const ANIMAL_FOOD_HERB := [RICE, POTATO, CORN, BERRIES, MEAL]
 const ANIMAL_FOOD_CARN := [MEAT, MEAL, SURVIVAL]
+
+# ---------------------------------------------------------------- événements aléatoires (vague 14)
+## Événements tirés par le conteur (EventSystem, toutes les ~10 min de jeu) :
+## weight = poids du tirage ; min_day = jour minimal ; biomes = restriction
+## facultative ; duration_days = durée de l'effet persistant.
+const EVENTS := {
+	"aurora": {"name": "Aurores boréales", "weight": 10, "min_day": 2, "duration_days": 1.0,
+		"desc": "Le ciel s'embrase : toute la colonie est de bonne humeur."},
+	"eclipse": {"name": "Éclipse", "weight": 7, "min_day": 3, "duration_days": 0.6,
+		"desc": "Le soleil disparaît un moment ; l'obscurité inquiète les colons."},
+	"solar_flare": {"name": "Éruption solaire", "weight": 7, "min_day": 6, "duration_days": 0.8,
+		"desc": "Les appareils électriques sont coupés jusqu'à la fin de l'éruption."},
+	"toxic_fallout": {"name": "Retombées toxiques", "weight": 4, "min_day": 12, "duration_days": 2.0,
+		"desc": "Une pluie toxique s'abat : restez à l'abri !"},
+	"volcanic_winter": {"name": "Hiver volcanique", "weight": 4, "min_day": 15, "duration_days": 6.0,
+		"desc": "Les cendres voilent le soleil : froid et croissance ralentie."},
+	"mech_cluster": {"name": "Grappe mécanoïde", "weight": 6, "min_day": 14,
+		"desc": "Un vaisseau mécanoïde s'écrase et déverse ses automates."},
+	"psychic_drone": {"name": "Bourdonnement psychique", "weight": 6, "min_day": 8, "duration_days": 1.0,
+		"desc": "Un bourdonnement insoutenable pèse sur les esprits."},
+	"psychic_soothe": {"name": "Apaisement psychique", "weight": 5, "min_day": 4, "duration_days": 1.0,
+		"desc": "Une vague de calme psychique détend tout le monde."},
+	"wanderer_joins": {"name": "Vagabond accueilli", "weight": 8, "min_day": 3,
+		"desc": "Un errant demande à rejoindre la colonie."},
+	"transport_pod_crash": {"name": "Pod de transport écrasé", "weight": 6, "min_day": 5,
+		"desc": "Un pod éventré laisse des marchandises près du camp."},
+	"ship_chunk": {"name": "Débris de vaisseau", "weight": 6, "min_day": 5,
+		"desc": "Un morceau de coque tombe du ciel, riche en acier."},
+	"herd_migration": {"name": "Migration de troupeau", "weight": 8, "min_day": 4,
+		"desc": "Un troupeau traverse la région."},
+	"animal_self_tamed": {"name": "Animal apprivoisé", "weight": 6, "min_day": 3,
+		"desc": "Une bête sauvage s'attache d'elle-même à la colonie."},
+	"farm_animals_join": {"name": "Bétail égaré", "weight": 6, "min_day": 6,
+		"desc": "Des animaux de ferme égarés rejoignent l'enclos."},
+	"disease_outbreak": {"name": "Épidémie", "weight": 5, "min_day": 10,
+		"desc": "Une maladie contagieuse frappe un colon."},
+}
+
+# ---------------------------------------------------------------- leçons (learning helper, vague 14)
+## Leçons contextuelles affichées en haut-droite la première fois qu'un
+## événement survient. on : type d'événement journalisé (Game.log_event) ou tag.
+const LESSONS := [
+	{"id": "start", "on": "start", "title": "Bienvenue, gouverneur",
+		"text": "Vos colons ont besoin de nourriture, d'un lit et d'un feu. Utilisez l'Architecte pour bâtir, l'onglet Zones pour le stock, et l'onglet Travail pour régler les priorités."},
+	{"id": "raid", "on": "raid", "title": "Un raid approche !",
+		"text": "Sélectionnez un colon et pressez R pour le mobiliser (draft). Un colon mobilisé attend vos ordres : clic droit sur la carte pour bouger, sur un ennemi pour attaquer, sur un blessé pour soigner."},
+	{"id": "prisoner", "on": "prisoner", "title": "Un prisonnier capturé",
+		"text": "Installez un lit de prison, nourrissez-le, puis tentez de le recruter depuis son panneau d'inspection. Un prisonnier affamé s'évade ou meurt."},
+	{"id": "disease", "on": "disease", "title": "La maladie rôde",
+		"text": "Un colon est malade. Un médecin (onglet Travail) le soignera : la médecine herbale double l'efficacité. La peste est contagieuse — isolez les malades !"},
+	{"id": "drugs", "on": "drug", "title": "Consommation de drogues",
+		"text": "Les drogues soulagent ou stimulent, mais attention : certaines créent une dépendance et un sevrage douloureux. Réglez qui a droit à quoi dans l'onglet Tenues (politique de drogues)."},
+	{"id": "trade", "on": "trade", "title": "Le commerce ouvre ses portes",
+		"text": "Sélectionnez une caravane pour commercer. Vendez vos surplus et achetez ce qui manque : médecine, armes, animaux. La recherche « Négociation » améliore les prix."},
+	{"id": "research", "on": "research", "title": "La recherche avance",
+		"text": "Un projet de recherche est terminé : il débloque bâtiments, cultures et recettes. Choisissez le prochain dans l'onglet Rech. et affectez-y un colon intellectuel."},
+	{"id": "event", "on": "event", "title": "Le monde bouge",
+		"text": "Un événement extérieur vient de frapper la colonie. Consultez le journal (onglet Hist. ou H) pour le détail."},
+]
 
 # ---------------------------------------------------------------- noms
 const FIRST_NAMES := ["Amandine", "Basile", "Céleste", "Dorian", "Élodie", "Fabrice", "Gaspard",

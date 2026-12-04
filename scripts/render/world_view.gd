@@ -395,6 +395,9 @@ static func day_factor() -> float:
 	## 1.0 = plein jour, 0.0 = nuit profonde.
 	if Game.world == null:
 		return 1.0
+	# vague 14 : une éclipse assombrit la carte en plein jour
+	if Game.events != null and Game.events.is_active("eclipse"):
+		return 0.25
 	var h := Game.hour()
 	if h >= 7.0 and h <= 18.0:
 		return 1.0
@@ -606,6 +609,8 @@ func _sync_tile(idx: int) -> void:
 		s.scale = Vector2(sc, sc)
 		if st.is_perishable() and st.rot < Defs.TICKS_PER_DAY:
 			s.modulate = Color(0.75, 0.88, 0.58)
+		if st.forbidden:
+			s.modulate = Color(0.95, 0.45, 0.45)   # vague 15 : interdit
 		s.position = px + Vector2(2.0 + shown * 2.0, 2.0 + shown * 2.0)
 		s.z_index = 4
 		add_child(s)

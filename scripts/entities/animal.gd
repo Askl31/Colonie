@@ -99,7 +99,9 @@ func feed(nut: float) -> void:
 
 # ---------------------------------------------------------------- dégâts & mort
 
-func take_damage(dmg: float, by) -> void:
+func take_damage(dmg: float, by, _part := "", _dmg_type := "cut", _ap := 0.0) -> void:
+	## Vague 15 : part/dmg_type/ap acceptés pour l'uniformité des appels
+	## (les animaux ne portent pas d'armure fine).
 	if dead:
 		return
 	hp -= dmg
@@ -372,7 +374,7 @@ func _hunt_step() -> void:
 				dmg = float(def().get("dmg", 6.0))
 			elif manhunter:
 				dmg = 7.0
-			target.take_damage(dmg, self)
+			target.take_damage(dmg, self, "", "bite")   # vague 15 : morsure perforante
 			if target.dead:
 				prey = null
 				# le prédateur se repaît : la carcasse est amputée
@@ -501,7 +503,7 @@ func _guard_step() -> void:
 		facing = 1 if target.pos.x > pos.x else -1
 		if attack_cd <= 0:
 			attack_cd = 50
-			target.take_damage(float(def().get("dmg", 5.0)) * (0.5 if baby else 1.0), self)
+			target.take_damage(float(def().get("dmg", 5.0)) * (0.5 if baby else 1.0), self, "", "bite")
 			if target.dead:
 				_foe = null
 				hunt_cd = Game.tick + 600

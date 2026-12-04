@@ -10,6 +10,7 @@ signal draft_changed
 signal quest_changed
 signal history_logged(entry)
 signal toast_requested(text)
+signal lesson_unlocked(lesson)
 
 const SPEED_MULT := [0.0, 1.0, 3.0, 6.0]
 const PAWN_COUNT := 4
@@ -25,6 +26,12 @@ var weather_sys: WeatherSystem = null
 var world_map: WorldMapSystem = null
 var power: PowerGrid = null
 var infestation: InfestationSystem = null
+var events: EventSystem = null            # vague 14 : événements aléatoires
+var storyteller := "equilibre"            # vague 14 : conteur de la partie
+var scenario := "crashlanded"             # vague 14 : scénario de départ
+var lessons_seen: Dictionary = {}         # vague 14 : leçons déjà affichées
+var lesson_queue: Array[String] = []      # leçons en attente d'affichage
+var active_lesson := ""                   # leçon affichée en haut-droite
 var biome := Defs.BIOME_TEMPERATE
 var pawns: Array[Pawn] = []
 var animals: Array[Animal] = []
@@ -70,13 +77,15 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- partie
 
-func new_game(seed_val := -1, biome_id := "") -> void:
+func new_game(seed_val := -1, biome_id := "", scenario_id := "", storyteller_id := "") -> void:
 	if seed_val < 0:
 		seed_val = rng.randi()
 	rng.seed = seed_val
 	# RNG par domaine, dérivées du même seed pour rester déterministes
 	rng_world.seed = seed_val + 1
 	rng_event.seed = seed_val + 2
+	scenario = scenario_id if Defs.SCENARIOS.has(scenario_id) else "crashlanded"
+	storyteller = storyteller_id if Defs.STORYTELLERS.has(storyteller_id) else "equilibre"
 	if not biome_id.is_empty() and Defs.BIOMES.has(biome_id):
 		biome = biome_id
 	for p in pawns:
@@ -114,8 +123,12 @@ func new_game(seed_val := -1, biome_id := "") -> void:
 	pending_shells.clear()
 	pending_calls.clear()
 	smoke_dirty = false
-	# premier raid vers le jour 6-7
-	next_raid_tick = rng.randi_range(6, 7) * Defs.TICKS_PER_DAY
+	lessons_seen.clear()
+	lesson_queue.clear()
+	active_lesson = ""
+	# premier raid selon le conteur (Équilibré : jour 6-7, comme avant)
+	var st: Dictionary = Defs.STORYTELLERS[storyteller]
+	next_raid_tick = rng.randi_range(int(st.first[0]), int(st.first[1])) * Defs.TICKS_PER_DAY
 	# NB : tout appel à rng AVANT WorldGen.generate décale la génération du
 	# monde (tests déterministes) — les autres tirages se font après.
 	world = GWorld.new()
@@ -130,6 +143,8 @@ func new_game(seed_val := -1, biome_id := "") -> void:
 	world_map = WorldMapSystem.new()
 	power = PowerGrid.new()
 	infestation = InfestationSystem.new()
+	events = EventSystem.new()
+	events.setup(storyteller)
 	# première caravane vers le jour 4-5, puis tous les ~8-12 jours
 	next_caravan_tick = rng.randi_range(4, 5) * Defs.TICKS_PER_DAY
 	_spawn_starting_colony()
@@ -138,6 +153,8 @@ func new_game(seed_val := -1, biome_id := "") -> void:
 	# rng_event reste identique aux sauvegardes d'avant la vague 4
 	world_map.generate(rng_event)
 	log_event("Atterrissage sur la planète (%s)." % Defs.BIOMES.get(biome, {}).get("name", biome), "info")
+	log_event("Départ : %s (%s)." % [Defs.SCENARIOS[scenario].name,
+		Defs.STORYTELLERS[storyteller].name], "info", "start")
 	record_stats_point()
 	world_changed.emit()
 	speed_changed.emit()
@@ -146,9 +163,12 @@ func new_game(seed_val := -1, biome_id := "") -> void:
 
 func _spawn_starting_colony() -> void:
 	var start := world.cam_start
-	# colons
-	var offsets := [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]
-	for i in PAWN_COUNT:
+	var sc: Dictionary = Defs.SCENARIOS.get(scenario, Defs.SCENARIOS["crashlanded"])
+	var count: int = int(sc.get("pawns", PAWN_COUNT))
+	# colons (le scénario « crashlanded » reproduit les mêmes tirages qu'avant)
+	var offsets := [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1),
+		Vector2i(0, -2), Vector2i(0, 2), Vector2i(2, 0), Vector2i(-2, 0)]
+	for i in count:
 		var p := Pawn.new()
 		p.id = pawn_seq
 		pawn_seq += 1
@@ -156,16 +176,16 @@ func _spawn_starting_colony() -> void:
 		p.randomize_personality(rng_event)   # flux séparé : ne décale pas le monde
 		var v: Vector2i = start + offsets[i % offsets.size()]
 		p.pos = Vector2(v.x + 0.5, v.y + 0.5)
+		if sc.get("naked", false):
+			p.apparel.clear()   # nudité brutale : personne n'a de vêtement
 		p.pawn_died.connect(_on_pawn_died)
 		add_child(p)
 		pawns.append(p)
-	# provisions de départ
-	_scatter(start + Vector2i(2, 0), {Defs.SURVIVAL: 12, Defs.MED: 5})
-	_scatter(start + Vector2i(3, 1), {Defs.WOOD: 75, Defs.STEEL: 40})
-	_scatter(start + Vector2i(2, 2), {Defs.RICE: 40})
-	_scatter(start + Vector2i(-3, 2), {Defs.BERRIES: 30})
+	# provisions de départ (liste du scénario, dans l'ordre)
+	for entry in sc.get("provisions", []):
+		_scatter(start + entry[0], entry[1].duplicate())
 	# argent de départ (piles à positions fixes : ne décale pas la faune)
-	var silver_left := 250
+	var silver_left: int = int(sc.get("silver", 0))
 	var sv := start + Vector2i(-4, -1)
 	while silver_left > 0:
 		var n := mini(75, silver_left)
@@ -301,6 +321,8 @@ func sim_tick() -> void:
 		weather_sys.tick()
 	if tick % 600 == 0 and world_map != null:
 		world_map.tick()
+	if tick % 600 == 0 and events != null:
+		events.tick()   # vague 14 : événements aléatoires du conteur
 	if tick % 600 == 0 and infestation != null:
 		infestation.tick()
 		if tick >= 12 * Defs.TICKS_PER_DAY:
@@ -339,6 +361,7 @@ func sim_tick() -> void:
 	if tick % 250 == 0:
 		if social != null:
 			social.tick()
+		_disease_tick()   # vague 14 : contagion des maladies
 		stats_changed.emit()
 	if tick % STATS_SAMPLE_TICKS == 0:
 		record_stats_point()
@@ -574,10 +597,21 @@ func _on_pawn_died(p: Pawn) -> void:
 
 # ---------------------------------------------------------------- raids
 
+## Courbe de points de menace du conteur (vague 14) : monte avec les jours et
+## chaque raid passé. Pilote la taille des raids et la pression générale.
+func threat_points() -> float:
+	var st: Dictionary = Defs.STORYTELLERS.get(storyteller, Defs.STORYTELLERS["equilibre"])
+	return float(day()) * float(st.threat_ramp) + float(raid_count) * float(st.threat_step)
+
+## Taille d'un raid automatique selon le conteur et les points de menace.
+func raid_size() -> int:
+	var st: Dictionary = Defs.STORYTELLERS.get(storyteller, Defs.STORYTELLERS["equilibre"])
+	return clampi(int(round((2.0 + float(day()) / 5.0) * float(st.size_scale))), 2, 18)
+
 func start_raid(force_size := -1, raid_type := "") -> void:
 	if world == null:
 		return
-	var size := force_size if force_size > 0 else clampi(2 + day() / 5, 3, 14)
+	var size := force_size if force_size > 0 else raid_size()
 	var rtype := raid_type
 	if rtype.is_empty():
 		if force_size > 0 or day() < 10 or raid_count < 2:
@@ -642,8 +676,9 @@ func start_raid(force_size := -1, raid_type := "") -> void:
 		r.died.connect(_on_raider_died)
 		add_child(r)
 		raiders.append(r)
-	# prochaine vague dans 3 à 5 jours
-	next_raid_tick = tick + rng.randi_range(3, 5) * Defs.TICKS_PER_DAY
+	# prochaine vague : intervalle du conteur (Équilibré : 3 à 5 jours)
+	var st: Dictionary = Defs.STORYTELLERS.get(storyteller, Defs.STORYTELLERS["equilibre"])
+	next_raid_tick = tick + rng.randi_range(int(st.gap[0]), int(st.gap[1])) * Defs.TICKS_PER_DAY
 	if rtype == "siege":
 		for p: Pawn in pawns:
 			if not p.dead:
@@ -732,6 +767,45 @@ func raid_active() -> bool:
 		if not r.dead and not r.fleeing and not r.surrendered and not r.friendly:
 			return true
 	return false
+
+# ---------------------------------------------------------------- événements (vague 14)
+
+func spawn_wanderer() -> Pawn:
+	## Un vagabond rejoins la colonie : nouveau colon depuis un bord de carte.
+	if world == null:
+		return null
+	var edge := edge_spot(rng_event)
+	if edge == Vector2i(-1, -1):
+		return null
+	var p := Pawn.new()
+	p.id = pawn_seq
+	pawn_seq += 1
+	p.randomize_look(rng_event)
+	p.randomize_personality(rng_event)
+	p.pos = Vector2(edge.x + 0.5, edge.y + 0.5)
+	p.add_thought("recruited", 2.0)
+	p.pawn_died.connect(_on_pawn_died)
+	add_child(p)
+	pawns.append(p)
+	toast_requested.emit("%s rejoint la colonie !" % p.pname)
+	log_event("%s, un vagabond, rejoint la colonie." % p.pname, "info")
+	stats_changed.emit()
+	return p
+
+func spawn_event_animal(def_id: String, tamed := false) -> Animal:
+	## Animal fourni par un événement (bétail égaré, bête apprivoisée…).
+	if world == null:
+		return null
+	var spot := world.free_adjacent(world.cam_start + Vector2i(rng_event.randi_range(-4, 4),
+		rng_event.randi_range(-4, 4)))
+	if spot == Vector2i(-1, -1):
+		spot = world.cam_start
+	var a := spawn_animal(def_id, spot)
+	a.tamed = tamed
+	if tamed:
+		a.aname = Defs.ANIMAL_NAMES[rng_event.randi() % Defs.ANIMAL_NAMES.size()]
+		a.product_cd = tick + 100
+	return a
 
 # ---------------------------------------------------------------- bords de carte
 
@@ -1236,6 +1310,9 @@ func ambient_temp() -> float:
 	var base: float = b.temp[quarter()]
 	var curve := 6.0 * sin(PI * (hour() - 4.0) / 14.0)
 	var woff := weather_sys.temp_offset() if weather_sys != null else 0.0
+	# vague 14 : un hiver volcanique refroidit toute la carte
+	if events != null and events.is_active("volcanic_winter"):
+		woff -= 8.0
 	return base + curve + woff
 
 ## Température ressentie par un colon : abri (murs proches), feu de camp,
@@ -1249,7 +1326,36 @@ func felt_temp(p: Pawn) -> float:
 		# le cache peut référencer un bâtiment démonté depuis : vérifier
 		if world.buildings.has(spot.idx) and world.xy(spot.idx).distance_to(p.tile()) <= 4:
 			t += spot.delta
+	# vague 15 : une ventilation alimentée relaie les appareils de température
+	# à travers les murs (delta ×0.75 autour du vent, rayon 4)
+	for vi in _vent_indices():
+		var vv := world.xy(vi)
+		if vv.distance_to(p.tile()) > 4.0:
+			continue
+		for spot in _temp_spots():
+			if not world.buildings.has(spot.idx):
+				continue
+			var st := world.xy(spot.idx)
+			if st.distance_to(p.tile()) <= 4.0:
+				continue   # déjà compté par le rayon direct
+			if st.distance_to(vv) <= 4.0:
+				t += spot.delta * 0.75
 	return t
+
+var _vent_cache: Array[int] = []
+var _vent_cache_tick := -1000000
+
+func _vent_indices() -> Array[int]:
+	## Bâtiments de ventilation alimentés (cache 300 ticks).
+	if tick - _vent_cache_tick > 300 or _vent_cache_tick < 0:
+		_vent_cache_tick = tick
+		_vent_cache.clear()
+		if power != null:
+			for idx in world.buildings:
+				var b: Building = world.buildings[idx]
+				if not b.blueprint and b.def().get("vent", false) and power.is_on(idx):
+					_vent_cache.append(idx)
+	return _vent_cache
 
 ## Isolation thermique portée (somme des vêtements).
 func insulation(p: Pawn) -> float:
@@ -1327,6 +1433,45 @@ func _climate_tick() -> void:
 			p.add_thought("beautiful_room", 0.4)
 		if p.outfit != "anything" and not p.outfit_satisfied() and tick % 600 == 0:
 			equip_outfit_from_stock(p)
+	# vague 14 : effets persistants des événements + maladies endémiques
+	if events != null:
+		if events.is_active("toxic_fallout"):
+			for p in pawns:
+				if not p.dead and not world.is_sheltered(p.tile()):
+					p.health.add_hediff("toxic_buildup", "torso", 0.35, int(Defs.TICKS_PER_DAY))
+					p.add_thought("toxic_fallout", 0.5)
+		if events.is_active("volcanic_winter"):
+			for p in pawns:
+				if not p.dead:
+					p.add_thought("volcanic_winter", 0.5)
+		if events.is_active("psychic_drone"):
+			for p in pawns:
+				if not p.dead:
+					p.add_thought("psychic_drone", 0.5)
+		elif events.is_active("psychic_soothe"):
+			for p in pawns:
+				if not p.dead:
+					p.add_thought("psychic_soothe", 0.5)
+	# maladies endémiques : paludisme en jungle, maladie du sommeil en climat chaud
+	if tick >= 5 * Defs.TICKS_PER_DAY and rng_event.randf() < 0.00025:
+		for p in pawns:
+			if p.dead or p.health.has_hediff("malaria") or p.health.is_immune("malaria"):
+				continue
+			if biome == Defs.BIOME_JUNGLE:
+				p.health.add_disease("malaria")
+				p.add_thought("sick", 1.0)
+				log_event("%s a contracté le paludisme." % p.pname, "info", "disease")
+				break
+	if tick >= 7 * Defs.TICKS_PER_DAY and rng_event.randf() < 0.00018:
+		for p in pawns:
+			if p.dead or p.health.has_hediff("sleeping_sickness") \
+					or p.health.is_immune("sleeping_sickness"):
+				continue
+			if biome in [Defs.BIOME_JUNGLE, Defs.BIOME_ARID]:
+				p.health.add_disease("sleeping_sickness")
+				p.add_thought("sick", 1.0)
+				log_event("%s souffre de la maladie du sommeil." % p.pname, "info", "disease")
+				break
 	# vague 9 : grippe saisonnière en automne/hiver
 	if tick >= 8 * Defs.TICKS_PER_DAY and (quarter() in [2, 3]) and rng_event.randf() < 0.0007:
 		trigger_flu_outbreak(1)
@@ -1344,7 +1489,55 @@ func trigger_flu_outbreak(count := 1) -> int:
 		hit += 1
 	if hit > 0:
 		toast_requested.emit("Épidémie : %d colon(s) ont attrapé la grippe !" % hit)
-		log_event("Grippe : %d colon(s) malade(s)." % hit, "info")
+		log_event("Grippe : %d colon(s) malade(s)." % hit, "info", "disease")
+		stats_changed.emit()
+	return hit
+
+# ---------------------------------------------------------------- maladies (vague 14)
+
+func _disease_tick() -> void:
+	## Contagion des maladies (toutes les 250 ticks) : un colon malade contamine
+	## ses voisins proches s'ils ne sont ni immunisés ni déjà atteints.
+	for p in pawns:
+		if p.dead:
+			continue
+		for h in p.health.hediffs:
+			var d: Dictionary = h.def()
+			var contagion: float = float(d.get("contagious", 0.0))
+			if contagion <= 0.0:
+				continue
+			var radius: float = float(d.get("contagion_range", 3.5))
+			if rng_event.randf() > contagion:
+				continue
+			for o in pawns:
+				if o == p or o.dead:
+					continue
+				if o.pos.distance_to(p.pos) > radius:
+					continue
+				if o.health.has_hediff(h.id) or o.health.is_immune(h.id):
+					continue
+				if rng_event.randf() < 0.35:
+					o.health.add_disease(h.id)
+					o.add_thought("sick", 1.0)
+					toast_requested.emit("%s a contaminé %s (%s) !"
+						% [p.pname.split(" ")[0], o.pname.split(" ")[0], d.get("name", h.id)])
+					log_event("%s a contaminé %s : %s." % [p.pname, o.pname,
+						d.get("name", h.id)], "info", "disease")
+
+## Déclenche une épidémie de peste contagieuse sur `count` colons sains.
+func trigger_plague_outbreak(count := 1) -> int:
+	var hit := 0
+	for p: Pawn in pawns:
+		if hit >= count:
+			break
+		if p.dead or p.health.has_hediff("plague") or p.health.is_immune("plague"):
+			continue
+		p.health.add_disease("plague")
+		p.add_thought("sick", 1.5)
+		hit += 1
+	if hit > 0:
+		toast_requested.emit("PESTE : %d colon(s) contaminé(s) — isolez-les !" % hit)
+		log_event("Peste : %d colon(s) malade(s)." % hit, "info", "disease")
 		stats_changed.emit()
 	return hit
 
@@ -1367,6 +1560,8 @@ func install_bionic_on(p: Pawn, part := "") -> String:
 
 func equip_outfit_from_stock(p: Pawn) -> int:
 	## Équipe sur `p` les pièces requises de sa tenue disponibles au sol/stock.
+	## Vague 15 : complète ensuite avec l'armure fine (slots libres) et une
+	## ceinture utilitaire si le porteur n'en a pas.
 	if p == null or p.dead or world == null:
 		return 0
 	var cfg: Dictionary = outfits.get(p.outfit, Defs.OUTFITS.get(p.outfit, {}))
@@ -1387,6 +1582,24 @@ func equip_outfit_from_stock(p: Pawn) -> int:
 			var ad: Dictionary = Defs.APPAREL[app_id]
 			p.apparel[ad.slot] = {"id": app_id, "hp": float(ad.hp)}
 			equipped += 1
+	# vague 15 : armure fine sur les slots encore libres
+	for app_id in ["armor_plate", "armor_helmet", "armor_legs_plate"]:
+		var ad2: Dictionary = Defs.APPAREL[app_id]
+		if p.apparel.has(ad2.slot) and p.apparel[ad2.slot].get("hp", 0.0) > 0.0:
+			continue
+		var iid: String = Defs.APPAREL_ITEMS.get(app_id, "")
+		if not iid.is_empty() and world.total_item(iid) > 0 and take_items_global(iid, 1) > 0:
+			p.apparel[ad2.slot] = {"id": app_id, "hp": float(ad2.hp)}
+			equipped += 1
+	# vague 15 : ceinture utilitaire si le slot belt est libre
+	if p.belt_id().is_empty():
+		for app_id in ["shield_belt", "jump_pack", "smokepop_belt"]:
+			var iid2: String = Defs.APPAREL_ITEMS.get(app_id, "")
+			if not iid2.is_empty() and world.total_item(iid2) > 0 and take_items_global(iid2, 1) > 0:
+				var ad3: Dictionary = Defs.APPAREL[app_id]
+				p.apparel["belt"] = {"id": app_id, "hp": float(ad3.hp)}
+				equipped += 1
+				break
 	if equipped > 0:
 		stats_changed.emit()
 	return equipped
@@ -1408,13 +1621,50 @@ func set_audio_volume(pct: float) -> void:
 
 # ---------------------------------------------------------------- historique & statistiques (vague 8)
 
-func log_event(text: String, type := "info") -> void:
+func log_event(text: String, type := "info", tag := "") -> void:
 	## Enregistre un événement daté dans l'anneau d'historique (500 entrées max).
+	## `tag` optionnel : déclenche les leçons contextuelles (learning helper).
 	var entry := {"tick": tick, "text": text, "type": type}
 	history.append(entry)
 	if history.size() > 500:
 		history.remove_at(0)
 	history_logged.emit(entry)
+	_check_lessons(type, tag)
+
+# ---------------------------------------------------------------- learning helper (vague 14)
+
+func _check_lessons(type: String, tag: String) -> void:
+	## Débloque la première fois les leçons dont la clé correspond au type
+	## d'événement ou au tag fourni.
+	for l in Defs.LESSONS:
+		var lid: String = l.id
+		if lessons_seen.has(lid):
+			continue
+		var on: String = l.get("on", "")
+		if on != type and (tag.is_empty() or on != tag):
+			continue
+		lessons_seen[lid] = true
+		lesson_queue.append(lid)
+		if active_lesson.is_empty():
+			active_lesson = lesson_queue.pop_front()
+			lesson_unlocked.emit(current_lesson())
+
+func current_lesson() -> Dictionary:
+	if active_lesson.is_empty():
+		return {}
+	for l in Defs.LESSONS:
+		if l.id == active_lesson:
+			return l
+	return {}
+
+func dismiss_lesson() -> void:
+	## Ferme la leçon affichée et présente la suivante en attente.
+	if not lesson_queue.is_empty():
+		active_lesson = lesson_queue.pop_front()
+		lesson_unlocked.emit(current_lesson())
+	else:
+		active_lesson = ""
+		lesson_unlocked.emit({})
 
 func record_stats_point() -> void:
 	## Échantillonne nourriture, population, trésorerie et réputation (toutes les 6 h).

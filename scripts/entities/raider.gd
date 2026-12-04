@@ -78,7 +78,9 @@ func max_hp() -> float:
 		return float(Defs.MECHANOIDS[mech_type].hp)
 	return float(Defs.RAIDER.hp)
 
-func take_damage(dmg: float, _by = null) -> void:
+func take_damage(dmg: float, _by = null, _part := "", _dmg_type := "cut", _ap := 0.0) -> void:
+	## Vague 15 : part/dmg_type/ap acceptés pour l'uniformité des appels
+	## (les pillards ne portent pas d'armure fine).
 	if dead:
 		return
 	hp -= dmg
@@ -276,7 +278,7 @@ func tick() -> void:
 			if attack_cd <= 0:
 				attack_cd = Defs.MECHANOIDS[mech_type].cd if (mech and Defs.MECHANOIDS.has(mech_type)) else Defs.RAIDER.cd
 				var mdmg: float = Defs.MECHANOIDS[mech_type].dmg if (mech and Defs.MECHANOIDS.has(mech_type)) else Defs.RAIDER.dmg
-				target.take_damage(mdmg, self)
+				target.take_damage(mdmg, self, "", "blunt")   # vague 15 : mêlée contondante
 				return
 		# poursuite : re-path uniquement si le chemin est épuisé ou la cible a bougé
 		var t_tile: Vector2i = target.tile()

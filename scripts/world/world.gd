@@ -188,6 +188,8 @@ func is_refrigerated(v: Vector2i) -> bool:
 func add_item(v: Vector2i, item_id: String, count: int, quality := -1) -> void:
 	## Dépose des objets. Fusionne les piles de même id ET même qualité ;
 	## une pile fusionnée garde la fraîcheur la plus courte des deux.
+	## Vague 15 : une étagère accepte jusqu'à 3 piles DISTINCTES par tuile
+	## (pas de fusion tant qu'il reste de la place).
 	if count <= 0 or not in_bounds(v):
 		return
 	var i := idx_of(v)
@@ -195,16 +197,29 @@ func add_item(v: Vector2i, item_id: String, count: int, quality := -1) -> void:
 	var remaining := count
 	var fresh: int = ItemStack.fresh_rot(item_id)
 	var max_stack: int = Defs.ITEMS[item_id]["stack"]
-	for s in stacks:
-		if s.id == item_id and s.quality == quality and s.n < max_stack:
-			var space: int = max_stack - s.n
-			var moved: int = int(minf(space, remaining))
-			s.n += moved
-			remaining -= moved
-			if fresh > 0:
-				s.rot = mini(s.rot if s.rot > 0 else fresh, fresh)
-			if remaining == 0:
-				break
+	var sb: Building = buildings.get(i)
+	var on_shelf: bool = sb != null and not sb.blueprint and sb.def().get("shelf", false)
+	if on_shelf and stacks.size() < 3:
+		# étagère avec de la place : pile séparée (jusqu'à 3 par tuile)
+		var n0: int = int(minf(max_stack, remaining))
+		var s0 := ItemStack.new()
+		s0.id = item_id
+		s0.n = n0
+		s0.quality = quality
+		s0.rot = fresh
+		stacks.append(s0)
+		remaining -= n0
+	if remaining > 0:
+		for s in stacks:
+			if s.id == item_id and s.quality == quality and s.n < max_stack:
+				var space: int = max_stack - s.n
+				var moved: int = int(minf(space, remaining))
+				s.n += moved
+				remaining -= moved
+				if fresh > 0:
+					s.rot = mini(s.rot if s.rot > 0 else fresh, fresh)
+				if remaining == 0:
+					break
 	while remaining > 0:
 		var n: int = int(minf(max_stack, remaining))
 		var s := ItemStack.new()
@@ -262,6 +277,37 @@ func find_item_stacks(item_id: String) -> Array[Dictionary]:
 			out.append({"tile": xy(idx), "n": n})
 	return out
 
+# ---------------------------------------------------------------- allow/forbid (vague 15)
+
+func set_tile_forbidden(v: Vector2i, forbidden: bool) -> void:
+	## Interdit (ou ré-autorise) toutes les piles d'objets d'une tuile :
+	## les colons ne les ramassent, ni ne les mangent, ni ne s'en servent.
+	if not in_bounds(v):
+		return
+	var stacks: Array = items.get(idx_of(v), [])
+	if stacks.is_empty():
+		return
+	for s: ItemStack in stacks:
+		s.forbidden = forbidden
+	dirty[idx_of(v)] = true
+
+func tile_forbidden(v: Vector2i) -> bool:
+	## True si toutes les piles de la tuile sont interdites (affichage).
+	var stacks: Array = items.get(idx_of(v), [])
+	if stacks.is_empty():
+		return false
+	for s: ItemStack in stacks:
+		if not s.forbidden:
+			return false
+	return true
+
+func has_forbidden(v: Vector2i) -> bool:
+	## True si au moins une pile de la tuile est interdite.
+	for s: ItemStack in items.get(idx_of(v), []):
+		if s.forbidden:
+			return true
+	return false
+
 func tick_items() -> void:
 	## Péremption : chaque pile périssable vieillit ; à échéance elle devient
 	## de la nourriture avariée (même quantité). Appelé toutes les 60 ticks.
@@ -293,7 +339,7 @@ func walkable(v: Vector2i) -> bool:
 		return pb != null and not pb.blueprint and pb.def_id == Defs.B_BRIDGE
 	var b: Building = buildings.get(idx_of(v))
 	if b != null and not b.blueprint:
-		if b.def().get("door", false) and b.locked:
+		if b.def().get("door", false) and (b.locked or b.forbidden):
 			return false
 		if b.def().blocks and not b.def().get("door", false):
 			return false
@@ -321,7 +367,7 @@ func _recompute_regions() -> void:
 		if b == null or b.blueprint:
 			walk[i] = 1
 		elif b.def().get("door", false):
-			walk[i] = 0 if b.locked else 1
+			walk[i] = 0 if (b.locked or b.forbidden) else 1
 		elif not b.def().blocks:
 			walk[i] = 1
 	var reg := 0

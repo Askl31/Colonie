@@ -19,6 +19,7 @@ var charges: Dictionary[int, float] = {}      # idx batterie -> charge (persiste
 var cooldowns: Dictionary[int, int] = {}      # idx tourelle -> tick du prochain tir possible
 var blackout_tile := Vector2i(-1, -1)  # premier consommateur éteint (alerte HUD)
 var emp_until: Dictionary[int, int] = {}      # vague 13 : comp_id -> tick de fin de coupure EMP
+var flare_until := -1                          # vague 14 : éruption solaire (tick de fin)
 
 func mark_dirty() -> void:
 	dirty = true
@@ -195,6 +196,11 @@ func tick() -> void:
 	for idx in node_comp:
 		if emp_until.has(node_comp[idx]):
 			powered[idx] = false
+	# vague 14 : éruption solaire — tous les appareils électriques s'éteignent
+	if Game.tick < flare_until:
+		for idx in node_comp:
+			if world.buildings[idx].def()["power"].has("consume"):
+				powered[idx] = false
 	_refresh_refrigerated()
 	_refresh_hydro()
 	_shortcircuit()
@@ -293,6 +299,10 @@ func _shortcircuit() -> void:
 func is_on(idx: int) -> bool:
 	if dirty:
 		recompute()
+	if Game.tick < flare_until and Game.world != null:
+		var fb: Building = Game.world.buildings.get(idx)
+		if fb != null and fb.def().get("power", {}).has("consume"):
+			return false
 	var cid: int = node_comp.get(idx, -1)
 	if emp_until.has(cid):
 		if Game.tick >= emp_until[cid]:
@@ -405,7 +415,7 @@ func serialize() -> Dictionary:
 	var emp := []
 	for cid in emp_until:
 		emp.append([cid, emp_until[cid]])
-	return {"charges": ch, "emp": emp}
+	return {"charges": ch, "emp": emp, "flare_until": flare_until}
 
 static func deserialize(data: Dictionary) -> PowerGrid:
 	var g := PowerGrid.new()
@@ -413,4 +423,5 @@ static func deserialize(data: Dictionary) -> PowerGrid:
 		g.charges[e[0]] = e[1]
 	for e in data.get("emp", []):
 		g.emp_until[e[0]] = e[1]
+	g.flare_until = int(data.get("flare_until", -1))
 	return g

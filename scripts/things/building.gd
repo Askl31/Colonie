@@ -23,6 +23,15 @@ var locked := false:       # vague 9 : serrure sur les portes
 		if locked != v:
 			locked = v
 			lock_epoch += 1
+var forbidden := false:    # vague 15 : passage interdit aux colons (portes)
+	set(v):
+		if forbidden != v:
+			forbidden = v
+			lock_epoch += 1
+# --- vague 15 : réinstallation d'un meuble démonté (minifiable). Le plan
+# consomme l'item minified_<def_id> au lieu des matériaux (work ÷ 4).
+var minified := false
+var minified_quality := -1   # qualité de l'item démonté (conservée)
 # --- vague 13 : défense active
 var armed := true          # piège IED : armé (usage unique)
 var shells: Dictionary = {}   # mortier : obusiers stockés {shell_id: count}
@@ -67,8 +76,16 @@ func active_bill() -> String:
 
 func cost_missing() -> Dictionary:
 	## Matériaux encore à livrer pour ce plan.
+	## Vague 15 : plan d'installation d'un meuble démonté — l'item minifié
+	## (minified_<def_id>) remplace les matériaux.
 	var out := {}
 	if not blueprint:
+		return out
+	if minified:
+		var mid := "minified_" + def_id
+		var need_m := 1 - int(delivered.get(mid, 0))
+		if need_m > 0:
+			out[mid] = need_m
 		return out
 	for item_id in def().get("cost", {}):
 		var need: int = def()["cost"][item_id]

@@ -47,6 +47,11 @@ func gen_stock(rng: RandomNumberGenerator) -> void:
 			[Defs.WEAPONS[Defs.W_RIFLE].item, 1, rng.randi_range(0, 3)],
 			[Defs.BIONIC_PART, 1, -1],
 			[Defs.APPAREL_VEST, rng.randi_range(1, 2), rng.randi_range(1, 3)],
+			# vague 15 : armure fine & ceintures utilitaires en vente
+			["item_armor_plate", 1, rng.randi_range(1, 4)],
+			["item_armor_helmet", rng.randi_range(1, 2), rng.randi_range(1, 4)],
+			["item_shield_belt", 1, -1],
+			["item_jump_pack", 1, -1],
 		]
 		silver = 900.0
 	else:

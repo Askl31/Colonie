@@ -47,6 +47,11 @@ var break_cd := 0             # délai entre deux actions de crise
 var _near_fire_cache := -1    # tick du dernier scan « près d'un feu » (pyromane)
 var allowed_zones: Array[Rect2i] = []  # vague 6 : restrictions — Rect2i où travailler (vide = partout)
 var outfit := "anything"       # vague 8 : tenue assignée (clé de Game.outfits)
+# vague 14 : drogues — dépendances (drug -> tick de la prochaine dose),
+# tolérance accumulée (pousse à l'overdose), politique d'usage automatique
+var addictions: Dictionary[String, int] = {}
+var tolerance: Dictionary[String, float] = {}
+var drug_policy: Dictionary[String, bool] = {}
 
 var needs: Dictionary[String, float] = {"food": 90.0, "rest": 85.0, "joy": 75.0,
 		"comfort": 70.0, "beauty": 60.0, "outdoors": 70.0, "space": 70.0}   # vague 11
@@ -134,8 +139,15 @@ func randomize_look(rng: RandomNumberGenerator) -> void:
 		Defs.WORK_RESEARCH: 3, Defs.WORK_CRAFT: 3, Defs.WORK_FIREFIGHT: 1,
 		Defs.WORK_ANIMALS: 3, Defs.WORK_CLEAN: 3,
 	}
+	_default_drug_policy()
 	if schedule.is_empty():
 		_default_schedule()
+
+func _default_drug_policy() -> void:
+	## Politique initiale : les drogues « sociales » (bière, herbe, ambroisie)
+	## sont autorisées, les produits durs interdits (le joueur peut changer).
+	for drug_id in Defs.DRUGS:
+		drug_policy[drug_id] = bool(Defs.DRUGS[drug_id].get("policy", false))
 
 func _default_schedule() -> void:
 	## Tout « travail » par défaut (le cerveau gère faim/sommeil par besoins,
@@ -203,12 +215,107 @@ func _wear(apparel_id: String) -> void:
 	var d: Dictionary = Defs.APPAREL[apparel_id]
 	apparel[d.slot] = {"id": apparel_id, "hp": d.hp}
 
-func apparel_armor(slot: String) -> float:
-	## Part des dégâts absorbée par le vêtement du slot (0 si usé/dehors).
+func drop_apparel(slot: String) -> void:
+	## Vague 15 : retire la pièce portée sur `slot` et la dépose au sol si
+	## elle tient encore (usure < 75 %), sinon elle est mise au rebut.
+	var a: Dictionary = apparel.get(slot, {})
+	if a.is_empty() or a.get("hp", 0.0) <= 0.0:
+		return
+	var app_id: String = a.get("id", "")
+	var item_id: String = Defs.APPAREL_ITEMS.get(app_id, "")
+	apparel.erase(slot)
+	if not item_id.is_empty():
+		var ad: Dictionary = Defs.APPAREL.get(app_id, {})
+		if float(a.get("hp", 0.0)) > float(ad.get("hp", 60.0)) * 0.25:
+			Game.world.add_item(tile(), item_id, 1, -1)
+	Game.stats_changed.emit()
+
+func apparel_armor(slot: String, canon := "sharp") -> float:
+	## Part des dégâts absorbée par le vêtement du slot pour un type de
+	## dégât canonisé (vague 15) ; les pièces anciennes n'ont qu'une valeur
+	## "armor" générique (fallback).
 	var a: Dictionary = apparel.get(slot, {})
 	if a.is_empty() or a.get("hp", 0.0) <= 0.0:
 		return 0.0
-	return Defs.APPAREL[a.id].get("armor", 0.0)
+	var ad: Dictionary = Defs.APPAREL.get(a.get("id", ""), {})
+	return float(ad.get("armor_" + canon, ad.get("armor", 0.0)))
+
+# ================================================================ ceintures utilitaires (vague 15)
+
+func belt_id() -> String:
+	## Id de la ceinture portée ("" si aucune/usée).
+	var belt: Dictionary = apparel.get("belt", {})
+	return belt.get("id", "") if belt.get("hp", 0.0) > 0.0 else ""
+
+func _belt_absorb(dmg: float) -> float:
+	## Ceinture bouclier : amortit un coup (80 %), puis recharge pendant
+	## shield_cd ticks. La ceinture s'use à chaque absorption et casse à 0.
+	if dmg <= 0.0 or belt_id() != "shield_belt":
+		return dmg
+	var belt: Dictionary = apparel.belt
+	if Game.tick < int(belt.get("cd_until", 0)):
+		return dmg
+	var ad: Dictionary = Defs.APPAREL.get("shield_belt", {})
+	dmg *= (1.0 - float(ad.get("shield", 0.8)))
+	belt.cd_until = Game.tick + int(ad.get("shield_cd", 1200))
+	belt.hp = maxf(0.0, float(belt.get("hp", 0.0)) - dmg * 1.5)
+	if belt.hp <= 0.0:
+		apparel.erase("belt")
+	Game.spawn_float_text(pos * Defs.TILE + Vector2(0, -30), "bouclier",
+		Color(0.4, 0.85, 0.95))
+	return dmg
+
+func _belt_emergency(by) -> void:
+	## Jump pack : bond automatique à l'opposé de l'agresseur sous 35 % de
+	## vie. Smokepop : nuage de fumée autour du porteur sous 40 % (la fumée
+	## limite la vision des tireurs, cf vague 13). Usure à chaque usage.
+	if dead:
+		return
+	var belt: Dictionary = apparel.get("belt", {})
+	if belt.is_empty() or belt.get("hp", 0.0) <= 0.0:
+		return
+	var bid: String = belt.get("id", "")
+	if bid == "jump_pack" and hp < 35.0 and Game.tick >= int(belt.get("cd_until", 0)):
+		var ad: Dictionary = Defs.APPAREL.get("jump_pack", {})
+		var dir := Vector2(1.0, 0.0)
+		if by != null and is_instance_valid(by) and "pos" in by:
+			dir = pos - by.pos
+			if dir.length() < 0.01:
+				dir = Vector2(1.0, 0.0)
+			dir = dir.normalized()
+		var dist: float = float(ad.get("jump_dist", 8.0))
+		var dest := tile() + Vector2i(roundi(dir.x * dist), roundi(dir.y * dist))
+		# cherche une tuile atterrissable autour du point de chute
+		var landed := false
+		for radius_a in [0, 1, 2, 3, 4]:
+			var radius: int = radius_a
+			for d: Vector2i in Combat.DIRS4:
+				var cand := dest + d * radius
+				if Game.world.walkable(cand) and Game.world.building_at(cand) == null:
+					pos = Vector2(cand.x + 0.5, cand.y + 0.5)
+					position = pos * Defs.TILE
+					path = PackedVector2Array()
+					path_i = 0
+					landed = true
+					break
+			if landed:
+				break
+		if landed:
+			belt.cd_until = Game.tick + int(ad.get("jump_cd", 3600))
+			belt.hp = maxf(0.0, float(belt.get("hp", 0.0)) - 15.0)
+			if belt.hp <= 0.0:
+				apparel.erase("belt")
+			Game.spawn_float_text(pos * Defs.TILE + Vector2(0, -30), "bond !",
+				Color(0.95, 0.75, 0.45))
+	elif bid == "smokepop_belt" and hp < 40.0 and Game.tick >= int(belt.get("cd_until", 0)):
+		var ad2: Dictionary = Defs.APPAREL.get("smokepop_belt", {})
+		belt.cd_until = Game.tick + int(ad2.get("smoke_cd", 6000))
+		DefenseSystem.add_smoke(tile(), 3.0, DefenseSystem.SMOKE_TICKS)
+		belt.hp = maxf(0.0, float(belt.get("hp", 0.0)) - 20.0)
+		if belt.hp <= 0.0:
+			apparel.erase("belt")
+		Game.spawn_float_text(pos * Defs.TILE + Vector2(0, -30), "fumée !",
+			Color(0.6, 0.65, 0.7))
 
 func has_trait(t: String) -> bool:
 	return traits.has(t)
@@ -266,12 +373,12 @@ func gain_xp(skill: String, amount: float) -> void:
 
 func work_speed(skill: String) -> float:
 	return (0.5 + skill_lv(skill) * 0.055) * speed_mult * health.manipulation_factor() \
-		* trait_work_mult
+		* trait_work_mult * health.drug_work_mult()
 
 func move_speed() -> float:
 	var wmult := Game.weather_sys.move_mult() if Game.weather_sys != null else 1.0
 	return 0.075 * speed_mult * trait_move_mult * wmult \
-		* health.mobility_factor() / Game.world.move_cost(tile())
+		* health.mobility_factor() * health.drug_move_mult() / Game.world.move_cost(tile())
 
 ## Vague 6 — Restrictions : ce colon peut-il travailler sur/vers cette tuile ?
 ## (zones autorisées vides = aucune restriction ; dormir/manger/défense hors
@@ -519,23 +626,30 @@ func die() -> void:
 	_release_reservations()
 	pawn_died.emit(self)
 
-func take_damage(dmg: float, by, part := "", dmg_type := "cut") -> void:
+func take_damage(dmg: float, by, part := "", dmg_type := "cut", ap := 0.0) -> void:
 	## by : Raider ou Pawn (chasse). part vide = partie aléatoire pondérée.
+	## Vague 15 : armure fine — la protection du vêtement dépend du type de
+	## dégât canonisé (sharp/blunt/heat) et la pénétration d'armure (ap,
+	## 0..0.95) de l'arme la réduit ; la ceinture bouclier amortit un coup.
 	if dead:
 		return
 	if part.is_empty():
 		part = health.random_part(Game.rng_event)
+	var canon: String = Defs.DMG_CANON.get(dmg_type, dmg_type)
 	# vêtements : le slot couvrant la partie touchée absorbe une part des
-	# dégâts, et s'use d'autant
+	# dégâts (selon le type), et s'use d'autant
 	var slot: String = Defs.PART_TO_SLOT.get(part, "")
-	if not slot.is_empty():
-		var armor := apparel_armor(slot)
+	if not slot.is_empty() and apparel.has(slot):
+		var a: Dictionary = apparel[slot]
+		var ad: Dictionary = Defs.APPAREL.get(a.get("id", ""), {})
+		var armor: float = float(ad.get("armor_" + canon, ad.get("armor", 0.0)))
+		armor *= (1.0 - clampf(ap, 0.0, 0.95))
 		if armor > 0.0:
 			dmg *= (1.0 - armor)
-			var a: Dictionary = apparel[slot]
 			a.hp = maxf(0.0, a.hp - dmg * 0.6)
 			if a.hp <= 0.0:
 				apparel.erase(slot)  # le vêtement est détruit
+	dmg = _belt_absorb(dmg)
 	health.apply_damage(dmg, part, dmg_type)
 	Game.world.add_filth(tile(), Defs.FILTH_BLOOD, 6.0)   # vague 11 : sang au sol
 	flash_until = Game.tick + 30
@@ -547,6 +661,9 @@ func take_damage(dmg: float, by, part := "", dmg_type := "cut") -> void:
 	if hp <= 0.0 or health.is_dead():
 		die()
 		return
+	# ceintures utilitaires (vague 15) : jump pack sous 35 % de vie,
+	# smokepop sous 40 % — déclenchées après les dégâts, sur le survivant
+	_belt_emergency(by)
 	if health.pain > PawnHealth.PAIN_MOOD_THRESHOLD:
 		add_thought("in_pain", 0.5)
 	# en pleine crise mentale : le colon encaisse sans riposter
@@ -717,7 +834,7 @@ func _break_attack(foe) -> void:
 			break_cd = 40
 			var dmg := 11.0 + skill_lv(Defs.SK_MELEE) * 1.2
 			gain_xp(Defs.SK_MELEE, 8.0)
-			foe.take_damage(dmg, self)
+			foe.take_damage(dmg, self, "", "blunt")   # vague 15 : crise, coups contondants
 	else:
 		var foe_tile := Vector2i(floori(foe.pos.x), floori(foe.pos.y))
 		if path_i >= path.size() \
@@ -810,6 +927,8 @@ func tick() -> void:
 	_update_needs()
 	if dead:
 		return
+	if Game.tick % 25 == 0:
+		_drug_step()   # vague 14 : sevrages et tolérance
 	# santé : saignement, infections, guérison lente
 	for h in health.tick(Game.rng_event):
 		var mood_id: String = h.def().get("mood", "")
@@ -906,6 +1025,18 @@ func _think() -> void:
 	if needs.get("joy", 75.0) < 20.0 and Game.tick >= think_cd and _try_start_joy():
 		last_think = "joy_low"
 		return
+	# vague 14 : dose due d'une drogue autorisée (dépendance) avant le travail
+	for drug_id in addictions:
+		if Game.tick >= addictions[drug_id] and drug_policy.get(drug_id, false) \
+				and Game.tick >= think_cd and _try_start_drug(drug_id):
+			last_think = "drug"
+			return
+	# drogue « sociale » quand le moral flanche (politique autorisant)
+	if needs.get("joy", 75.0) < 30.0 and Game.tick >= think_cd:
+		for drug_id in [Defs.BEER, Defs.SMOKELEAF, Defs.AMBROSIA]:
+			if drug_policy.get(drug_id, false) and _try_start_drug(drug_id):
+				last_think = "drug_joy"
+				return
 	if Game.tick < think_cd:
 		last_think = "cooldown"
 		return
@@ -974,7 +1105,8 @@ func cancel_job() -> void:
 
 func drop_carrying() -> void:
 	if not carrying.is_empty():
-		Game.world.add_item(tile(), carrying.get("id", Defs.WOOD), carrying.get("n", 0))
+		Game.world.add_item(tile(), carrying.get("id", Defs.WOOD), carrying.get("n", 0),
+			carrying.get("quality", -1))
 		carrying = {}
 
 func leave_map() -> void:
@@ -1027,6 +1159,8 @@ func _arrive() -> void:
 		"eat":
 			state = ST_EAT
 			eat_timer = 60
+		"drug":
+			state = ST_WORK   # vague 14 : avaler la dose sur la pile
 		"joy":
 			_joy_arrive()
 		"sleep":
@@ -1050,7 +1184,7 @@ func _arrive() -> void:
 							fb.foam_charges = mini(int(fd.foam_max), fb.foam_charges + carrying.n)
 					carrying = {}
 				elif not carrying.is_empty():
-					Game.world.add_item(job.dest, carrying.id, carrying.n)
+					Game.world.add_item(job.dest, carrying.id, carrying.n, carrying.get("quality", -1))
 					carrying = {}
 				finish_job()
 				return
@@ -1117,6 +1251,86 @@ func _arrive() -> void:
 			finish_job()
 		_:
 			state = ST_WORK
+
+# ================================================================ DROGUES (vague 14)
+
+func take_drug(drug_id: String) -> bool:
+	## Consomme une dose : hediff temporaire, joie, tolérance, risque
+	## d'overdose, et dépendance si la drogue en crée.
+	if not Defs.DRUGS.has(drug_id):
+		return false
+	var d: Dictionary = Defs.DRUGS[drug_id]
+	var dur_days: float = maxf(0.2, float(d.get("duration_days", 1.0)))
+	health.add_hediff(d.hediff, "torso", 1.0, int(dur_days * Defs.TICKS_PER_DAY))
+	add_thought(d.hediff, dur_days * 0.5 + 0.1)
+	needs["joy"] = minf(100.0, needs.get("joy", 75.0) + float(d.get("joy", 0.0)))
+	tolerance[drug_id] = tolerance.get(drug_id, 0.0) + float(d.get("tolerance", 0.0))
+	# overdose : chance croissante avec la tolérance accumulée
+	var od: float = float(d.get("overdose", 0.0)) * (1.0 + tolerance[drug_id] * 1.5)
+	if od > 0.0 and Game.rng_event.randf() < od:
+		health.add_hediff("overdose", "torso", 6.0, int(Defs.TICKS_PER_DAY))
+		add_thought("overdose", 1.0)
+		Game.spawn_float_text(pos * Defs.TILE + Vector2(0, -26), "overdose !",
+			Color(0.95, 0.30, 0.42))
+		Game.log_event("%s fait une overdose de %s !" % [pname.split(" ")[0], d.name],
+			"info", "drug")
+	if d.get("addictive", false):
+		addictions[drug_id] = Game.tick + int(1.5 * Defs.TICKS_PER_DAY)
+	Game.log_event("%s consomme : %s." % [pname.split(" ")[0], d.name], "info", "drug")
+	return true
+
+func withdrawal_active(drug_id: String) -> bool:
+	var wd: String = Defs.DRUGS.get(drug_id, {}).get("withdrawal", "")
+	return not wd.is_empty() and health.has_hediff(wd)
+
+func _drug_step() -> void:
+	## Sevrage (appelé toutes les 25 ticks) : quand la dose est due et que le
+	## colon n'en a pas pris, le manque s'installe et s'aggrave.
+	for drug_id in addictions.keys():
+		var due: int = addictions[drug_id]
+		var wd: String = Defs.DRUGS.get(drug_id, {}).get("withdrawal", "")
+		if wd.is_empty():
+			continue
+		if Game.tick < due:
+			if health.has_hediff(wd):
+				health.decay_hediff(wd, 1.5)
+			continue
+		var overdue_days := float(Game.tick - due) / Defs.TICKS_PER_DAY
+		var sev := minf(1.0 + overdue_days * 0.4, 8.0)
+		var h: Hediff = null
+		for x in health.hediffs:
+			if x.id == wd:
+				h = x
+				break
+		if h == null:
+			health.add_hediff(wd, "torso", sev, -1)
+		else:
+			h.severity = maxf(h.severity, sev)   # pas d'accumulation par passe
+		if overdue_days > 2.0 and Defs.DRUGS[drug_id].get("deadly_withdrawal", false):
+			health.hurt_part("torso", health.display_to_part("torso", 0.00004))
+	# tolérance : retombe lentement
+	for k in tolerance.keys():
+		tolerance[k] = maxf(0.0, tolerance[k] - 0.0004)
+
+func _try_start_drug(drug_id: String) -> bool:
+	## Va consommer une dose du stock de la colonie (job « drug »).
+	var src: Dictionary = Game.jobs.nearest_stack(self, drug_id, 1)
+	if src.is_empty():
+		return false
+	if not Game.world.reserve(_rkey(src.target), id):
+		return false
+	take_job({"kind": "drug", "stand": src.stand, "target": src.target,
+			"item_id": drug_id})
+	return true
+
+func _drug_work_tick() -> void:
+	## Sur la pile : avale une unité et termine le job.
+	var drug_id: String = job.get("item_id", "")
+	if Game.world.take_items(job.get("target", tile()), drug_id, 1) <= 0:
+		finish_job()
+		return
+	take_drug(drug_id)
+	finish_job()
 
 # ---------------------------------------------------------------- manger
 
@@ -1273,7 +1487,7 @@ func _craft_arrive() -> void:
 		"deliver":
 			# dépose l'ingrédient sur le poste puis réévalue la recette
 			if not carrying.is_empty():
-				Game.world.add_item(bench, carrying.id, carrying.n)
+				Game.world.add_item(bench, carrying.id, carrying.n, carrying.get("quality", -1))
 				carrying = {}
 			var missing: Dictionary = Game.jobs._craft_missing_at(bench, rid)
 			if missing.is_empty():
@@ -1368,6 +1582,8 @@ func _research_work_tick() -> void:
 	if not done_id.is_empty():
 		Game.toast_requested.emit("Recherche achevée : %s"
 			% Defs.RESEARCH_TREE[done_id].name)
+		Game.log_event("Recherche achevée : %s." % Defs.RESEARCH_TREE[done_id].name,
+			"info", "research")
 		Game.spawn_float_text(pos * Defs.TILE + Vector2(0, -26),
 			Defs.RESEARCH_TREE[done_id].name, Color(0.55, 0.85, 0.95))
 		finish_job()
@@ -1454,6 +1670,9 @@ func _work_step() -> void:
 			return
 		"joy":
 			_joy_work_tick()
+			return
+		"drug":
+			_drug_work_tick()
 			return
 		"craft":
 			_craft_work_tick()
@@ -1713,8 +1932,14 @@ func finish_job() -> void:
 		"deconstruct":
 			var b: Building = world.building_at(job.target)
 			if b != null:
-				for item_id in b.def().get("cost", {}):
-					world.add_item(job.target, item_id, int(b.def().cost[item_id] * 0.5))
+				# vague 15 : un meuble minifiable se démonte en item
+				# réinstallable (qualité conservée) au lieu d'être détruit
+				var mid := "minified_" + b.def_id if b.def().get("minifiable", false) else ""
+				if not mid.is_empty():
+					world.add_item(job.target, mid, 1, b.quality)
+				else:
+					for item_id in b.def().get("cost", {}):
+						world.add_item(job.target, item_id, int(b.def().cost[item_id] * 0.5))
 				world.remove_building(job.target)
 				gain_xp(Defs.SK_BUILD, 50.0)
 		"deconstruct_floor":
@@ -1781,6 +2006,9 @@ func _build_arrive() -> void:
 			if not carrying.is_empty() and b.cost_missing().has(carrying.id):
 				var missing: Dictionary = b.cost_missing()
 				var have: int = int(minf(carrying.n, missing[carrying.id]))
+				# vague 15 : livraison d'un meuble démonté → qualité conservée
+				if b.minified and carrying.id == "minified_" + b.def_id:
+					b.minified_quality = int(carrying.get("quality", -1))
 				b.delivered[carrying.id] = b.delivered.get(carrying.id, 0) + have
 				carrying.n -= have
 				if carrying.n <= 0:
@@ -1823,9 +2051,14 @@ func _fetch_for(b: Building) -> void:
 		Game.jobs.mark_unreachable(self, {"kind": "fetch_item", "target": src.target})
 
 func _pickup_items(t: Vector2i, item_id: String, count: int) -> void:
+	var q := -1
+	for s: ItemStack in Game.world.items_at(t):
+		if s.id == item_id and s.n > 0:
+			q = s.quality
+			break
 	var got := Game.world.take_items(t, item_id, count)
 	if got > 0:
-		carrying = {"id": item_id, "n": got}
+		carrying = {"id": item_id, "n": got, "quality": q}   # vague 15 : qualité portée
 		Game.world.mark_dirty(t)
 
 func _build_construct() -> void:
@@ -1848,7 +2081,13 @@ func _build_work_tick() -> void:
 	if b.work_left <= 0.0:
 		b.blueprint = false
 		b.hp = b.def().hp
-		if b.def().get("qualifiable", false):
+		if b.minified and b.minified_quality >= 0:
+			# vague 15 : réinstallation d'un meuble démonté — la qualité
+			# d'origine est conservée (pas de nouveau tirage)
+			b.quality = b.minified_quality
+			if b.def().get("qualifiable", false):
+				b.hp = maxi(20, roundi(float(b.def().hp) * (0.85 + 0.15 * float(b.quality))))
+		elif b.def().get("qualifiable", false):
 			var q := clampi(int(skill_lv(Defs.SK_BUILD) * 0.55) + Game.rng_event.randi_range(-2, 3), 0, 5)
 			b.quality = q
 			b.hp = maxi(20, roundi(float(b.def().hp) * (0.85 + 0.15 * float(q))))
@@ -2094,7 +2333,7 @@ func _fight_step() -> void:
 			job.cd = 40
 			var dmg := 14.0 + skill_lv(Defs.SK_MELEE) * 1.5
 			gain_xp(Defs.SK_MELEE, 12.0)
-			foe.take_damage(dmg, self)
+			foe.take_damage(dmg, self, "", "blunt")   # vague 15 : poings contondants
 			if foe.dead:
 				if foe is Animal:
 					add_thought("hunted", 0.6)
@@ -2161,6 +2400,7 @@ func _tend_work_tick() -> void:
 			carrying.n = carrying.get("n", 1) - 1
 			if carrying.n <= 0:
 				carrying = {}
+		healed *= _hospital_care_mult(patient)
 		# soigner l'hediff le plus grave (blessure, infection…) ;
 		# à défaut restaurer la partie la plus endommagée
 		var h: Hediff = patient.health.worst_tendable()
@@ -2174,6 +2414,32 @@ func _tend_work_tick() -> void:
 				"+%d" % roundi(healed), Color(0.45, 0.95, 0.5))
 		gain_xp(Defs.SK_MED, 60.0)
 		finish_job()
+
+func _hospital_care_mult(patient: Pawn) -> float:
+	## Vague 15 : soins renforcés en salle d'hôpital — rôle « hôpital » de la
+	## salle du patient ×1.5 ; lit médical + moniteur alimenté → ×2 au total.
+	## Une salle sale (< 50 % de propreté) dégrade le bonus.
+	var room: Room = Game.world.room_at(patient.tile())
+	if room == null or room.role != "hospital":
+		return 1.0
+	var mult := 1.5
+	var has_med_bed := false
+	var has_monitor := false
+	for ti in room.tiles:
+		var rb: Building = Game.world.buildings.get(ti)
+		if rb == null or rb.blueprint:
+			continue
+		var rd := rb.def()
+		if rd.get("bed", false) and rd.get("medical", false):
+			has_med_bed = true
+		elif rd.get("power", {}).get("monitor", false) and Game.power != null \
+				and Game.power.is_on(ti):
+			has_monitor = true
+	if has_med_bed and has_monitor:
+		mult = 2.0
+	if room.cleanliness() < 0.5:
+		mult = maxf(1.0, mult - 0.5)
+	return mult
 
 # ---------------------------------------------------------------- capture & prisonniers
 

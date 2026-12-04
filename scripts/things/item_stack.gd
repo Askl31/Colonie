@@ -11,6 +11,7 @@ var id := ""
 var n := 0
 var quality := -1
 var rot := -1
+var forbidden := false   # vague 15 : interdite aux colons (allow/forbid)
 
 func def() -> Dictionary:
 	return Defs.ITEMS.get(id, {})
@@ -31,7 +32,7 @@ func tick_rot(step := ROT_STEP) -> bool:
 	return rot <= 0
 
 func serialize() -> Array:
-	return [id, n, quality, rot]
+	return [id, n, quality, rot, forbidden]
 
 static func deserialize(a: Array) -> ItemStack:
 	var s := ItemStack.new()
@@ -39,4 +40,7 @@ static func deserialize(a: Array) -> ItemStack:
 	s.n = a[1]
 	s.quality = a[2]
 	s.rot = a[3]
+	# v18 : flag interdit (absent des saves antérieures → autorisé)
+	if a.size() >= 5:
+		s.forbidden = bool(a[4])
 	return s

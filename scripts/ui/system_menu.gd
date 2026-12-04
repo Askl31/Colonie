@@ -21,6 +21,8 @@ var _saved_speed := 1
 var _save_name_input: LineEdit
 var _seed_input: LineEdit
 var _biome_choice: OptionButton
+var _scenario_choice: OptionButton   # vague 14 : scénario de départ
+var _storyteller_choice: OptionButton  # vague 14 : conteur
 
 func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -344,6 +346,10 @@ func _build_colony_tab() -> void:
 				built += 1
 	sv.add_child(_lbl("Date : %s · Colons vivants : %d · Bâtiments : %d · Raids subis : %d" % [
 		Game.date_string(), Game.pawns.size(), built, Game.raid_count], 12, C_TEXT))
+	sv.add_child(_lbl("Conteur : %s · Scénario : %s · Menace : %.0f pts" % [
+		Defs.STORYTELLERS.get(Game.storyteller, {}).get("name", Game.storyteller),
+		Defs.SCENARIOS.get(Game.scenario, {}).get("name", Game.scenario),
+		Game.threat_points()], 12, C_TEXT))
 	var climate := ""
 	if Game.weather_sys != null:
 		climate = "Biome : %s · Météo : %s · Température : %.0f °C" % [
@@ -445,6 +451,40 @@ func _build_colony_tab() -> void:
 	_biome_choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bhb.add_child(_biome_choice)
 	mv.add_child(bhb)
+	# scénario de départ (vague 14)
+	var sc_hb := HBoxContainer.new()
+	sc_hb.add_theme_constant_override("separation", 8)
+	sc_hb.add_child(_lbl("Scénario :", 12, C_TEXT))
+	_scenario_choice = OptionButton.new()
+	for sid in Defs.SCENARIOS:
+		var sd: Dictionary = Defs.SCENARIOS[sid]
+		_scenario_choice.add_item("%s — %s" % [sd.name, sd.desc], _scenario_choice.item_count)
+		_scenario_choice.set_item_metadata(_scenario_choice.item_count - 1, sid)
+		if sid == Game.scenario:
+			_scenario_choice.selected = _scenario_choice.item_count - 1
+	_scenario_choice.add_theme_font_size_override("font_size", 12)
+	_scenario_choice.add_theme_color_override("font_color", C_TEXT)
+	_scenario_choice.custom_minimum_size = Vector2(240, 30)
+	_scenario_choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc_hb.add_child(_scenario_choice)
+	mv.add_child(sc_hb)
+	# conteur (vague 14)
+	var thb := HBoxContainer.new()
+	thb.add_theme_constant_override("separation", 8)
+	thb.add_child(_lbl("Conteur :", 12, C_TEXT))
+	_storyteller_choice = OptionButton.new()
+	for sid in Defs.STORYTELLERS:
+		var std: Dictionary = Defs.STORYTELLERS[sid]
+		_storyteller_choice.add_item("%s — %s" % [std.name, std.desc], _storyteller_choice.item_count)
+		_storyteller_choice.set_item_metadata(_storyteller_choice.item_count - 1, sid)
+		if sid == Game.storyteller:
+			_storyteller_choice.selected = _storyteller_choice.item_count - 1
+	_storyteller_choice.add_theme_font_size_override("font_size", 12)
+	_storyteller_choice.add_theme_color_override("font_color", C_TEXT)
+	_storyteller_choice.custom_minimum_size = Vector2(240, 30)
+	_storyteller_choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	thb.add_child(_storyteller_choice)
+	mv.add_child(thb)
 	var mhb := HBoxContainer.new()
 	mhb.add_theme_constant_override("separation", 8)
 	_seed_input = LineEdit.new()
@@ -461,10 +501,16 @@ func _build_colony_tab() -> void:
 			seed_val = int(txt) if txt.is_valid_int() else absi(hash(txt))
 		var new_biome: String = _biome_choice.get_item_metadata(
 			_biome_choice.selected) if _biome_choice != null else Game.biome
+		var new_scenario: String = _scenario_choice.get_item_metadata(
+			_scenario_choice.selected) if _scenario_choice != null else Game.scenario
+		var new_storyteller: String = _storyteller_choice.get_item_metadata(
+			_storyteller_choice.selected) if _storyteller_choice != null else Game.storyteller
 		_saved_speed = 1
-		Game.new_game(seed_val, new_biome)
+		Game.new_game(seed_val, new_biome, new_scenario, new_storyteller)
 		close()
-		toast_requested.emit("Nouvelle colonie générée (%s)." % Defs.BIOMES.get(new_biome, {}).get("name", "?"))))
+		toast_requested.emit("Nouvelle colonie générée (%s · %s)." % [
+			Defs.BIOMES.get(new_biome, {}).get("name", "?"),
+			Defs.SCENARIOS.get(new_scenario, {}).get("name", "?")])))
 	mv.add_child(mhb)
 	map_card.add_child(mv)
 	body_box.add_child(map_card)

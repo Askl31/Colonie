@@ -255,17 +255,46 @@ func _build_compose(site: Dictionary) -> void:
 			cb.add_theme_color_override("font_color", C_TEXT)
 			_compose_pawns[p] = cb
 			box.add_child(cb)
+	_build_pack_animals(box)   # vague 15 : bêtes de somme
 	var go := _btn("Envoyer la caravane", func():
 		var members := []
 		for p in _compose_pawns:
 			var cb: CheckBox = _compose_pawns[p]
 			if cb.button_pressed and not p.dead:
 				members.append(p)
-		if Game.world_map.send_caravan(site.id, members):
+		var beasts := []
+		for a in _compose_animals:
+			var cb2: CheckBox = _compose_animals[a]
+			if cb2.button_pressed and not a.dead:
+				beasts.append(a)
+		if Game.world_map.send_caravan(site.id, members, beasts):
 			_rebuild_info())
-	go.tooltip_text = "La caravane voyage, agit sur place, puis revient avec le butin."
+	go.tooltip_text = "La caravane voyage, agit sur place, puis revient avec le butin.\nProvisions prises dans le stock (1 repas/membre/jour) ; les animaux de bât augmentent la capacité de butin."
 	box.add_child(go)
 	info_box.add_child(card)
+
+var _compose_animals: Dictionary = {}   # Animal -> CheckBox (vague 15)
+
+func _build_pack_animals(box: VBoxContainer) -> void:
+	## Vague 15 : animaux de bât disponibles (apprivoisés, non bébés).
+	_compose_animals.clear()
+	var beasts: Array = []
+	for a in Game.animals:
+		if not a.dead and a.tamed and not a.baby and Defs.PACK_ANIMALS.has(a.def_id):
+			beasts.append(a)
+	if beasts.is_empty():
+		return
+	box.add_child(_lbl("ANIMAUX DE BÂT", 11, C_GOLD))
+	for a in beasts:
+		var cb := CheckBox.new()
+		var carry: int = int(Defs.ANIMALS[a.def_id].get("carry", 40))
+		cb.text = "%s — portage +%d" % [a.aname if not a.aname.is_empty()
+			else Defs.ANIMALS[a.def_id].name, carry]
+		cb.button_pressed = true
+		cb.add_theme_font_size_override("font_size", 11)
+		cb.add_theme_color_override("font_color", C_TEXT)
+		_compose_animals[a] = cb
+		box.add_child(cb)
 
 func _rebuild_caravan_list() -> void:
 	var wm := Game.world_map
@@ -277,8 +306,13 @@ func _rebuild_caravan_list() -> void:
 		var site := wm.site_by_id(c.site_id)
 		var eta_d: float = maxf(0.0, float(c.arrive_tick - Game.tick)) / Defs.TICKS_PER_DAY
 		var stage := "en route" if c.state == "travel" else "revient"
-		var txt := "→ %s (%d colon%s, %s — %.1f j)" % [site.get("name", "?"),
-			c.pawn_datas.size(), "s" if c.pawn_datas.size() > 1 else "", stage, eta_d]
+		# vague 15 : vivres restants et bêtes de somme
+		var beasts: int = (c.get("animals", []) as Array).size()
+		var food: int = int(c.get("food_left", 0))
+		var txt := "→ %s (%d colon%s, %s — %.1f j%s%s)" % [site.get("name", "?"),
+			c.pawn_datas.size(), "s" if c.pawn_datas.size() > 1 else "", stage, eta_d,
+			" · %d vivres" % food if food > 0 else " · affamés",
+			" · %d bât" % beasts if beasts > 0 else ""]
 		info_box.add_child(_lbl(txt, 11, C_TEXT))
 
 # ---------------------------------------------------------------- dessin de la carte
@@ -306,6 +340,25 @@ func _draw_map(c: Control) -> void:
 		var y := area.position.y + area.size.y * i / 4.0
 		c.draw_line(Vector2(area.position.x, y), Vector2(area.position.x + area.size.x, y),
 			Color(1, 1, 1, 0.04), 1.0)
+	# vague 15 : routes commerciales entre sites proches (traits discrets)
+	for rt in wm.routes:
+		var ra := wm.site_by_id(rt.a)
+		var rb := wm.site_by_id(rt.b)
+		if ra.is_empty() or rb.is_empty():
+			continue
+		c.draw_line(site_screen_pos(ra), site_screen_pos(rb),
+			Color(0.85, 0.78, 0.6, 0.16), 2.0)
+	# vague 15 : landmarks (lac, col, bosquet — bonus de foraging à proximité)
+	for lm in wm.landmarks:
+		var lp := site_screen_pos(lm)
+		var lcol := Color(0.5, 0.7, 0.85, 0.5)
+		match lm.get("kind", ""):
+			"col":
+				lcol = Color(0.75, 0.75, 0.7, 0.45)
+			"bosquet":
+				lcol = Color(0.4, 0.68, 0.4, 0.5)
+		c.draw_circle(lp, 7.0, lcol)
+		c.draw_arc(lp, 7.0, 0, TAU, 20, lcol.lightened(0.3), 1.0)
 	# routes des caravanes en transit
 	for car in wm.caravans:
 		var site := wm.site_by_id(car.site_id)

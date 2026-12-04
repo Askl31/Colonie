@@ -27,6 +27,9 @@ var resource_rows := {}
 var alert_panel: Button
 var alert_label: Label
 var colony_alerts_box: VBoxContainer
+var lesson_panel: PanelContainer
+var lesson_title: Label
+var lesson_body: Label
 var hover_panel: PanelContainer
 var hover_label: Label
 var system_menu: SystemMenu
@@ -303,6 +306,7 @@ func _ready() -> void:
 		if history_panel.visible:
 			_rebuild_history_panel())
 	Game.toast_requested.connect(show_toast)
+	Game.lesson_unlocked.connect(func(_lesson): _refresh_lesson())
 	Game.draft_changed.connect(func():
 		_refresh_colonist_bar()
 		_refresh_draft_bar()
@@ -641,6 +645,56 @@ func _build_right_column() -> void:
 	colony_alerts_box = VBoxContainer.new()
 	colony_alerts_box.add_theme_constant_override("separation", 4)
 	right_column.add_child(colony_alerts_box)
+
+	# vague 14 : learning helper — leçon contextuelle en haut-droite
+	lesson_panel = PanelContainer.new()
+	lesson_panel.add_theme_stylebox_override("panel", style_panel(
+			Color(0.14, 0.13, 0.10, 0.96), C_GOLD, 6, 6))
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 3)
+	var lh := HBoxContainer.new()
+	lh.add_theme_constant_override("separation", 5)
+	var lic := TextureRect.new()
+	lic.texture = TexGen.ui_icon("help")
+	lic.custom_minimum_size = Vector2(16, 16)
+	lic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	lic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	lh.add_child(lic)
+	lesson_title = _label("", 11, C_GOLD)
+	lesson_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lesson_title.clip_text = true
+	lh.add_child(lesson_title)
+	var lb_close := Button.new()
+	lb_close.text = "✓"
+	lb_close.tooltip_text = "Compris — masquer la leçon"
+	lb_close.custom_minimum_size = Vector2(22, 20)
+	lb_close.add_theme_font_size_override("font_size", 11)
+	lb_close.add_theme_stylebox_override("normal", style_button(C_CARD, C_BORDER, 4, 1))
+	lb_close.add_theme_stylebox_override("hover", style_button(C_CARD_HOVER, C_GOLD, 4, 1))
+	lb_close.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	lb_close.pressed.connect(func():
+		Game.dismiss_lesson()
+		_refresh_lesson())
+	lh.add_child(lb_close)
+	lv.add_child(lh)
+	lesson_body = _label("", 10, C_TEXT)
+	lesson_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lesson_body.custom_minimum_size = Vector2(146, 0)
+	lv.add_child(lesson_body)
+	lesson_panel.add_child(lv)
+	lesson_panel.visible = false
+	right_column.add_child(lesson_panel)
+	_refresh_lesson()
+
+func _refresh_lesson() -> void:
+	if lesson_panel == null:
+		return
+	var l: Dictionary = Game.current_lesson()
+	lesson_panel.visible = not l.is_empty()
+	if l.is_empty():
+		return
+	lesson_title.text = l.get("title", "Leçon")
+	lesson_body.text = l.get("text", "")
 
 func _refresh_colony_alerts() -> void:
 	if colony_alerts_box == null or Game.world == null:
@@ -1948,6 +2002,38 @@ func _rebuild_assign_panel() -> void:
 			_rebuild_assign_panel(), 11)
 		assign_content.add_child(eq_btn)
 
+	# vague 14 : politique de drogues par colon (usage automatique)
+	assign_content.add_child(_divider())
+	assign_content.add_child(_label("POLITIQUE DE DROGUES", 12, C_GOLD))
+	var dhint := _hint("Cochez les drogues que chaque colon peut consommer de lui-même (manque, humeur). Les produits marqués « dépendance » créent un sevrage.")
+	dhint.custom_minimum_size = Vector2(780, 0)
+	assign_content.add_child(dhint)
+	for p: Pawn in Game.pawns:
+		if p.dead:
+			continue
+		var p_ref: Pawn = p
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 5)
+		var nl := _label(p.pname.split(" ")[0], 11, C_TEXT)
+		nl.custom_minimum_size = Vector2(85, 0)
+		hb.add_child(nl)
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("separation", 4)
+		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for drug_id in Defs.DRUGS:
+			var did: String = drug_id
+			var active: bool = p_ref.drug_policy.get(did, false)
+			var pb := _button(("✓ " if active else "") + Defs.DRUGS[did].name, func():
+				p_ref.drug_policy[did] = not p_ref.drug_policy.get(did, false)
+				_rebuild_assign_panel(), 10)
+			if active:
+				_apply_button_styles(pb, true)
+			pb.tooltip_text = "%s — dépendance : %s" % [Defs.DRUGS[did].name,
+				"oui" if Defs.DRUGS[did].get("addictive", false) else "non"]
+			flow.add_child(pb)
+		hb.add_child(flow)
+		assign_content.add_child(hb)
+
 # ---------------------------------------------------------------- Historique (vague 8)
 
 func _build_history_panel() -> void:
@@ -2734,7 +2820,7 @@ func _inspect_pawn(p: Pawn) -> void:
 			"firefight": "Combat un incendie", "loot": "Fouille une ruine",
 			"tame": "Apprivoise un animal", "train_animal": "Dresse un animal",
 			"collect_product": "Traie/tond/ramasse", "slaughter": "Abat un animal",
-			"destroy_hive": "Détruit une ruche !"}.get(p.job.get("kind", ""), "Inactif")
+			"drug": "Consomme une drogue", "destroy_hive": "Détruit une ruche !"}.get(p.job.get("kind", ""), "Inactif")
 	if not p.break_id.is_empty():
 		task = "Crise : %s !" % Defs.MENTAL_BREAKS[p.break_id].name
 	elif p.drafted and p.job.is_empty():
@@ -2810,17 +2896,27 @@ func _inspect_pawn(p: Pawn) -> void:
 		inspect_content.add_child(_button("Déposer l'arme", func():
 			pawn_ref.unequip_weapon()
 			_refresh_inspect(), 11))
-	# vêtements portés (avec usure)
+	# vêtements portés (avec usure) — vague 15 : retrait possible
 	if not p.apparel.is_empty():
-		var app_parts: Array = []
-		for slot in ["head", "torso", "legs"]:
+		inspect_content.add_child(_label("VÊTEMENTS & GEAR", 11, C_GOLD))
+		var slot_names := {"head": "Tête", "torso": "Torse", "legs": "Jambes", "belt": "Ceinture"}
+		for slot in ["head", "torso", "legs", "belt"]:
+			var slot_ref: String = slot
 			var a: Dictionary = p.apparel.get(slot, {})
-			if not a.is_empty() and a.get("hp", 0.0) > 0.0:
-				var ad: Dictionary = Defs.APPAREL.get(a.id, {})
-				app_parts.append("%s (%d %%)" % [ad.get("name", str(a.id)),
-					roundi(a.hp / ad.get("hp", 60.0) * 100.0)])
-		if not app_parts.is_empty():
-			inspect_content.add_child(_label("Vêtements : %s" % ", ".join(PackedStringArray(app_parts)), 10, C_MUTED))
+			if a.is_empty() or a.get("hp", 0.0) <= 0.0:
+				continue
+			var ad: Dictionary = Defs.APPAREL.get(a.get("id", ""), {})
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 4)
+			var lbl := _label("%s — %s (%d %%)" % [slot_names.get(slot, slot),
+					ad.get("name", str(a.get("id", ""))),
+					roundi(a.get("hp", 0.0) / ad.get("hp", 60.0) * 100.0)], 10, C_MUTED)
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(lbl)
+			row.add_child(_button("Retirer", func():
+				pawn_ref.drop_apparel(slot_ref)
+				_refresh_inspect(), 10))
+			inspect_content.add_child(row)
 
 	if not p.health.hediffs.is_empty():
 		inspect_content.add_child(_divider())
@@ -2830,6 +2926,41 @@ func _inspect_pawn(p: Pawn) -> void:
 					PawnHealth.PART_LABEL.get(h.part, "?"), roundi(h.severity)], 11,
 					h.def().get("c", C_TEXT))
 			inspect_content.add_child(hl)
+	# vague 14 : substances — stock, tolérance, dépendance, bouton « Prendre »
+	var has_stock := false
+	for drug_id in Defs.DRUGS:
+		if Game.world != null and Game.world.total_item(drug_id) > 0:
+			has_stock = true
+			break
+	if has_stock or not p.addictions.is_empty():
+		inspect_content.add_child(_divider())
+		inspect_content.add_child(_label("SUBSTANCES", 11, C_GOLD))
+		for drug_id in Defs.DRUGS:
+			var did: String = drug_id
+			var dd: Dictionary = Defs.DRUGS[did]
+			var stock: int = Game.world.total_item(did) if Game.world != null else 0
+			var tol: float = p.tolerance.get(did, 0.0)
+			var line := "%s — stock %d" % [dd.name, stock]
+			if tol > 0.01:
+				line += " · tol. %d%%" % mini(999, roundi(tol * 100.0))
+			if p.addictions.has(did):
+				line += " · DÉPENDANT"
+				if p.withdrawal_active(did):
+					line += " (manque)"
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 4)
+			var lbl := _label(line, 10,
+					Color(0.95, 0.62, 0.48) if p.addictions.has(did) else C_MUTED)
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(lbl)
+			var take := _button("Prendre", func():
+				if Game.take_items_global(did, 1) > 0:
+					pawn_ref.take_drug(did)
+					_refresh_inspect(), 10)
+			take.custom_minimum_size = Vector2(58, 20)
+			take.disabled = stock <= 0
+			row.add_child(take)
+			inspect_content.add_child(row)
 	if Game.world != null and Game.world.total_item(Defs.BIONIC_PART) > 0:
 		var bio_btn := _button("Poser prothèse bionique (%d dispo)" % Game.world.total_item(Defs.BIONIC_PART), func():
 			Game.install_bionic_on(pawn_ref)
@@ -3111,6 +3242,14 @@ func _inspect_tile(v: Vector2i) -> void:
 				if b.locked:
 					_apply_button_styles(lock_b, true)
 				inspect_content.add_child(lock_b)
+				# vague 15 : interdire le passage (colons uniquement)
+				var forbid_b := _button("Autoriser le passage" if b.forbidden else "Interdire le passage", func():
+					b_ref.forbidden = not b_ref.forbidden
+					Game.world.mark_dirty(v_ref)
+					_refresh_inspect(), 11)
+				if b.forbidden:
+					_apply_button_styles(forbid_b, true)
+				inspect_content.add_child(forbid_b)
 			# postes de travail : commandes de fabrication (bills)
 			var recipes: Array = b.recipes()
 			if not recipes.is_empty():
@@ -3166,9 +3305,21 @@ func _inspect_tile(v: Vector2i) -> void:
 			txt += " · %s" % Defs.quality_name(s.quality)
 		if s.is_perishable():
 			txt += " · %d j" % maxi(0, int(ceil(s.rot / float(Defs.TICKS_PER_DAY))))
-		var l := _label(txt, 12, Color(0.70, 0.82, 0.42) if s.id == Defs.ROTTEN else C_TEXT)
+		if s.forbidden:
+			txt += " · INTERDIT"
+		var l := _label(txt, 12, Color(0.70, 0.82, 0.42) if s.id == Defs.ROTTEN
+				else (Color(0.88, 0.42, 0.42) if s.forbidden else C_TEXT))
 		hb.add_child(l)
 		inspect_content.add_child(hb)
+	# vague 15 : autoriser/interdire les objets de la tuile
+	if not stacks.is_empty():
+		var fb := _button("Autoriser les objets" if w.tile_forbidden(v) else "Interdire les objets", func():
+			Game.world.set_tile_forbidden(v, not Game.world.tile_forbidden(v))
+			_refresh_inspect(), 11)
+		if w.tile_forbidden(v):
+			_apply_button_styles(fb, true)
+		fb.tooltip_text = "Les colons ignorent les objets interdits (ramassage, repas, matériaux)."
+		inspect_content.add_child(fb)
 
 	# vague 11 : salle (rôle + statistiques), sol construit, saleté
 	var room: Room = w.room_at(v)
@@ -3338,7 +3489,13 @@ func _place_blueprint(v: Vector2i, def_id: String) -> void:
 			var nb: Building = w.building_at(v + d)
 			if nb != null and nb.def().get("trap", false):
 				return
-	w.add_building(v, def_id, true)
+	var plan := w.add_building(v, def_id, true)
+	# vague 15 : meuble minifiable + item démonté disponible → installation
+	# (l'item remplace les matériaux, travail ÷ 4)
+	if plan != null and Defs.BUILDINGS[def_id].get("minifiable", false) \
+			and w.total_item("minified_" + def_id) > 0:
+		plan.minified = true
+		plan.work_left *= 0.25
 
 func apply_tool_click(v: Vector2i) -> bool:
 	if tool.is_empty():

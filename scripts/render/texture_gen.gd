@@ -1039,6 +1039,52 @@ static func building(def_id: String, blueprint := false, mask := 0) -> Texture2D
 			_aa_arc(im, Vector2(24, 7), 5.5, 0.4, 2.7, 8, Color(0.7, 0.85, 1.0, 0.7), 0.8)
 			_aa_outline(im, Color(0.08, 0.09, 0.14, 0.9), 1.1)
 
+		Defs.B_SHELF:
+			# Étagère (vague 15) : montants bois + 3 niveaux
+			for lx in [7.0, 41.0]:
+				_aa_rrect(im, lx - 2.5, 4, 5, 40, 1.5, Color("#6d4a24"))
+				_aa_rrect(im, lx - 2.5, 4, 5, 38, 1.0, Color("#8a6134"))
+			for ly in [10.0, 22.0, 34.0]:
+				_aa_rrect(im, 8, ly - 2.0, 32, 5, 1.2, Color("#9a713d"))
+				_aa_rrect(im, 8, ly - 2.0, 32, 2.0, 1.0, Color("#b98a52"))
+				for bx in [13.0, 21.0, 29.0, 36.0]:
+					_aa_rrect(im, bx - 2.0, ly - 7.0, 5, 5, 0.8,
+						Color("#7a8a96") if int(bx) % 2 == 0 else Color("#c8a86a"))
+			_aa_outline(im, Color(0.12, 0.08, 0.05, 0.78), 1.0)
+		Defs.B_BED_MEDICAL:
+			# Lit médical (vague 15) : cadre clinique + drap blanc + bande rouge
+			_aa_rrect(im, 6, 4, 38, 40, 3.0, Color(0, 0, 0, 0.30))
+			_aa_rrect(im, 5, 3, 38, 42, 3.0, Color("#5a6a72"))
+			_aa_rrect(im, 7, 5, 34, 38, 2.5, Color("#d8e8e8"))
+			_aa_rrect(im, 7, 7, 34, 12, 2.0, Color("#f2f8f8"))   # oreiller
+			_aa_rrect(im, 7, 22, 34, 18, 2.0, Color("#c2d8dc"))
+			for ry in [12.0, 30.0]:
+				_aa_capsule(im, Vector2(6, ry), Vector2(6, ry + 8.0), 1.2, Color("#7a8a92"))
+			_aa_rrect(im, 9, 38, 30, 3, 1.0, Color("#e05a5a"))
+			_aa_rrect(im, 20, 33, 8, 10, 1.0, Color("#e05a5a"))
+			_aa_outline(im, Color(0.08, 0.10, 0.10, 0.85), 1.0)
+		Defs.B_VITALS_MONITOR:
+			# Moniteur de vitaux (vague 15) : pied + écran à courbe cardiaque
+			_aa_rrect(im, 16, 36, 16, 4, 1.5, Color("#4a5560"))
+			_aa_capsule(im, Vector2(24, 38), Vector2(24, 24), 2.0, Color("#5a656e"))
+			_aa_rrect(im, 6, 6, 36, 22, 3.0, Color("#2e3844"))
+			_aa_rrect(im, 8, 8, 32, 18, 2.0, Color("#0e1822"))
+			_aa_capsule(im, Vector2(11, 17), Vector2(16, 17), 0.9, Color("#5ac8a0"))
+			_aa_capsule(im, Vector2(16, 17), Vector2(19, 11), 0.9, Color("#5ac8a0"))
+			_aa_capsule(im, Vector2(19, 11), Vector2(22, 22), 0.9, Color("#5ac8a0"))
+			_aa_capsule(im, Vector2(22, 22), Vector2(27, 14), 0.9, Color("#5ac8a0"))
+			_aa_capsule(im, Vector2(27, 14), Vector2(37, 14), 0.9, Color("#5ac8a0"))
+			_aa_circle(im, 11, 11, 1.4, Color("#e05a5a"))
+			_aa_outline(im, Color(0.06, 0.08, 0.10, 0.9), 1.0)
+		Defs.B_VENT:
+			# Ventilation (vague 15) : grille à lamelles
+			_aa_rrect(im, 6, 10, 36, 28, 3.0, Color(0, 0, 0, 0.25))
+			_aa_rrect(im, 5, 9, 38, 30, 3.0, Color("#8a95a0"))
+			_aa_rrect(im, 8, 12, 32, 24, 2.0, Color("#a8b0b8"))
+			for ly in [15.0, 20.0, 25.0, 30.0]:
+				_aa_rrect(im, 9, ly, 30, 3, 1.2, Color("#5e6870"))
+				_aa_rrect(im, 9, ly, 30, 1.2, 0.8, Color("#d0d8dc"))
+			_aa_outline(im, Color(0.08, 0.09, 0.12, 0.85), 1.0)
 		_:
 			im.fill(Color.MAGENTA)
 
@@ -1327,6 +1373,53 @@ static func item(item_id: String, quality := -1) -> Texture2D:
 		Defs.APPAREL_CAP:
 			_aa_ellipse(im, 21, 22, 11.0, 8.0, Color("#6d4a2a"))
 			_aa_rrect(im, 16, 24, 18, 5, 2.0, Color("#4d321a"))
+		# --- vague 15 : armure fine & ceintures utilitaires
+		"item_armor_plate":
+			# plastron d'acier : deux plaques rivetées + reflet
+			_aa_rrect(im, 10, 11, 24, 22, 3.0, Color("#7d8896"))
+			_aa_rrect(im, 12, 13, 20, 18, 2.0, Color("#98a4b2"))
+			_aa_rrect(im, 12, 13, 20, 6, 2.0, Color("#c2ccd8"))
+			_aa_capsule(im, Vector2(22, 15), Vector2(22, 30), 2.0, Color("#6a7582"))
+			for rv in [[14, 15], [30, 15], [14, 30], [30, 30]]:
+				_aa_circle(im, rv[0], rv[1], 1.3, Color("#4a5462"))
+		"item_armor_helmet":
+			# casque d'acier : dôme + visière
+			_aa_ellipse(im, 22, 22, 12.0, 10.5, Color("#7a8592"))
+			_aa_ellipse(im, 22, 20, 10.0, 8.0, Color("#96a2b0"))
+			_aa_rrect(im, 12, 22, 20, 6, 2.5, Color("#5a6572"))
+			_aa_rrect(im, 14, 24, 16, 2.5, 1.0, Color("#28303a"))
+			_aa_capsule(im, Vector2(22, 12), Vector2(22, 8), 1.4, Color("#c8d2dc"))
+		"item_armor_legs_plate":
+			# grèves : deux jambières d'acier
+			for lx in [13.0, 24.0]:
+				_aa_rrect(im, lx, 12, 8, 22, 2.5, Color("#7a8592"))
+				_aa_rrect(im, lx + 1.5, 13.5, 5, 19, 1.5, Color("#98a4b2"))
+				_aa_rrect(im, lx + 1.5, 13.5, 5, 6, 1.5, Color("#c2ccd8"))
+				_aa_circle(im, lx + 4, 32, 1.4, Color("#4a5462"))
+		"item_shield_belt":
+			# ceinture bouclier : bande + émetteur bleu lumineux
+			_aa_rrect(im, 8, 19, 28, 7, 3.0, Color("#4a4e58"))
+			_aa_rrect(im, 10, 20, 24, 4, 2.0, Color("#5e6470"))
+			_aa_circle(im, 22, 22, 6.0, Color("#2e3a44"))
+			_aa_circle(im, 22, 22, 4.2, Color("#5ac8c8"))
+			_aa_circle(im, 20.5, 20.5, 1.4, Color("#c2f2f2"))
+		"item_jump_pack":
+			# jump pack : sac dorsal + deux tuyères
+			_aa_rrect(im, 12, 10, 20, 18, 3.0, Color("#8a5c34"))
+			_aa_rrect(im, 14, 12, 16, 14, 2.0, Color("#b07a44"))
+			for nx in [16.0, 28.0]:
+				_aa_capsule(im, Vector2(nx, 28), Vector2(nx, 35), 3.0, Color("#6a5a48"))
+				_aa_ellipse(im, nx, 35, 2.6, 1.8, Color("#e8a860"))
+				_aa_ellipse(im, nx, 37.5, 1.6, 1.0, Color("#f8d890"))
+			_aa_rrect(im, 18, 15, 8, 5, 1.0, Color("#c8d2dc"))
+		"item_smokepop_belt":
+			# ceinture fumigène : bande + cartouches grises
+			_aa_rrect(im, 8, 19, 28, 7, 3.0, Color("#4a4e58"))
+			_aa_rrect(im, 10, 20, 24, 4, 2.0, Color("#5e6470"))
+			for cx in [14.0, 22.0, 30.0]:
+				_aa_rrect(im, cx - 2.5, 14, 5, 8, 1.5, Color("#8a9aa8"))
+				_aa_rrect(im, cx - 2.5, 14, 5, 3, 1.5, Color("#b8c4cc"))
+				_aa_circle(im, cx, 24.5, 1.6, Color("#3a4650"))
 		# --- vague 12 : minerais avancés, carburant et tissu
 		Defs.COMPONENT:
 			_aa_rrect(im, 9, 12, 26, 20, 2.5, Color("#2e3a30"))
@@ -1366,8 +1459,69 @@ static func item(item_id: String, quality := -1) -> Texture2D:
 			for cx in [15.0, 21.0, 27.0]:
 				_aa_capsule(im, Vector2(cx, 18), Vector2(cx, 28), 0.6, Color("#c8bea8"))
 			_aa_circle(im, 22, 23, 3.0, Color("#d8d0b8"))
+		# --- vague 14 : drogues
+		Defs.BEER:
+			_aa_rrect(im, 11, 13, 20, 24, 4.0, Color("#9a6a2a"))
+			_aa_rrect(im, 13, 16, 16, 18, 3.0, Color("#d8a040"))
+			_aa_ellipse(im, 21, 14, 10.0, 5.0, Color("#f0e6d0"))
+			_aa_ellipse(im, 21, 13, 8.0, 4.0, Color("#fffaf0"))
+			_aa_circle(im, 33, 22, 5.0, Color("#9a6a2a"))
+			_aa_circle(im, 33, 22, 3.0, Color("#c88a3a"))
+		Defs.SMOKELEAF:
+			_aa_capsule(im, Vector2(12, 30), Vector2(32, 13), 4.2, Color("#6d8a3a"))
+			_aa_capsule(im, Vector2(13, 29), Vector2(31, 14), 2.0, Color("#a8c86a"))
+			_aa_circle(im, 33, 12, 3.4, Color("#e07a2a"))
+			_aa_circle(im, 33, 12, 1.6, Color("#f8d070"))
+			_aa_circle(im, 20, 22, 1.2, Color("#d8e8b0"))
+		Defs.GO_JUICE:
+			_aa_capsule(im, Vector2(12, 22), Vector2(30, 22), 5.0, Color("#8a5ab0"))
+			_aa_capsule(im, Vector2(14, 21), Vector2(28, 21), 2.2, Color("#c8a8e8"))
+			_aa_rrect(im, 30, 18, 5, 8, 1.0, Color("#c8d4dc"))
+			_aa_rrect(im, 8, 19, 5, 6, 1.0, Color("#c8d4dc"))
+			_aa_capsule(im, Vector2(9, 22), Vector2(7, 22), 1.2, Color("#e8f0f4"))
+		Defs.WAKE_UP:
+			_aa_rrect(im, 13, 16, 16, 20, 3.0, Color("#c8a83a"))
+			_aa_rrect(im, 13, 13, 16, 5, 2.0, Color("#e8d86a"))
+			_aa_rrect(im, 17, 19, 8, 12, 2.0, Color("#f4ecc0"))
+			for i in 3:
+				_aa_circle(im, 21 + (i - 1) * 4, 25 + (i % 2) * 4, 1.6, Color.WHITE)
+		Defs.FLAKE:
+			_aa_ellipse(im, 22, 30, 14.0, 6.0, Color("#cfcac0"))
+			_aa_ellipse(im, 22, 27, 11.0, 6.5, Color("#f4f2ec"))
+			_aa_ellipse(im, 19, 25, 4.0, 2.4, Color.WHITE)
+			_aa_rrect(im, 14, 12, 16, 9, 2.0, Color("#b8b0a0"))
+			_aa_rrect(im, 16, 13, 12, 4, 1.2, Color("#e0d8c8"))
+		Defs.AMBROSIA:
+			_aa_circle(im, 22, 25, 12.0, Color("#c8942a"))
+			_aa_circle(im, 22, 24, 10.0, Color("#f0c84a"))
+			_aa_circle(im, 18, 20, 4.0, Color("#f8e090"))
+			_aa_capsule(im, Vector2(22, 14), Vector2(27, 8), 1.8, Color("#5a8a3a"))
+			_aa_ellipse(im, 29, 9, 4.0, 2.4, Color("#7ab04a"))
+		Defs.LUCIFERIUM:
+			_aa_rrect(im, 16, 14, 12, 22, 4.0, Color("#8a2a34"))
+			_aa_rrect(im, 18, 20, 8, 14, 3.0, Color("#e04a5a"))
+			_aa_capsule(im, Vector2(20, 22), Vector2(24, 30), 1.0, Color("#f8909a"))
+			_aa_rrect(im, 17, 10, 10, 5, 1.2, Color("#c8d4dc"))
+			_aa_rrect(im, 19, 7, 6, 3, 0.8, Color("#e8f0f4"))
+		Defs.PSYCHITE_TEA:
+			_aa_ellipse(im, 22, 28, 12.0, 5.0, Color("#c8c2b2"))
+			_aa_rrect(im, 12, 18, 20, 10, 4.0, Color("#d8d0c0"))
+			_aa_ellipse(im, 22, 19, 9.0, 3.4, Color("#5aa8a0"))
+			_aa_capsule(im, Vector2(32, 20), Vector2(36, 18), 1.8, Color("#d8d0c0"))
+			_aa_capsule(im, Vector2(19, 14), Vector2(20, 10), 1.0, Color("#e8eef0"))
+			_aa_capsule(im, Vector2(25, 13), Vector2(26, 9), 1.0, Color("#e8eef0"))
 		_:
-			im.fill(Color.MAGENTA)
+			# vague 15 : meuble démonté — emballage teinté du bâtiment d'origine
+			if item_id.begins_with("minified_"):
+				var orig: String = Defs.ITEMS.get(item_id, {}).get("installs", "")
+				var oc: Color = Defs.BUILDINGS.get(orig, {}).get("c", Color("#b08060"))
+				_aa_rrect(im, 6, 13, 32, 24, 2.5, oc.darkened(0.32))
+				_aa_rrect(im, 8, 15, 28, 20, 2.0, oc)
+				_aa_capsule(im, Vector2(10, 19), Vector2(34, 19), 1.0, oc.lightened(0.22))
+				_aa_capsule(im, Vector2(10, 31), Vector2(34, 31), 1.0, oc.lightened(0.22))
+				_aa_capsule(im, Vector2(22, 13), Vector2(22, 8), 1.2, oc.darkened(0.4))
+			else:
+				im.fill(Color.MAGENTA)
 
 	if quality >= 0:
 		var qc := Defs.quality_color(quality)

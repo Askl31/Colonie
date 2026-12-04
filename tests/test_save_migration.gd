@@ -345,5 +345,75 @@ func _ready() -> void:
 	check(not Game.world.filth_at(w13.cam_start + Vector2i(3, 2)).is_empty(),
 		"saleté restaurée (v14)")
 
+	# ------------------------------------------------------------ vague 15 :
+	# armure fine, allow/forbid, minifiables, caravane avancée — v18
+	var v18_tile := Game.world.cam_start + Vector2i(4, 4)
+	if Game.world.building_at(v18_tile) != null:
+		Game.world.remove_building(v18_tile)
+	Game.world.add_item(v18_tile, Defs.STEEL, 12)
+	Game.world.set_tile_forbidden(v18_tile, true)
+	var door_v18 := Game.world.cam_start + Vector2i(0, 8)
+	if Game.world.building_at(door_v18) == null:
+		Game.world.add_building(door_v18, Defs.B_DOOR)
+	(Game.world.building_at(door_v18) as Building).forbidden = true
+	var plan_v18 := Game.world.cam_start + Vector2i(6, 6)
+	if Game.world.building_at(plan_v18) != null:
+		Game.world.remove_building(plan_v18)
+	var minplan := Game.world.add_building(plan_v18, Defs.B_TABLE, true)
+	minplan.minified = true
+	Game.world.add_item(Game.world.cam_start + Vector2i(1, 1), "minified_table", 1, 3)
+	# un colon porte la ceinture bouclier
+	var belt_p: Pawn = Game.pawns[0]
+	belt_p._wear("shield_belt")
+	SaveLoad.save_game("user://mig_v18.save", "v18")
+	check(SaveLoad.load_game("user://mig_v18.save"), "aller-retour v18")
+	check(Game.world.tile_forbidden(v18_tile), "pile interdite restaurée (v18)")
+	var door18: Building = Game.world.building_at(door_v18)
+	check(door18 != null and door18.forbidden, "porte interdite restaurée (v18)")
+	var plan18: Building = Game.world.building_at(plan_v18)
+	check(plan18 != null and plan18.minified, "plan minifié restauré (v18)")
+	var belt_p2: Pawn = null
+	for p in Game.pawns:
+		if p.pname == belt_p.pname:
+			belt_p2 = p
+	check(belt_p2 != null and belt_p2.belt_id() == "shield_belt",
+		"ceinture bouclier restaurée sur le colon (v18)")
+	# migration v17 → v18 : les champs v18 absents repartent aux défauts
+	var f18 := FileAccess.open("user://mig_v18.save", FileAccess.READ)
+	var data_v18: Dictionary = f18.get_var()
+	f18.close()
+	data_v18.version = 17
+	var blds17: Array = []
+	for e in data_v18.buildings:
+		if e.size() > 15:
+			e.resize(15)   # format bâtiment ≤ v17 (15 champs)
+		blds17.append(e)
+	data_v18.buildings = blds17
+	var items17: Array = []
+	for it in data_v18.items:
+		var stacks17: Array = []
+		for st in it[1]:
+			if st.size() > 4:
+				st.resize(4)   # pile ≤ v17 (4 champs, pas de forbid)
+			stacks17.append(st)
+		items17.append([it[0], stacks17])
+	data_v18.items = items17
+	var wmap: Dictionary = data_v18.get("world_map", {})
+	wmap.erase("routes")
+	wmap.erase("landmarks")
+	data_v18.world_map = wmap
+	var f17w := FileAccess.open(SaveLoad.PATH, FileAccess.WRITE)
+	f17w.store_var(data_v18)
+	f17w.close()
+	check(SaveLoad.load_game(), "chargement d'une sauvegarde v17 (migration v18)")
+	check(not Game.world.tile_forbidden(v18_tile),
+		"v17 migrée : pile autorisée par défaut (pas de forbid)")
+	var door17: Building = Game.world.building_at(door_v18)
+	check(door17 != null and not door17.forbidden, "v17 migrée : porte non interdite")
+	check(Game.world_map.routes.is_empty() and Game.world_map.landmarks.is_empty(),
+		"v17 migrée : pas de routes ni landmarks (défauts)")
+	check(Game.world.total_item("minified_table") >= 1,
+		"les items minifiés d'une v17 restent utilisables")
+
 	print("---- %s ----" % ("ÉCHEC" if failures > 0 else "SUCCÈS"))
 	get_tree().quit(1 if failures > 0 else 0)

@@ -68,7 +68,15 @@ func _ready() -> void:
 	var back := ItemStack.deserialize(ser)
 	check(back.id == s.id and back.n == s.n and back.quality == s.quality and back.rot == s.rot,
 		"sérialisation/désérialisation ItemStack intacte")
-	check(ser.size() == 4, "format de sérialisation compact (4 champs)")
+	# vague 15 : 5ᵉ champ = flag interdit (forbid) ; les saves antérieures à
+	# 4 champs restent lisibles (désérialisation par défaut autorisée)
+	check(ser.size() == 5, "format de sérialisation compact (5 champs, forbid en v18)")
+	check(not back.forbidden, "pile autorisée par défaut")
+	s.forbidden = true
+	check(ItemStack.deserialize(s.serialize()).forbidden, "flag interdit sérialisé")
+	var old_ser: Array = [s.id, s.n, s.quality, s.rot]
+	check(not ItemStack.deserialize(old_ser).forbidden,
+		"save à 4 champs (≤ v17) acceptée : pile autorisée")
 
 	# --- 6. la simulation fait vieillir les piles (intégration Game.sim_tick)
 	var vr := Vector2i(16, 10)

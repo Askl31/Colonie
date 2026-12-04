@@ -1,5 +1,10 @@
 class_name SaveLoad
 ## Sauvegarde/chargement binaire (FileAccess.store_var) de tout l'état de partie.
+## VERSION 18 : vague 15 — armure fine (slot ceinture dans apparel), flag
+## interdit des piles, portes interdites, plans minifiables, caravane avancée
+## (provisions, animaux de bât, routes, landmarks), étagères et hôpital.
+## VERSION 17 : drogues (dépendances, tolérance, politiques), maladies et
+## immunités, conteurs/scénarios, événements aléatoires et leçons — vague 14.
 ## VERSION 16 : défense active (pièges IED armés, obusiers des mortiers, charges
 ## des éteigneurs, fumée, obus en vol et appels de comms) — vague 13.
 ## VERSION 15 : minage profond (filons cachés, foreuse, scanners), géothermie
@@ -21,7 +26,7 @@ class_name SaveLoad
 
 const PATH := "user://colonie.save"
 const SAVES_DIR := "user://saves"
-const VERSION := 16
+const VERSION := 18
 
 static func slot_path(save_name: String) -> String:
 	var clean := ""
@@ -53,7 +58,8 @@ static func save_game(path := PATH, label := "") -> bool:
 		var b: Building = w.buildings[idx]
 		buildings.append([idx, b.def_id, b.hp, b.blueprint, b.natural, b.delivered, b.work_left,
 			b.bills.duplicate(true), b.fuel, b.ammo, b.quality, b.locked,
-			b.armed, b.shells.duplicate(), b.foam_charges])
+			b.armed, b.shells.duplicate(), b.foam_charges,
+			b.forbidden, b.minified, b.minified_quality])   # v18 : allow/forbid & minifiables
 	var items := []
 	for idx in w.items:
 		var ser := []
@@ -167,6 +173,13 @@ static func save_game(path := PATH, label := "") -> bool:
 		"smoke_zones": Game.smoke_zones.duplicate(true),
 		"pending_shells": Game.pending_shells.duplicate(true),
 		"pending_calls": Game.pending_calls.duplicate(true),
+		# --- vague 14 : conteurs, événements, leçons
+		"storyteller": Game.storyteller,
+		"scenario": Game.scenario,
+		"events": (Game.events.serialize() if Game.events != null else {}),
+		"lessons_seen": Game.lessons_seen.duplicate(),
+		"lesson_queue": Game.lesson_queue.duplicate(),
+		"active_lesson": Game.active_lesson,
 	}
 	f.store_var(data)
 	return true
@@ -187,6 +200,10 @@ static func pawn_data(p: Pawn) -> Dictionary:
 		"schedule": p.schedule, "apparel": p.apparel,
 		"allowed_zones": p.allowed_zones.duplicate(),
 		"outfit": p.outfit,
+		# --- vague 14 : drogues
+		"addictions": p.addictions.duplicate(),
+		"tolerance": p.tolerance.duplicate(),
+		"drug_policy": p.drug_policy.duplicate(),
 	}
 
 ## Reconstruit un colon depuis ses données (chargement, retour de caravane).
@@ -246,6 +263,13 @@ static func restore_pawn(pd: Dictionary, ver := VERSION) -> Pawn:
 			p.priorities[wk] = 1 if wk == Defs.WORK_FIREFIGHT else 3
 	p.allowed_zones.assign(pd.get("allowed_zones", []))
 	p.outfit = pd.get("outfit", "anything")
+	# v17 : drogues (absentes avant → politique par défaut, aucune dépendance)
+	p.addictions.assign(pd.get("addictions", {}))
+	p.tolerance.assign(pd.get("tolerance", {}))
+	p._default_drug_policy()
+	var pol = pd.get("drug_policy", {})
+	if pol is Dictionary and not pol.is_empty():
+		p.drug_policy.assign(pol)
 	p._refresh_trait_cache()
 	p.pawn_died.connect(Game._on_pawn_died)
 	Game.add_child(p)
@@ -335,6 +359,11 @@ static func load_game(path := PATH) -> bool:
 			b.foam_max = int(b.def().foam_max)
 			if e.size() < 15:
 				b.foam_charges = b.foam_max   # migration v15 : charges pleines
+		if e.size() >= 16:
+			b.forbidden = e[15]       # v18 : passage interdit (portes)
+		if e.size() >= 17:
+			b.minified = e[16]        # v18 : installation d'un meuble démonté
+			b.minified_quality = e[17]
 		w.buildings[e[0]] = b
 	for e in data["items"]:
 		var stacks := []
@@ -389,6 +418,15 @@ static func load_game(path := PATH) -> bool:
 	Game.power = PowerGrid.deserialize(data.get("power", {}))
 	Game.power.prime()
 	Game.infestation = InfestationSystem.deserialize(data.get("infestation", {}))
+	# vague 14 : conteur, scénario, événements et leçons (absents avant → défauts)
+	Game.storyteller = data.get("storyteller", "equilibre")
+	Game.scenario = data.get("scenario", "crashlanded")
+	Game.events = EventSystem.deserialize(data.get("events", {}))
+	if Game.events.next_tick < 0:
+		Game.events.setup(Game.storyteller)
+	Game.lessons_seen.assign(data.get("lessons_seen", {}))
+	Game.lesson_queue.assign(data.get("lesson_queue", []))
+	Game.active_lesson = data.get("active_lesson", "")
 	# interface avancée (v11 ; absentes avant → historique vierge, tenues par défaut)
 	Game.history.assign(data.get("history", []))
 	Game.stats_history.assign(data.get("stats_history", []))

@@ -16,9 +16,13 @@ const HIT_CHANCE := {"head": 0.12, "torso": 0.38, "arm_l": 0.10, "arm_r": 0.10,
 	"leg_l": 0.13, "leg_r": 0.13, "eye_l": 0.02, "eye_r": 0.02}
 ## Types de dégâts créant une blessure (hediff wound). Les autres (interne,
 ## saignement, maladie) endommagent la partie sans créer de blessure.
-const EXTERNAL_DMG := ["cut", "blunt", "bullet", "bite", "explosion"]
+## Vague 15 : les types canoniques sont sharp/blunt/heat ; les alias
+## historiques (cut/bullet/bite → sharp, explosion → blunt) sont mappés
+## dans apply_damage. La chaleur (heat) crée une brûlure au lieu d'une plaie.
+const EXTERNAL_DMG := ["cut", "blunt", "bullet", "bite", "explosion", "sharp", "heat"]
 ## Hediffs que les soins peuvent réduire.
-const TENDABLE := ["wound", "infection", "flu", "hypothermia", "heatstroke", "food_poisoning"]
+const TENDABLE := ["wound", "burn", "infection", "flu", "hypothermia", "heatstroke", "food_poisoning",
+	"plague", "malaria", "sleeping_sickness", "toxic_buildup"]
 
 const BLEED_PER_SEV := 0.00003   # dégâts (hp affiché) de saignement / tick / sévérité
 const WOUND_HEAL := 0.00008      # guérison naturelle d'une blessure / tick
@@ -30,6 +34,8 @@ var parts: Dictionary[String, Dictionary] = {}   # part -> {"hp_max": float, "hp
 var hediffs: Array[Hediff] = []
 var pain := 0.0
 var _wmax := 0.0   # weighted_max figé (hp_max ne change jamais après _init)
+## Vague 14 : immunités acquises après une maladie (id -> ticks restants).
+var immunities: Dictionary[String, float] = {}
 
 func _init() -> void:
 	for part in PART_HP:
@@ -93,10 +99,17 @@ func random_part(rng: RandomNumberGenerator) -> String:
 
 func apply_damage(dmg: float, part := "", dmg_type := "cut") -> void:
 	## Coup externe : endommage la partie et crée/aggrave une blessure.
+	## Vague 15 : le type est canonisé (sharp/blunt/heat) ; la chaleur
+	## brûle (hediff burn) sans saigner autant qu'une plaie.
 	if part.is_empty() or not parts.has(part):
 		part = "torso"
 	hurt_part(part, display_to_part(part, dmg))
-	if EXTERNAL_DMG.has(dmg_type):
+	if not EXTERNAL_DMG.has(dmg_type):
+		return
+	var canon: String = Defs.DMG_CANON.get(dmg_type, dmg_type)
+	if canon == Defs.DMG_HEAT:
+		add_hediff("burn", part, dmg * 0.6)
+	else:
 		add_hediff("wound", part, dmg)
 
 func hurt_part(part: String, dmg: float) -> void:
@@ -147,6 +160,39 @@ func has_hediff(id: String) -> bool:
 		if h.id == id:
 			return true
 	return false
+
+# ================================================================ maladies & immunité (vague 14)
+
+## Le colon est-il immunisé contre cette maladie ? (immunité post-guérison)
+func is_immune(id: String) -> bool:
+	return immunities.get(id, 0.0) > 0.0
+
+## Accorde une immunité de `days` jours contre la maladie `id`.
+func grant_immunity(id: String, days: float) -> void:
+	immunities[id] = maxf(immunities.get(id, 0.0), days * Defs.TICKS_PER_DAY)
+
+## Déclenche une maladie (sévérité initiale, durée selon Defs.HEDIFFS).
+func add_disease(id: String) -> Hediff:
+	var d: Dictionary = Defs.HEDIFFS.get(id, {})
+	var ticks := -1
+	if d.has("duration_days"):
+		ticks = int(float(d.duration_days) * Defs.TICKS_PER_DAY)
+	return add_hediff(id, "torso", 3.0, ticks)
+
+## Multiplicateur de déplacement dû aux drogues (go-juice accélère,
+## l'herbe ralentit…). Produit des move_mult des hediffs présents.
+func drug_move_mult() -> float:
+	var m := 1.0
+	for h in hediffs:
+		m *= float(h.def().get("move_mult", 1.0))
+	return m
+
+## Multiplicateur de vitesse de travail dû aux drogues / maladies.
+func drug_work_mult() -> float:
+	var m := 1.0
+	for h in hediffs:
+		m *= float(h.def().get("work_mult", 1.0))
+	return m
 
 ## Plafonne la sévérité d'un hediff (hypothermie/coup de chaleur vagues 4).
 func clamp_hediff(id: String, max_sev: float) -> void:
@@ -263,10 +309,12 @@ func update_pain() -> void:
 	var sum := 0.0
 	for h in hediffs:
 		sum += h.severity * h.def().get("pain", 0.0)
+		# vague 14 : les antalgiques (drogues) soulagent la douleur
+		sum -= h.def().get("relief", 0.0)
 	for part in parts:
 		if parts[part].hp <= 0.0:
 			sum += 15.0
-	pain = sum
+	pain = maxf(0.0, sum)
 
 # ================================================================ sauvegarde
 
@@ -277,7 +325,7 @@ func serialize() -> Array:
 	var hediffs_ser := []
 	for h in hediffs:
 		hediffs_ser.append(h.serialize())
-	return [parts_ser, hediffs_ser]
+	return [parts_ser, hediffs_ser, immunities.duplicate()]
 
 static func deserialize(a: Array) -> PawnHealth:
 	var ph := PawnHealth.new()
@@ -286,6 +334,9 @@ static func deserialize(a: Array) -> PawnHealth:
 			ph.parts[pe[0]].hp = pe[1]
 	for he in a[1]:
 		ph.hediffs.append(Hediff.deserialize(he))
+	# v17 : immunités (absentes des sauvegardes antérieures)
+	if a.size() >= 3 and a[2] is Dictionary:
+		ph.immunities.assign(a[2])
 	ph.update_pain()
 	return ph
 
@@ -297,32 +348,48 @@ func tick(rng: RandomNumberGenerator) -> Array:
 	var bleed := bleed_rate()
 	if bleed > 0.0:
 		hurt_part("torso", display_to_part("torso", bleed))
-	# blessures : guérison naturelle + risque d'infection
 	for i in range(hediffs.size() - 1, -1, -1):
 		var h: Hediff = hediffs[i]
 		var d := h.def()
-		match h.id:
-			"wound":
-				var was_severe := h.severity >= SCAR_THRESHOLD
-				var decay := WOUND_HEAL
-				h.severity = maxf(0.0, h.severity - decay)
-				heal_part(h.part, display_to_part(h.part, decay))
-				if h.severity <= 0.0:
-					hediffs.remove_at(i)
-					if was_severe:
-						add_hediff("scar", h.part, clampf(SCAR_THRESHOLD * 0.15, 1.0, 4.0))
-			"infection", "flu", "hypothermia", "heatstroke", "food_poisoning":
-				h.severity += d.get("grow", 0.0) * (1.0 + h.severity * 0.02)
-				var dps: float = d.get("dps", 0.0) * h.severity
-				if dps > 0.0:
-					hurt_part(h.part, display_to_part(h.part, dps))
-				if h.ticks_left > 0:
-					h.ticks_left -= 1
-					if h.ticks_left == 0:
-						hediffs.remove_at(i)  # résolu (immunité / fin de crise)
-		# infection depuis une blessure fraîche non soignée
-		if h.id == "wound" and h.severity > 3.0 and rng.randf() < INFECTION_CHANCE * h.severity:
-			var inf := add_hediff("infection", h.part, 2.0, 2 * Defs.TICKS_PER_DAY)
-			appeared.append(inf)
+		# --- blessures : guérison naturelle + risque d'infection
+		if h.id == "wound":
+			var was_severe := h.severity >= SCAR_THRESHOLD
+			var decay := WOUND_HEAL
+			h.severity = maxf(0.0, h.severity - decay)
+			heal_part(h.part, display_to_part(h.part, decay))
+			if h.severity <= 0.0:
+				hediffs.remove_at(i)
+				if was_severe:
+					add_hediff("scar", h.part, clampf(SCAR_THRESHOLD * 0.15, 1.0, 4.0))
+			elif h.severity > 3.0 and rng.randf() < INFECTION_CHANCE * h.severity:
+				var inf := add_hediff("infection", h.part, 2.0, 2 * Defs.TICKS_PER_DAY)
+				appeared.append(inf)
+			continue
+		# cicatrices et prothèses : inertes
+		if h.id == "scar" or h.id == "bionic":
+			continue
+		# --- maladies, sevrages, effets de drogues, overdose (générique)
+		if d.has("grow"):
+			h.severity += d.get("grow", 0.0) * (1.0 + h.severity * 0.02)
+		var dps: float = d.get("dps", 0.0) * h.severity
+		if dps > 0.0:
+			hurt_part(h.part, display_to_part(h.part, dps))
+		var heal: float = d.get("heal", 0.0)
+		if heal > 0.0:
+			heal_part(h.part, display_to_part(h.part, heal))
+		if h.ticks_left > 0:
+			h.ticks_left -= 1
+			if h.ticks_left == 0:
+				# guérison d'une maladie → immunité acquise
+				var imm_days: float = d.get("immunity_days", 0.0)
+				if imm_days > 0.0:
+					grant_immunity(h.id, imm_days)
+				hediffs.remove_at(i)
+	# décompte des immunités acquises (vague 14)
+	if not immunities.is_empty():
+		for id in immunities.keys():
+			immunities[id] = float(immunities[id]) - 1.0
+			if immunities[id] <= 0.0:
+				immunities.erase(id)
 	update_pain()
 	return appeared

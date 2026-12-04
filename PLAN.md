@@ -23,19 +23,19 @@
 | 11 | Sols construisibles, salles (rôles & stats), propreté (filth) + métier Nettoyage, besoins Confort/Beauté/Extérieur/Espace | ✅ **Terminée** | 17 |
 | 12 | Minage profond (foreuse + scanners), minerais avancés (composant/or/plasteel/uranium/chemfuel), géothermie, moisture pump, ponts & moulin, coton | ✅ **Terminée** | 18 |
 | 13 | Défense active : pièges IED, mortier joueur, firefoam popper, console de comms | ✅ **Terminée** | 19 |
-| 14 | Drogues & addiction, peste/malaria/sleeping sickness + immunité, AI storytellers, scénarios de départ, événements aléatoires, learning helper | 📋 **Prévue** | — |
-| 15 | Caravane avancée (provisions, embuscades, animaux de bât), armure fine (tranchant/contondant/AP), allow/forbid, minifiables, étagères, zone hôpital, routes du monde | 📋 **Prévue** | — |
+| 14 | Drogues & addiction, peste/malaria/sleeping sickness + immunité, AI storytellers, scénarios de départ, événements aléatoires, learning helper | ✅ **Terminée** | 20 |
+| 15 | Caravane avancée (provisions, embuscades, animaux de bât), armure fine (tranchant/contondant/AP, ceintures), allow/forbid, minifiables, étagères, hôpital & ventilation, routes du monde | ✅ **Terminée** | 21 |
 
 Sessions **hors plan d'origine** (ne comptent pas dans les vagues) : 5 — refonte
 graphique & HUD HD, 6 — menu système & polish HUD. Détails dans [SUIVI.md](SUIVI.md).
 
-État de référence : 35 tests automatisés au vert (`smoke` + 34 `tests/test_*.tscn` dont `test_wave9`, `test_wave10`, `test_wave11`, `test_deepmining` et `test_defense`) + `analyze` / `analyze_hud`, save **v16**.
-Global SUIVI = **100 %** des vagues 0–13 (hors DLC).
+État de référence : 39 tests automatisés au vert (`smoke` + 38 `tests/test_*.tscn` dont `test_armor`, `test_qol` et `test_caravan2`) + `analyze` / `analyze_hud`, save **v18**.
+Global SUIVI = **100 %** des vagues 0–15 (hors DLC).
 
-> **Vague 13 ✅ terminée, vagues 14–15 📋 prévues** : la défense active (save v16)
-> est livrée avec `test_defense`. Les écarts restants face au RimWorld Wiki pour
-> le jeu de base sont documentés ci-dessous (drogues/conteurs/événements,
-> caravane avancée & armure fine) — **non commencées**.
+> **Vague 15 ✅ terminée** : armure fine, allow/forbid, QoL bâtiments et
+> caravane avancée sont livrés en save v18 avec leurs trois tests dédiés
+> (`test_armor`, `test_qol`, `test_caravan2`) et la migration v17→v18. Détail
+> de la session 21 dans SUIVI.md.
 
 ---
 
@@ -114,6 +114,11 @@ script = ExtResource("1")
    précédente (valeurs par défaut via `.get(...)`).
 3. **Performance** : le smoke exige qu'un jour in-game se simule en < 20 s
    (`sim_ms < 20000`). Ne pas dépasser (pas de O(n²) sur 150×150 par tick).
+   *Note mesure* : le seuil vise une machine de dev dédiée et au repos ; en
+   environnement partagé (CPU bridé, charge hôte), le même code peut dépasser
+   20 s — comparer alors au commit précédent (A/B, la sim étant déterministe
+   à seed fixe) plutôt qu'au seuil absolu. Cf. session 19 (vague 13) : A/B
+   ORIG médiane 28,0 s vs NEW 20,6 s sur 6 runs, états de sim identiques.
 4. **Style** : GDScript 4.7, `class_name` sur toute nouvelle classe globale,
    commentaires en français, pas d'assets externes, pas de `print` de debug
    oublié en dehors des tests.
@@ -571,13 +576,14 @@ Clôture §1 (structures multi-tuiles), §7 (escouade en draft) et l'audit quali
 
 ---
 
-## Vagues 11–15 — Vagues 11 et 12 terminées, 13–15 prévues
+## Vagues 11–15 — Vagues 11 à 15 terminées
 
 > Écarts constatés face au RimWorld Wiki (pages *Guides* + *Main Page*,
 > déc. 2026) pour le **jeu de base** (hors DLC). Chaque vague suit les règles
 > absolues §0.5 : tests verts avant/après, migration de save obligatoire, perfs
 > smoke < 20 s, `SUIVI.md`/`README.md` à jour. Versions de save : **v14**
-> (vague 11, ✅), **v15** (12), **v16** (13), **v17** (14), **v18** (15).
+> (vague 11, ✅), **v15** (12, ✅), **v16** (13, ✅), **v17** (14, ✅),
+> **v18** (15, ✅).
 
 ### Vague 11 — Sols, salles, propreté & besoins d'environnement — ✅ TERMINÉE (save v14, session 17)
 
@@ -634,11 +640,11 @@ Objectif : la couche « habitat » du wiki (*Floors*, *Rooms*, *Zones → nettoy
    `filth`, rôles des rooms ; `room_map` recalculé au load via `rooms_dirty`) +
    migration v13 → v14 (tout par défaut via `.get`).
 10. **Tests** : `tests/test_wave11.tscn/.gd` (pattern `check()`/`SUCCÈS`/quit comme
-    `test_wave9.gd`) : sol posé/livré/bâti/démoli + `move_cost` ; filth nettoyé via
-    `find_job_for(p0, WORK_CLEAN)` ; boîte 5×5 → 1 salle, rôles, mur = 2 salles ;
-    besoins & pensées (outdoors, cramped, ate_without_table, comfort lit) ; save v14
-    aller-retour + migration v13. Validation : `smoke`, `test_gameplay`,
-    `test_raid` + les 32 tests existants au vert, smoke < 20 s, `analyze`/`analyze_hud`.
+	`test_wave9.gd`) : sol posé/livré/bâti/démoli + `move_cost` ; filth nettoyé via
+	`find_job_for(p0, WORK_CLEAN)` ; boîte 5×5 → 1 salle, rôles, mur = 2 salles ;
+	besoins & pensées (outdoors, cramped, ate_without_table, comfort lit) ; save v14
+	aller-retour + migration v13. Validation : `smoke`, `test_gameplay`,
+	`test_raid` + les 32 tests existants au vert, smoke < 20 s, `analyze`/`analyze_hud`.
 
 ### Vague 12 — Minage profond, minerais avancés & géothermie — ✅ TERMINÉE (save v15)
 
@@ -681,46 +687,58 @@ ravitaillement des éteigneurs ; `Game` : `smoke_zones` / `pending_shells` /
 rendu : 8 textures HD + nuages de fumée. `SaveLoad.VERSION := 16` + migration v15.
 Test `test_defense.tscn` (39 vérifications) + les 34 tests existants.
 
-### Vague 14 — Drogues, maladies, conteurs & événements — 📋 PRÉVUE (save v17)
+### Vague 14 — Drogues, maladies, conteurs & événements — ✅ TERMINÉE (save v17, session 20)
 
-- `Defs.DRUGS` : bière, smokeleaf, go-juice, wake-up, flake, ambrosia, luciferium,
-  psychite tea — hediffs temporaires (mouvement/douleur/conscience/humeur),
-  tolérance, **overdose** (chance ↑ avec la tolérance), **addiction** (besoin
-  quotidien + sevrage) ; luciferium = régénération permanente mais dépendance vitale.
-  Craft : brasserie (houblon → bière), labo de drogues. Bouton « Prendre » dans
-  l'inspection + politique de drogues par colon (onglet Tenues/Assign).
-- Maladies : `plague` (contagieuse par proximité, comme `social.gd`), `malaria`,
-  `sleeping_sickness` dans `Defs.HEDIFFS` + hediff `immunity` après guérison.
-- **AI storytellers** : choix à la création de partie (Équilibré / Paisible /
-  Aléatoire) stocké dans `Game` ; courbe de points de menace pour `start_raid`
-  (taille = f(points, jour, difficulté)) au lieu du calendrier fixe + fréquence
-  des événements. **Scénarios** (`Defs.SCENARIOS`) appliqués dans `new_game` :
-  Crashlanded (défaut), Lost Tribe, Rich Explorer, Naked Brutality.
-- **Événements aléatoires** (`scripts/systems/events.gd`, tick selon storyteller,
-  depuis `Game.sim_tick`) : aurora, éclipse, solar flare (élec extérieure down),
-  toxic fallout (hediff + bêtes enragées), volcanic winter, mech cluster, psychic
-  drone/soothe, wanderer joins, transport pod crash, ship chunk, herd migration,
-  animal self-tamed, farm animals join, disease outbreak.
-- **Learning helper** : panneau haut-droite, leçons `Defs.LESSONS` déclenchées par
-  `Game.log_event` (premier raid → leçon draft, première capture → leçon prisonniers…).
-- Test `test_storyteller.tscn` : courbes de menace par conteur ; scénarios de départ ;
-  overdose/addiction/sevrage ; peste se transmet entre colons ; save v17.
+Implémentée : `Defs.STORYTELLERS` (Équilibré/Paisible/Aléatoire : courbe de points
+de menace, tailles et intervalles de raid) et `Defs.SCENARIOS` (Rescapés du crash,
+Tribu perdue, Explorateur fortuné, Nudité brutale) appliqués par
+`Game.new_game(seed, biome, scénario, conteur)` ; `Game.threat_points()` /
+`Game.raid_size()` pilotent `start_raid`. **`Defs.DRUGS`** (bière, herbe à fumer,
+go-juice, wake-up, flake, ambroisie, luciferium, thé de psychite) avec hediffs
+temporaires (`move_mult`, `work_mult`, `relief`, `heal`), **tolérance**, **overdose**
+et **dépendance/sevrage** par colon (`Pawn.addictions/tolerance/drug_policy`, job
+`drug`, bouton « Prendre » et politique dans l'onglet Tenues, recettes
+Pharmacologie/Chimie avancée). Maladies **peste** (contagion entre colons proches
+via `Game._disease_tick`), **paludisme**, **maladie du sommeil**, **retombées
+toxiques**, avec **immunité** après guérison (`PawnHealth.immunities`, sérialisée).
+**`EventSystem`** (`scripts/systems/events.gd`) : 15 événements pondérés selon le
+jour/le biome/le conteur, effets persistants (aurore, éclipse, éruption solaire
+coupant `PowerGrid`, retombées, hiver volcanique, bourdonnements psychiques) et
+instantanés (vagabond, pod, débris, troupeau, animal apprivoisé, bétail, épidémie,
+grappe mécanoïde). **Learning helper** : `Defs.LESSONS` déclenchées par
+`Game.log_event(tag)`, panneau haut-droite avec bouton « Compris ». Rendu : 8
+textures d'objets. `SaveLoad.VERSION := 17` + migration v16.
+Test `test_wave14.tscn` (66 vérifications) + les 35 tests existants.
 
-### Vague 15 — Caravane avancée, armure fine & QoL — 📋 PRÉVUE (save v18)
+### Vague 15 — Caravane avancée, armure fine & QoL — ✅ TERMINÉE (save v18, session 21)
 
-- Caravane (`world_map.gd`) : provisions consommées en route (sinon malus),
-  animaux de bât (capacité/vitesse), foraging en route, **embuscades** (combat
-  résolu sur la route), campement, caravanes multiples simultanées.
-- Armure fine : types de dégâts `sharp/blunt/heat` sur les armes (`WEAPONS`,
-  `Combat.shoot` et mêlée) ; `PawnHealth.apply_damage` gère la pénétration (AP%)
-  et les couches (vêtement/armure) par partie du corps. Items utilitaires :
-  ceinture bouclier, jump pack, smokepop belt.
-- **Allow/Forbid** sur les items au sol et les portes (clic droit « interdire »).
-- Bâtiments **minifiables** (démolir → item → réinstaller), **étagères**
-  (3 piles/tuile + beauté), **zone hôpital** (qualité des soins = lit médical +
-  propreté de la salle + vitals monitor), **vents** entre salles (température),
-  routes & landmarks sur la carte du monde.
-- Tests : `test_caravan2.tscn`, `test_armor.tscn`, `test_qol.tscn`.
+Implémentée : **armure fine** — types de dégâts canoniques `sharp/blunt/heat`
+(`Defs.DMG_CANON` mappe cut/bullet/bite/explosion ; hediff `burn` pour la
+chaleur), `dmg_type` + `ap` (pénétration d'armure) sur les `WEAPONS`,
+protections par type dans `Pawn.take_damage` (plastron/casque/grèves d'acier,
+vêtements en repli), **ceintures utilitaires** automatiques (`shield_belt`
+amortit un coup avec cooldown, `jump_pack` bondit sous 35 % de vie,
+`smokepop_belt` fume sous 40 %), recettes + nœuds `plate_armor`/`utility_belts`,
+équipement auto étendu, retrait depuis l'inspecteur, textures des 6 pièces.
+**Allow/Forbid** — `ItemStack.forbidden` (5ᵉ champ sérialisé),
+`world.set_tile_forbidden`, filtrage JobBoard (haul, repas, armes, munitions,
+cuisson, fetch), `Building.forbidden` sur les portes (walkable/A*), boutons
+inspecteur, rendu rouge. **QoL bâtiments** — `minifiable` sur 10 meubles
+(dépose → `minified_*` → réinstallation à qualité conservée, travail ÷ 4),
+étagère (3 piles/tuile, `_stock_dest_for` conscient), lit médical + moniteur
+de vitaux (`_hospital_care_mult` ×1.5/×2 en salle « hôpital » propre, nœud
+`hospital`), ventilation (relais des appareils de température ×0.75 à
+travers les murs). **Caravane avancée** — provisions (1 repas/membre/jour,
+malus de pénurie), animaux de bât (cheval +40, dromadaire +60, bœuf musqué
++50 ; lenteur ≤ 25 % ; retour apprivoisé), foraging (bonus landmarks),
+embuscades journalières (conteur + menace du site), campement au 3ᵉ jour
+(8 h + soin), caravanes multiples, routes + landmarks dessinés sur la carte,
+capacité limitant le butin (le surplus le moins précieux reste sur place).
+`SaveLoad.VERSION := 18` (forbidden, minifiables, portes interdites, champs
+de caravane, routes/landmarks) + migration v17 (tronquée aux 15 champs
+bâtiment / 4 champs pile). Tests : `test_armor.tscn` (30 vérifications),
+`test_qol.tscn` (32), `test_caravan2.tscn` (31) + les 36 existants
+(`test_items` migré au format 5 champs, `test_save_migration` étendu v18).
 
 ---
 
@@ -734,15 +752,12 @@ Test `test_defense.tscn` (39 vérifications) + les 34 tests existants.
 
 ```
 ✅ Vague 0 → ✅ Vague 1 → ✅ Vague 2 → ✅ Vague 3 → ✅ Vague 4 → ✅ Vague 5 → ✅ Vague 6 → ✅ Vague 7 → ✅ Vague 8 → ✅ Vague 9 → ✅ Vague 10
-✅ Vague 11 → ✅ Vague 12 → ✅ Vague 13
-📋 Vague 14 → 📋 Vague 15   (prévues — voir section ci-dessus)
+✅ Vague 11 → ✅ Vague 12 → ✅ Vague 13 → ✅ Vague 14 → ✅ Vague 15
 ```
 
-**Toutes les vagues 0 à 13 sont terminées et validées (100 % du périmètre hors DLC).**
-La **vague 13** (défense active : pièges IED, mortier, éteigneur à mousse, console de
-comms) est livrée en save v16 avec son test dédié (`test_defense`). Les **vagues 14 et
-15** documentent les écarts restants face au RimWorld Wiki pour le jeu de base
-(drogues/conteurs/événements, caravane avancée & armure fine) — **prévues, non
-commencées**.
+**Toutes les vagues 0 à 15 sont terminées et validées (100 % du périmètre hors DLC).**
+La **vague 15** (armure fine, allow/forbid, minifiables, étagères, hôpital,
+ventilation et caravane avancée) est livrée en save v18 avec ses trois tests
+dédiés (`test_armor`, `test_qol`, `test_caravan2`).
 Au-delà : brouillard de guerre temps réel, cartes multiples simultanées et contenus
 inspirés des DLC (idéologies, royauté, génétique, anomalies).

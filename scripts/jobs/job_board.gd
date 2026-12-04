@@ -213,7 +213,7 @@ func _haul_candidate_tiles() -> Array[Vector2i]:
 		_haul_cands.clear()
 		for idx in world.items:
 			var v := world.xy(idx)
-			if not world.in_stock(v):
+			if not world.in_stock(v) and not world.tile_forbidden(v):
 				_haul_cands.append(v)
 	return _haul_cands
 
@@ -337,7 +337,7 @@ func _feed_prisoner(pawn: Pawn) -> Dictionary:
 	for idx in world.items:
 		var item_id := ""
 		for s: ItemStack in world.items[idx]:
-			if s.n > 0 and Defs.is_food(s.id) and s.id != Defs.ROTTEN:
+			if s.n > 0 and not s.forbidden and Defs.is_food(s.id) and s.id != Defs.ROTTEN:
 				item_id = s.id
 				break
 		if not item_id.is_empty():
@@ -380,7 +380,7 @@ func _feed_visitor(pawn: Pawn) -> Dictionary:
 	for idx in world.items:
 		var item_id := ""
 		for s: ItemStack in world.items[idx]:
-			if s.n > 0 and Defs.is_food(s.id) and s.id != Defs.ROTTEN:
+			if s.n > 0 and not s.forbidden and Defs.is_food(s.id) and s.id != Defs.ROTTEN:
 				item_id = s.id
 				break
 		if not item_id.is_empty():
@@ -450,7 +450,7 @@ func _equip_or_ammo(pawn: Pawn) -> Dictionary:
 	var ammo_cands: Array = []
 	for idx in world.items:
 		for s: ItemStack in world.items[idx]:
-			if s.n <= 0:
+			if s.n <= 0 or s.forbidden:
 				continue
 			var w_id: String = Defs.ITEMS[s.id].get("weapon", "")
 			if not w_id.is_empty() and pawn.weapon_is_better(w_id, s.quality):
@@ -465,7 +465,7 @@ func _equip_or_ammo(pawn: Pawn) -> Dictionary:
 		var quality := -1
 		for s: ItemStack in world.items_at(t):
 			var w_id: String = Defs.ITEMS[s.id].get("weapon", "")
-			if s.n > 0 and not w_id.is_empty() and pawn.weapon_is_better(w_id, s.quality):
+			if s.n > 0 and not s.forbidden and not w_id.is_empty() and pawn.weapon_is_better(w_id, s.quality):
 				item_id = s.id
 				quality = s.quality
 				break
@@ -502,6 +502,8 @@ func _stock_dest_for(from: Vector2i, item_id: String, pawn: Pawn = null) -> Vect
 					continue
 				var stacks: Array = world.items_at(v)
 				var ok := stacks.is_empty()
+				if not ok and _shelf_at(v) and stacks.size() < 3:
+					ok = true   # vague 15 : étagère avec place pour une pile
 				if not ok:
 					for s: ItemStack in stacks:
 						if s.id == item_id and s.n < Defs.ITEMS[item_id].stack:
@@ -512,6 +514,11 @@ func _stock_dest_for(from: Vector2i, item_id: String, pawn: Pawn = null) -> Vect
 						best_d = d
 						best = v
 	return best
+
+func _shelf_at(v: Vector2i) -> bool:
+	## Vague 15 : étagère posée sur la tuile (3 piles distinctes acceptées).
+	var b: Building = world.building_at(v)
+	return b != null and not b.blueprint and b.def().get("shelf", false)
 
 ## ---------------------------------------------------------------- construction / démolition
 
@@ -767,7 +774,7 @@ func _cook(pawn: Pawn) -> Dictionary:
 			if not _zone_ok(pawn, it):
 				continue
 			for s: ItemStack in world.items[idx]:
-				if s.id == raw_id and s.n >= 3:
+				if s.id == raw_id and s.n >= 3 and not s.forbidden:
 					cands.append(it)
 					break
 		for t: Vector2i in _sorted_candidates(pawn, cands):
@@ -1002,7 +1009,7 @@ func nearest_stack(pawn: Pawn, item_id: String, min_count := 1) -> Dictionary:
 	var cands: Array = []
 	for idx in world.items:
 		for s: ItemStack in world.items[idx]:
-			if s.id == item_id and s.n >= min_count:
+			if s.id == item_id and s.n >= min_count and not s.forbidden:
 				cands.append(world.xy(idx))
 				break
 	for t: Vector2i in _sorted_candidates(pawn, cands):
@@ -1025,6 +1032,8 @@ func nearest_food(pawn: Pawn) -> Dictionary:
 		var v := world.xy(idx)
 		var d := v.distance_squared_to(pawn.tile())
 		for s: ItemStack in world.items[idx]:
+			if s.forbidden:
+				continue   # vague 15 : nourriture interdite au colon
 			if not Defs.is_food(s.id):
 				continue
 			if s.id == Defs.ROTTEN and skip_rotten:

@@ -94,10 +94,13 @@ static func shoot_entity(shooter, target, weapon_id: String, rng: RandomNumberGe
 			Color(0.85, 0.85, 0.85, 0.9))
 		return false
 	var dmg: float = w.dmg * quality_mult(quality)
+	# vague 15 : type de dégât et pénétration d'armure de l'arme
+	var dt: String = w.get("dmg_type", "bullet")
+	var ap: float = w.get("ap", 0.0)
 	if w.get("explode", false):
 		explode(Vector2i(floori(target.pos.x), floori(target.pos.y)), 2.2, dmg, shooter)
 	elif target is Pawn:
-		target.take_damage(dmg, shooter, "", "bullet")
+		target.take_damage(dmg, shooter, "", dt, ap)
 	else:
 		target.take_damage(dmg, shooter)
 	return true
@@ -119,7 +122,8 @@ static func explode(center: Vector2i, radius: float, dmg: float, by = null) -> v
 			continue
 		var d: float = p.pos.distance_to(c)
 		if d <= radius:
-			p.take_damage(dmg * (1.0 - d / radius * 0.6), by, "", "explosion")
+			# vague 15 : une explosion est contondante et très pénétrante
+			p.take_damage(dmg * (1.0 - d / radius * 0.6), by, "", "blunt", 0.5)
 	for r in Game.raiders:
 		if r.dead or r.surrendered or r == by:
 			continue
