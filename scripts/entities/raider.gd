@@ -52,7 +52,7 @@ var recruit_until := -1        # délai entre deux tentatives de recrutement
 signal died(raider)
 
 func _ready() -> void:
-	z_index = 18
+	z_index = WorldView.z_for_pos_y(pos.y)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	if mech and Defs.MECHANOIDS.has(mech_type):
 		var md: Dictionary = Defs.MECHANOIDS[mech_type]
@@ -430,18 +430,19 @@ var _r_hair_style := -1
 
 func _process(_d: float) -> void:
 	position = pos * Defs.TILE
+	z_index = WorldView.z_for_pos_y(pos.y) + (1 if carried_by != null else 0)
 	if state_moving():
 		position.y += sin(float(Game.tick) * 0.35) * 0.8
 	# flash rouge (propriété CanvasItem : aucun redraw requis)
 	modulate = Color(2.2, 0.55, 0.55) if Game.tick < flash_until else Color.WHITE
 	# animations continues : marche (bob), poings qui oscillent, combat, sélection
-	if Game.selected == self or state_moving() or target != null \
+	if Game.is_selected(self) or state_moving() or target != null \
 			or (not mech and weapon.is_empty() and not fleeing \
 				and not surrendered and not prisoner and carried_by == null):
 		queue_redraw()
 		return
 	# statique : redessiner seulement si un élément visuel change
-	if facing != _r_facing or (Game.selected == self) != _r_sel \
+	if facing != _r_facing or (Game.is_selected(self)) != _r_sel \
 			or prisoner != _r_prisoner or surrendered != _r_surrendered \
 			or fleeing != _r_fleeing or friendly != _r_friendly or mech != _r_mech \
 			or mech_type != _r_mech_type or weapon != _r_weapon or role != _r_role \
@@ -450,7 +451,7 @@ func _process(_d: float) -> void:
 			or roundi(food * 0.2) != _r_food or shirt != _r_shirt or skin != _r_skin \
 			or hair != _r_hair or hair_style != _r_hair_style:
 		_r_facing = facing
-		_r_sel = Game.selected == self
+		_r_sel = Game.is_selected(self)
 		_r_prisoner = prisoner
 		_r_surrendered = surrendered
 		_r_fleeing = fleeing
@@ -489,7 +490,7 @@ func _draw() -> void:
 			draw_arc(Vector2(0, -5), 10.5, 0, TAU, 28, Color(0.35, 0.62, 0.95, 0.85), 1.3)
 		else:
 			draw_arc(Vector2(0, -5), 10.5, 0, TAU, 28, Color(0.95, 0.25, 0.22, 0.85), 1.3)
-	elif Game.selected == self:
+	elif Game.is_selected(self):
 		draw_arc(Vector2(0, -5), 10.5, 0, TAU, 28, Color(1.0, 0.82, 0.25, 0.9), 1.4)
 	# Corps pillard ou mécanoïde orienté sans inverser l'interface
 	if mech:

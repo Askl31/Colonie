@@ -92,7 +92,7 @@ var drafted := false          # mobilisé : contrôle manuel, cerveau suspendu
 signal pawn_died(p)
 
 func _ready() -> void:
-	z_index = 20
+	z_index = WorldView.z_for_pos_y(pos.y)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 func tile() -> Vector2i:
@@ -469,12 +469,12 @@ func draft_order(kind: String, target = null) -> bool:
 
 # ================================================================ PENSÉES / HUMEUR
 
-func add_thought(id: String, days := 1.0) -> void:
-	var exp: int = Game.tick + int(days * Defs.TICKS_PER_DAY)
-	if thoughts.has(id):
-		thoughts[id].expires = exp   # rafraîchit sans réallouer le dictionnaire
+func add_thought(thought_id: String, days := 1.0) -> void:
+	var exp_tick: int = Game.tick + int(days * Defs.TICKS_PER_DAY)
+	if thoughts.has(thought_id):
+		thoughts[thought_id].expires = exp_tick   # rafraîchit sans réallouer le dictionnaire
 	else:
-		thoughts[id] = {"expires": exp}
+		thoughts[thought_id] = {"expires": exp_tick}
 
 func _update_needs() -> void:
 	needs.food = maxf(0.0, needs.food - hunger_rate)
@@ -529,7 +529,7 @@ func _update_needs() -> void:
 	else:
 		low_mood_since = -1
 
-func _update_env_needs(night: bool) -> void:
+func _update_env_needs(_night: bool) -> void:
 	## Besoins d'environnement (vague 11) : confort, beauté, extérieur, espace.
 	## Appelé toutes les 25 ticks (avec les pensées, jamais par tick).
 	var w := Game.world
@@ -709,14 +709,14 @@ func start_mental_break() -> void:
 	## gravité de son effondrement (mineure/majeure).
 	var pool: Array = []
 	var major := mood < break_threshold() - 10.0
-	for id in Defs.MENTAL_BREAKS:
-		var d: Dictionary = Defs.MENTAL_BREAKS[id]
+	for brk_id in Defs.MENTAL_BREAKS:
+		var d: Dictionary = Defs.MENTAL_BREAKS[brk_id]
 		if d.severity == "major" and not major:
 			continue
 		var can: String = d.get("can", "")
 		if not can.is_empty() and not traits.has(can):
 			continue
-		pool.append(id)
+		pool.append(brk_id)
 	if pool.is_empty():
 		pool = ["wander_sad"]
 	break_id = pool[Game.rng_event.randi() % pool.size()]
@@ -1060,7 +1060,6 @@ func _think() -> void:
 		_wander(6.0)
 
 func _wander(radius: float) -> void:
-	var rng := Game.rng
 	var best := tile()
 	for i in 8:
 		var v := tile() + Vector2i(roundi(cos(TAU * i / 8.0) * radius), roundi(sin(TAU * i / 8.0) * radius))
@@ -1793,8 +1792,8 @@ func _animal_job_step() -> void:
 		# poursuite douce : re-path si la bête a bougé
 		var at := a.tile()
 		if path_i >= path.size() \
-				or (path.size() > 0 and Vector2i(path[path.size() - 1].x,
-					path[path.size() - 1].y).distance_to(at) >= 4):
+				or (path.size() > 0 and Vector2i(floori(path[path.size() - 1].x),
+					floori(path[path.size() - 1].y)).distance_to(at) >= 4):
 			if not _start_path_to(at, true):
 				cancel_job()
 				Game.jobs.mark_unreachable(self, {"kind": kind, "target": at})
@@ -2315,7 +2314,7 @@ func _fight_step() -> void:
 			if job.cd <= 0:
 				job.cd = wd.cd
 				gain_xp(Defs.SK_SHOOT, 12.0)
-				var hit: bool = Combat.shoot(self, foe, weapon, Game.rng)
+				var _hit: bool = Combat.shoot(self, foe, weapon, Game.rng)
 				if foe.dead:
 					if foe is Animal:
 						add_thought("hunted", 0.6)
@@ -2592,6 +2591,7 @@ var _r_hair_style := -1
 
 func _process(_d: float) -> void:
 	position = pos * Defs.TILE
+	z_index = WorldView.z_for_pos_y(pos.y)
 	if state == ST_MOVE:
 		var t := float(Game.tick) * 0.35
 		position.y += sin(t) * 0.8
@@ -2600,7 +2600,7 @@ func _process(_d: float) -> void:
 		modulate = Color(2.2, 0.55, 0.55)
 	else:
 		modulate = Color.WHITE
-	var sel: bool = Game.selected == self or Game.selected_pawns.has(self)
+	var sel: bool = Game.is_selected(self) or Game.selected_pawns.has(self)
 	# animations continues : sélection, draft, crise, travail, marche, sommeil
 	if sel or drafted or not break_id.is_empty() or state == ST_MOVE \
 			or state == ST_WORK or state == ST_SLEEP:
@@ -2628,7 +2628,7 @@ func _process(_d: float) -> void:
 		queue_redraw()
 
 func _draw() -> void:
-	var selected: bool = Game.selected == self or Game.selected_pawns.has(self)
+	var selected: bool = Game.is_selected(self) or Game.selected_pawns.has(self)
 	# Ombre douce au sol
 	draw_texture_rect(TexGen.shadow(), Rect2(-8.5, -2.5, 17.0, 9.5), false)
 	# Anneau / crochets de sélection façon RimWorld

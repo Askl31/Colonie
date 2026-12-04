@@ -63,7 +63,7 @@ func tile() -> Vector2i:
 	return Vector2i(floori(pos.x), floori(pos.y))
 
 func _ready() -> void:
-	z_index = 15
+	z_index = WorldView.z_for_pos_y(pos.y)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	hp = def().hp
 
@@ -124,11 +124,11 @@ func die(by_slaughter := false) -> void:
 		return
 	dead = true
 	# butin : viande + cuir (les bébés en donnent peu)
-	var scale := 0.4 if baby else 1.0
-	Game.world.add_item(tile(), Defs.MEAT, maxi(1, int(round(def().meat * scale))))
-	var hide: int = int(def().get("hide", 0))
-	if hide > 0:
-		Game.world.add_item(tile(), Defs.LEATHER, maxi(1, int(round(hide * scale))))
+	var yield_scale := 0.4 if baby else 1.0
+	Game.world.add_item(tile(), Defs.MEAT, maxi(1, int(round(def().meat * yield_scale))))
+	var hide_amt: int = int(def().get("hide", 0))
+	if hide_amt > 0:
+		Game.world.add_item(tile(), Defs.LEATHER, maxi(1, int(round(hide_amt * yield_scale))))
 	# le maître pleure son compagnon abattu volontairement
 	if by_slaughter and is_instance_valid(master) and not master.dead:
 		master.add_thought("butchered_friend", 2.0)
@@ -157,7 +157,6 @@ func release_to_wild() -> void:
 func tick() -> void:
 	if dead:
 		return
-	var world := Game.world
 	# croissance des petits
 	if baby:
 		age_days += 1.0 / float(Defs.TICKS_PER_DAY)
@@ -310,7 +309,6 @@ func _pick_prey() -> void:
 	## Prédateur affamé : proie la plus proche — gibier sauvage, puis bétail,
 	## puis (enragé) les colons.
 	hunt_cd = Game.tick + 240
-	var world := Game.world
 	var prey_max: int = int(def().get("prey_max", 0))
 	var candidates: Array = []
 	for a in Game.animals:
@@ -384,7 +382,7 @@ func _hunt_step() -> void:
 					var corpse_meat: int = int(a.def().meat * 0.5)
 					if corpse_meat > 0:
 						# la viande déjà déposée par die() : en retirer la part dévorée
-						var took: int = Game.world.take_items(a.tile(), Defs.MEAT, corpse_meat)
+						var _took: int = Game.world.take_items(a.tile(), Defs.MEAT, corpse_meat)
 				else:
 					food = 100.0
 				hunt_cd = Game.tick + 1800   # repu : digère
@@ -561,7 +559,6 @@ func _wander_step() -> void:
 	if Game.tick < wander_cd:
 		return
 	var world := Game.world
-	var rng := self.rng
 	wander_cd = Game.tick + rng.randi_range(600, 3000)
 	var here := tile()
 	# bétail : rester dans l'enclos (ou y retourner), près du maître sinon
@@ -575,9 +572,9 @@ func _wander_step() -> void:
 				return
 		elif not world.pen_zones.is_empty():
 			# dehors : rentrer au bercail
-			var target := _nearest_pen_center()
-			if target != Vector2i(-1, -1) and here.distance_to(target) > 2:
-				_start_path(target)
+			var pen_target := _nearest_pen_center()
+			if pen_target != Vector2i(-1, -1) and here.distance_to(pen_target) > 2:
+				_start_path(pen_target)
 				return
 		if is_instance_valid(master) and not master.dead and master in Game.pawns and trained("obey"):
 			# obéissant : ne s'éloigne pas de son maître
@@ -590,9 +587,9 @@ func _wander_step() -> void:
 				_start_path(v)
 				return
 	# errance standard
-	var target := here + Vector2i(rng.randi_range(-5, 5), rng.randi_range(-5, 5))
-	if world.walkable(target):
-		_start_path(target)
+	var wander_target := here + Vector2i(rng.randi_range(-5, 5), rng.randi_range(-5, 5))
+	if world.walkable(wander_target):
+		_start_path(wander_target)
 
 func _pen_at(v: Vector2i) -> Rect2i:
 	## L'enclos contenant cette tuile (Rect2i vide si aucun).
@@ -604,7 +601,7 @@ func _nearest_pen_center() -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
 	for r: Rect2i in Game.world.pen_zones:
-		var c: Vector2i = r.position + r.size / 2
+		var c: Vector2i = r.position + Vector2i(floori(float(r.size.x) / 2.0), floori(float(r.size.y) / 2.0))
 		var d: float = c.distance_squared_to(tile())
 		if d < best_d:
 			best_d = d
@@ -646,9 +643,10 @@ var _r_hp := -1
 var _r_food := -1
 
 func _process(_d: float) -> void:
+	z_index = WorldView.z_for_pos_y(pos.y)
 	# flash rouge (propriété CanvasItem : aucun redraw requis)
 	modulate = Color(2.2, 0.55, 0.55) if Game.tick < flash_until else Color.WHITE
-	var sel: bool = Game.selected == self
+	var sel: bool = Game.is_selected(self)
 	if sel != _r_sel or facing != _r_facing or def_id != _r_def or baby != _r_baby \
 			or tamed != _r_tamed or hunt_flag != _r_hunt or tame_flag != _r_tame \
 			or slaughter_flag != _r_slaughter or manhunter != _r_manh \
@@ -671,22 +669,22 @@ func _draw() -> void:
 	var big: bool = float(def().hp) >= 90.0
 	var w := (22.0 if is_deer else 13.5) if def_id in ["deer", "rabbit"] else (24.0 if big else 17.0)
 	var h := (18.5 if is_deer else 12.2) if def_id in ["deer", "rabbit"] else (19.0 if big else 13.5)
-	var scale := 0.55 if baby else 1.0
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(scale, scale))
+	var sc := 0.55 if baby else 1.0
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(sc, sc))
 	draw_texture_rect(TexGen.shadow(), Rect2(-w * 0.45, -2.5, w * 0.9, 8.0), false)
 	# anneaux : chasse (rouge), sélection (or), apprivoisé (bleu acier)
-	var sel: bool = Game.selected == self
+	var sel: bool = Game.is_selected(self)
 	if tamed and not sel:
-		draw_arc(Vector2(0, -5), (10.0 if is_deer else 7.2) / scale, 0, TAU, 24,
+		draw_arc(Vector2(0, -5), (10.0 if is_deer else 7.2) / sc, 0, TAU, 24,
 			Color(0.42, 0.66, 0.92, 0.75), 1.1)
 	if hunt_flag or sel:
 		var col := Color(1.0, 0.30, 0.28, 0.92) if hunt_flag else Color(1.0, 0.86, 0.28, 0.92)
-		draw_arc(Vector2(0, -5), (10.0 if is_deer else 7.5) / scale, 0, TAU, 32, col, 1.3)
+		draw_arc(Vector2(0, -5), (10.0 if is_deer else 7.5) / sc, 0, TAU, 32, col, 1.3)
 	# bête enragée : liseré menaçant
 	if manhunter:
-		draw_arc(Vector2(0, -5), (12.0 if big else 9.5) / scale, 0, TAU, 24,
+		draw_arc(Vector2(0, -5), (12.0 if big else 9.5) / sc, 0, TAU, 24,
 			Color(0.95, 0.25, 0.20, 0.9), 1.4)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(facing * scale, scale))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(facing * sc, sc))
 	var t: Texture2D = TexGen.animal(def_id)
 	draw_texture_rect(t, Rect2(-w * 0.5, -h + 3.0, w, h), false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

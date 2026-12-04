@@ -219,7 +219,35 @@ func _ready() -> void:
 	check(t_relais > t_far + 2.0,
 		"la ventilation relaya la chaleur au loin (%.1f → %.1f)" % [t_far, t_relais])
 
-	# --- 7. Save v18 : forbidden, minifiables, étagères restaurés
+	# --- 7. Régression : un clic sur une tuile met un Vector2i dans
+	#     Game.selected — les comparaisons `selected == Object` dans les
+	#     _process des entités plantaient (Vector2i == Object invalide)
+	Game.select(Vector2i(3, 3))
+	check(not Game.is_selected(p0), "tuile sélectionnée : is_selected(colony) faux")
+	p0._r_sel = true   # valeur fausse de départ : sera corrigée par _process
+	p0._process(0.016)
+	check(p0._r_sel == false,
+		"Pawn._process tourne jusqu'au bout avec une tuile sélectionnée (pas d'erreur)")
+	var r0 := Raider.new()
+	r0.id = Game.raider_seq
+	Game.raider_seq += 1
+	r0.pos = Vector2(start.x + 2.5, start.y + 2.5)
+	r0.weapon = Defs.W_PISTOL   # arme équipée : passe par le bloc statique
+	Game.add_child(r0)
+	Game.raiders.append(r0)
+	r0._r_sel = true
+	r0._process(0.016)
+	check(r0._r_sel == false, "Raider._process sans erreur avec tuile sélectionnée")
+	var a0 := Game.spawn_animal("deer", start + Vector2i(-5, -5))
+	a0._r_sel = true
+	a0._process(0.016)
+	check(a0._r_sel == false, "Animal._process sans erreur avec tuile sélectionnée")
+	Game.select(p0)
+	check(Game.is_selected(p0), "colon sélectionné : is_selected vrai")
+	Game.deselect()
+	check(not Game.is_selected(p0), "après désélection : is_selected faux")
+
+	# --- 8. Save v18 : forbidden, minifiables, étagères restaurés
 	check(SaveLoad.VERSION == 18, "version de sauvegarde 18")
 	check(SaveLoad.save_game("user://test_qol_v18.save", "QoL v18"), "save v18 écrite")
 	check(SaveLoad.load_game("user://test_qol_v18.save"), "save v18 rechargée")

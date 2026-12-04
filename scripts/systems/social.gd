@@ -100,39 +100,39 @@ func _update_tags() -> void:
 	## rupture. Chaque transition ajoute une pensée aux deux colons.
 	for k in relations:
 		var rel: Dictionary = relations[k]
-		var tags: Dictionary = rel.tags
+		var rel_tags: Dictionary = rel.tags
 		var ids: PackedStringArray = k.split("_")
 		var a := _pawn_by_id(int(ids[0]))
 		var b := _pawn_by_id(int(ids[1]))
 		if a == null or b == null or a.dead or b.dead:
 			continue
 		# amitié
-		if not tags.get("friend", false) and rel.opinion >= FRIEND_AT:
-			tags["friend"] = true
+		if not rel_tags.get("friend", false) and rel.opinion >= FRIEND_AT:
+			rel_tags["friend"] = true
 			a.add_thought("friendship", 1.5)
 			b.add_thought("friendship", 1.5)
-		elif tags.get("friend", false) and rel.opinion < FRIEND_AT - 15.0:
-			tags.erase("friend")
+		elif rel_tags.get("friend", false) and rel.opinion < FRIEND_AT - 15.0:
+			rel_tags.erase("friend")
 		# rivalité
-		if not tags.get("rival", false) and rel.opinion <= RIVAL_AT:
-			tags["rival"] = true
+		if not rel_tags.get("rival", false) and rel.opinion <= RIVAL_AT:
+			rel_tags["rival"] = true
 			a.add_thought("rivalry", 1.5)
 			b.add_thought("rivalry", 1.5)
-		elif tags.get("rival", false) and rel.opinion > RIVAL_AT + 15.0:
-			tags.erase("rival")
+		elif rel_tags.get("rival", false) and rel.opinion > RIVAL_AT + 15.0:
+			rel_tags.erase("rival")
 		# amour (flirt récent + opinion haute, tous deux libres)
-		if not tags.get("lover", false) and not tags.get("married", false) \
-				and tags.get("flirt_recent", false) and rel.opinion >= LOVER_AT \
+		if not rel_tags.get("lover", false) and not rel_tags.get("married", false) \
+				and rel_tags.get("flirt_recent", false) and rel.opinion >= LOVER_AT \
 				and not _engaged(a) and not _engaged(b):
-			tags["lover"] = true
-			tags.erase("flirt_recent")
+			rel_tags["lover"] = true
+			rel_tags.erase("flirt_recent")
 			a.add_thought("love", 2.0)
 			b.add_thought("love", 2.0)
 		# mariage
-		if tags.get("lover", false) and not tags.get("married", false) \
+		if rel_tags.get("lover", false) and not rel_tags.get("married", false) \
 				and rel.opinion >= MARRY_AT:
-			tags["married"] = true
-			tags.erase("lover")
+			rel_tags["married"] = true
+			rel_tags.erase("lover")
 			a.add_thought("married", 3.0)
 			b.add_thought("married", 3.0)
 			Game.spawn_float_text(a.pos * Defs.TILE + Vector2(0, -26),
@@ -140,9 +140,9 @@ func _update_tags() -> void:
 			Game.spawn_float_text(b.pos * Defs.TILE + Vector2(0, -26),
 				"Mariés !", Color(1.0, 0.72, 0.82))
 		# rupture
-		if tags.get("lover", false) and rel.opinion <= BREAKUP_AT:
-			tags.erase("lover")
-			tags["ex"] = true
+		if rel_tags.get("lover", false) and rel.opinion <= BREAKUP_AT:
+			rel_tags.erase("lover")
+			rel_tags["ex"] = true
 			a.add_thought("broke_up", 1.5)
 			b.add_thought("broke_up", 1.5)
 
@@ -164,8 +164,8 @@ func on_death(p: Pawn) -> void:
 		var other := _pawn_by_id(int(ids[0]) if int(ids[1]) == p.id else int(ids[1]))
 		if other == null or other.dead:
 			continue
-		var tags: Dictionary = relations[k].tags
-		if tags.get("married", false) or tags.get("lover", false):
+		var rel_tags: Dictionary = relations[k].tags
+		if rel_tags.get("married", false) or rel_tags.get("lover", false):
 			other.add_thought("grieved_spouse", 3.0)
 		elif relations[k].opinion > 25.0:
 			other.add_thought("grieved", 2.5)

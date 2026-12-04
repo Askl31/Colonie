@@ -15,7 +15,6 @@ const C_MUTED := Color(0.66, 0.64, 0.59)
 var _selected_id := -1
 var _saved_speed := 1
 var _compose_pawns := {}      # pawn -> CheckBox
-var _map_area := Rect2()
 var _blink := 0.0
 
 var info_box: VBoxContainer
@@ -150,9 +149,9 @@ func _on_map_input(event: InputEvent) -> void:
 
 func _usable_area(ctrl: Control) -> Rect2:
 	## Zone de dessin de la carte (marge de 20 px, carrée).
-	var size := ctrl.size
-	var side := minf(size.x, size.y) - 40.0
-	return Rect2(Vector2((size.x - side) * 0.5, (size.y - side) * 0.5),
+	var ctrl_size := ctrl.size
+	var side := minf(ctrl_size.x, ctrl_size.y) - 40.0
+	return Rect2(Vector2((ctrl_size.x - side) * 0.5, (ctrl_size.y - side) * 0.5),
 		Vector2(side, side))
 
 func site_screen_pos(s: Dictionary) -> Vector2:

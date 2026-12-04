@@ -16,7 +16,7 @@ func setup(storyteller_id: String) -> void:
 	effects.clear()
 	# premier événement après quelques jours (grâce pour s'installer)
 	var gap: Array = Defs.STORYTELLERS[storyteller].event_gap
-	next_tick = maxi(1, int(gap[0])) * Defs.TICKS_PER_DAY / 2
+	next_tick = floori(float(maxi(1, int(gap[0])) * Defs.TICKS_PER_DAY) / 2.0)
 
 func is_active(id: String) -> bool:
 	return effects.get(id, -1) > Game.tick

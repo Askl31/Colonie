@@ -11,7 +11,7 @@ var age := 0.0
 func _init(c := Vector2.ZERO, r := 32.0) -> void:
 	center = c
 	radius = r
-	z_index = 26
+	z_index = WorldView.Z_OVERLAY_EXPLOSION
 
 func _ready() -> void:
 	## Flash piloté par un Tween (Godot 4) : plus de _process.

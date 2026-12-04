@@ -197,7 +197,7 @@ func send_caravan(sid: int, members: Array, pack_animals: Array = []) -> bool:
 		datas.append(SaveLoad.pawn_data(p))
 		p.leave_map()
 		Game.pawns.erase(p)
-		if Game.selected == p:
+		if Game.is_selected(p):
 			Game.deselect()
 		p.queue_free()
 	# la charge ralentit la route : arrivée décalée au prorata

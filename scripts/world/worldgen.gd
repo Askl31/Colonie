@@ -14,7 +14,7 @@ static func generate(world: GWorld, rng: RandomNumberGenerator, biome := Defs.BI
 	_ruins(world, rng)
 	_complex_structures(world, rng)
 
-static func _elevation(world: GWorld, _rng: RandomNumberGenerator) -> void:
+static func _elevation(_world: GWorld, _rng: RandomNumberGenerator) -> void:
 	pass  # l'altitude est utilisée indirectement via les bruits ci-dessous
 
 static func _noise(seed_i: int, freq: float, octaves := 4) -> FastNoiseLite:
@@ -150,7 +150,7 @@ static func _has_space(world: GWorld, v: Vector2i) -> bool:
 
 static func _start_clearing(world: GWorld, rng: RandomNumberGenerator) -> void:
 	## Zone de départ dégagée : chercher une zone de terre libre d'environ 12x12.
-	var best := Vector2i(world.w / 2, world.h / 2)
+	var best := Vector2i(floori(float(world.w) / 2.0), floori(float(world.h) / 2.0))
 	for attempt in 60:
 		var cx := rng.randi_range(20, world.w - 20)
 		var cy := rng.randi_range(20, world.h - 20)
@@ -253,7 +253,7 @@ static func _complex_structures(world: GWorld, rng: RandomNumberGenerator) -> vo
 	for attempt in 100:
 		var ox := srng.randi_range(12, world.w - cw - 12)
 		var oy := srng.randi_range(12, world.h - ch - 12)
-		var center := Vector2i(ox + cw / 2, oy + ch / 2)
+		var center := Vector2i(ox + floori(float(cw) / 2.0), oy + floori(float(ch) / 2.0))
 		if center.distance_to(world.cam_start) < 28.0:
 			continue
 		var ok := true

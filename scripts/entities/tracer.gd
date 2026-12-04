@@ -16,7 +16,7 @@ func _init(f := Vector2.ZERO, t := Vector2.ZERO, c := Color(1.0, 0.93, 0.55)) ->
 	color = c
 
 func _ready() -> void:
-	z_index = 25
+	z_index = WorldView.Z_OVERLAY_TRACER
 	born = Game.tick
 
 func _process(_d: float) -> void:

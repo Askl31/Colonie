@@ -4,6 +4,22 @@ extends Node2D
 ## bâtiments auto-raccordés, plantes HD animées par le vent, feux, braises, zones, désignations.
 
 const TILE_F := float(Defs.TILE)
+const Z_BASE := 100
+const Z_OVERLAY_DESIG := 3100
+const Z_OVERLAY_ITEMS := 3110
+const Z_OVERLAY_POWER := 3120
+const Z_OVERLAY_TOOL := 3130
+const Z_OVERLAY_TRACER := 3200
+const Z_OVERLAY_EXPLOSION := 3210
+const Z_OVERLAY_FX := 3220
+const Z_OVERLAY_SMOKE := 3230
+const Z_OVERLAY_FLOAT := 3500
+
+static func z_for_row(row_y: int, sub: int = 0) -> int:
+	return Z_BASE + clampi(row_y, 0, 190) * 16 + sub
+
+static func z_for_pos_y(pos_y: float, sub: int = 2) -> int:
+	return Z_BASE + clampi(roundi(pos_y * TILE_F) + sub, 0, 3040)
 
 var terrain_sprite: Sprite2D
 var terrain_img: Image
@@ -24,6 +40,7 @@ var items_layer: Overlay
 var fx_layer: Overlay
 var power_layer: Overlay
 var smoke_layer: Overlay
+var tool_layer: Overlay
 var vignette_layer: CanvasLayer
 var labels_layer: CanvasLayer
 var labels_ctrl: LabelsOverlay
@@ -38,6 +55,7 @@ shader_type canvas_item;
 
 uniform sampler2D terrain_data : filter_nearest, repeat_disable;
 uniform vec2 map_size = vec2(150.0, 150.0);
+uniform int biome_id = 0;
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -75,48 +93,67 @@ int read_terrain(vec2 cell) {
 
 vec3 biome_color(int id, vec2 wp, float n1, float n2, float time) {
 	if (id == 0) {
-		// Terre : brun chaleureux nuancé d'humus et d'herbe sèche
-		vec3 base = vec3(0.41, 0.33, 0.23);
-		vec3 moss = vec3(0.36, 0.37, 0.22);
-		vec3 dark = vec3(0.33, 0.26, 0.18);
-		vec3 c = mix(base, dark, smoothstep(0.35, 0.75, n1));
-		c = mix(c, moss, smoothstep(0.55, 0.85, n2) * 0.45);
-		float grain = (noise2(wp * 14.0) - 0.5) * 0.05;
-		return c + vec3(grain);
+		// Terre : humus brun et plaques d'herbe vivantes modulées par biome
+		vec3 base = vec3(0.42, 0.34, 0.23);
+		vec3 moss = vec3(0.35, 0.42, 0.21);
+		vec3 dark = vec3(0.34, 0.27, 0.18);
+		if (biome_id == 1) { // désert
+			base = vec3(0.56, 0.45, 0.30);
+			moss = vec3(0.49, 0.42, 0.26);
+			dark = vec3(0.46, 0.36, 0.23);
+		} else if (biome_id == 2) { // brousse aride
+			base = vec3(0.48, 0.39, 0.25);
+			moss = vec3(0.43, 0.42, 0.23);
+			dark = vec3(0.39, 0.31, 0.19);
+		} else if (biome_id == 3) { // jungle
+			base = vec3(0.36, 0.34, 0.21);
+			moss = vec3(0.28, 0.43, 0.19);
+			dark = vec3(0.28, 0.24, 0.15);
+		} else if (biome_id == 4) { // toundra
+			base = vec3(0.40, 0.39, 0.34);
+			moss = vec3(0.46, 0.50, 0.43);
+			dark = vec3(0.32, 0.31, 0.28);
+		}
+		vec3 c = mix(base, dark, smoothstep(0.34, 0.76, n1));
+		float meadow = smoothstep(0.46, 0.78, n2);
+		c = mix(c, moss, meadow * 0.52);
+		float tuft = (noise2(wp * 15.0) - 0.5) * 0.055;
+		float micro = (noise2(wp * 32.0) - 0.5) * 0.025;
+		return c + vec3(tuft + micro);
 	} else if (id == 1) {
 		// Terre riche : limon sombre fertile
-		vec3 base = vec3(0.30, 0.23, 0.15);
-		vec3 rich = vec3(0.24, 0.19, 0.12);
+		vec3 base = vec3(0.28, 0.21, 0.13);
+		vec3 rich = vec3(0.21, 0.16, 0.10);
 		vec3 c = mix(base, rich, smoothstep(0.3, 0.75, n1));
-		float grain = (noise2(wp * 16.0) - 0.5) * 0.045;
+		float grain = (noise2(wp * 18.0) - 0.5) * 0.05;
 		return c + vec3(grain);
 	} else if (id == 2) {
 		// Sable : dunes dorées douces
-		vec3 base = vec3(0.79, 0.72, 0.52);
-		vec3 light = vec3(0.86, 0.80, 0.60);
+		vec3 base = vec3(0.79, 0.71, 0.51);
+		vec3 light = vec3(0.87, 0.80, 0.59);
 		float ripple = sin(wp.x * 3.8 + wp.y * 2.2 + n1 * 4.5) * 0.5 + 0.5;
-		vec3 c = mix(base, light, ripple * 0.42 + n2 * 0.25);
-		float glint = smoothstep(0.92, 0.99, noise2(wp * 18.0)) * 0.08;
+		vec3 c = mix(base, light, ripple * 0.42 + n2 * 0.24);
+		float glint = smoothstep(0.92, 0.99, noise2(wp * 18.0)) * 0.07;
 		return c + vec3(glint);
 	} else if (id == 3) {
-		// Gravier : cailloux gris-beige multi-tons
-		vec3 base = vec3(0.52, 0.49, 0.44);
-		float peb = noise2(wp * 9.5);
-		float micro = noise2(wp * 22.0);
-		vec3 c = mix(base * 0.86, base * 1.15, smoothstep(0.35, 0.72, peb));
-		c += vec3((micro - 0.5) * 0.07);
+		// Gravier : cailloux nets et éclats de roche
+		vec3 base = vec3(0.50, 0.47, 0.42);
+		float cell = abs(noise2(wp * 11.5) - 0.5) * 2.0;
+		float peb = noise2(wp * 24.0);
+		vec3 c = mix(base * 0.82, base * 1.18, smoothstep(0.20, 0.65, cell));
+		c += vec3((peb - 0.5) * 0.11);
 		return c;
 	} else if (id == 4) {
 		// Marais : tourbe olive et flaques sombres
-		vec3 peat = vec3(0.30, 0.33, 0.21);
-		vec3 puddle = vec3(0.18, 0.26, 0.34);
-		float pool = smoothstep(0.56, 0.72, n1);
+		vec3 peat = vec3(0.29, 0.33, 0.20);
+		vec3 puddle = vec3(0.17, 0.25, 0.33);
+		float pool = smoothstep(0.55, 0.71, n1);
 		float shimmer = sin(wp.x * 5.0 + time * 1.4) * 0.015 * pool;
 		return mix(peat, puddle, pool) + vec3(shimmer);
 	} else {
 		// Eau : profondeur, caustiques animées
-		vec3 deep = vec3(0.16, 0.29, 0.43);
-		vec3 mid = vec3(0.22, 0.39, 0.55);
+		vec3 deep = vec3(0.14, 0.27, 0.41);
+		vec3 mid = vec3(0.21, 0.38, 0.54);
 		float wv1 = fbm(wp * 1.3 + vec2(time * 0.22, -time * 0.14));
 		float wv2 = fbm(wp * 2.1 - vec2(time * 0.16, time * 0.20));
 		float wave = wv1 * 0.55 + wv2 * 0.45;
@@ -130,7 +167,7 @@ void fragment() {
 	vec2 tp = UV * map_size;
 	// Déformation organique des frontières entre tuiles
 	vec2 warp = vec2(fbm(tp * 0.85 + vec2(3.1, 7.4)), fbm(tp * 0.85 + vec2(11.7, 2.3))) - 0.5;
-	vec2 wtp = tp + warp * 0.68;
+	vec2 wtp = tp + warp * 0.62;
 
 	vec2 fp = wtp - vec2(0.5);
 	vec2 i0 = floor(fp);
@@ -160,13 +197,10 @@ void fragment() {
 	float water_w = mix(mix(w00, w10, u.x), mix(w01, w11, u.x), u.y);
 
 	if (water_w > 0.02 && water_w < 0.98) {
-		// Eau peu profonde près de la berge
 		float shallow = smoothstep(0.95, 0.45, water_w) * step(0.45, water_w);
 		col = mix(col, vec3(0.34, 0.56, 0.66), shallow * 0.42);
-		// Berge humide côté terre
 		float wet_bank = smoothstep(0.05, 0.46, water_w) * (1.0 - step(0.47, water_w));
 		col = mix(col, col * 0.76, wet_bank * 0.65);
-		// Écume animée sur la ligne de flottaison
 		float pulse = sin(TIME * 2.2 + n2 * 6.0) * 0.04;
 		float foam = exp(-pow((water_w - (0.49 + pulse)) / 0.065, 2.0));
 		col = mix(col, vec3(0.84, 0.91, 0.95), foam * 0.55);
@@ -187,7 +221,8 @@ void vertex() {
 	vec2 world_origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
 	float phase = world_origin.x * 0.09 + world_origin.y * 0.07;
 	float sway = sin(TIME * 1.65 + phase) * 2.4 + cos(TIME * 2.9 + phase * 1.7) * 0.8;
-	VERTEX.x += sway * (1.0 - UV.y);
+	float h = clamp((0.88 - UV.y) / 0.88, 0.0, 1.0);
+	VERTEX.x += sway * pow(h, 1.35);
 }
 """
 
@@ -212,33 +247,39 @@ func _ready() -> void:
 	desig_layer = Overlay.new()
 	desig_layer.mode = 1
 	desig_layer.view = self
-	desig_layer.z_index = 9
+	desig_layer.z_index = Z_OVERLAY_DESIG
 	add_child(desig_layer)
 
 	items_layer = Overlay.new()
 	items_layer.mode = 3
 	items_layer.view = self
-	items_layer.z_index = 12
+	items_layer.z_index = Z_OVERLAY_ITEMS
 	add_child(items_layer)
 
 	fx_layer = Overlay.new()
 	fx_layer.mode = 2
 	fx_layer.view = self
-	fx_layer.z_index = 28
+	fx_layer.z_index = Z_OVERLAY_FX
 	add_child(fx_layer)
 
 	power_layer = Overlay.new()
 	power_layer.mode = 4
 	power_layer.view = self
-	power_layer.z_index = 13
+	power_layer.z_index = Z_OVERLAY_POWER
 	power_layer.visible = false
 	add_child(power_layer)
 
 	smoke_layer = Overlay.new()
 	smoke_layer.mode = 5
 	smoke_layer.view = self
-	smoke_layer.z_index = 30
+	smoke_layer.z_index = Z_OVERLAY_SMOKE
 	add_child(smoke_layer)
+
+	tool_layer = Overlay.new()
+	tool_layer.mode = 6
+	tool_layer.view = self
+	tool_layer.z_index = Z_OVERLAY_TOOL
+	add_child(tool_layer)
 
 	_build_vignette()
 	_build_labels_layer()
@@ -297,6 +338,13 @@ func _rebuild_all() -> void:
 	terrain_tex = ImageTexture.create_from_image(terrain_img)
 	terrain_mat.set_shader_parameter("terrain_data", terrain_tex)
 	terrain_mat.set_shader_parameter("map_size", Vector2(w.w, w.h))
+	var b_idx := 0
+	match Game.biome:
+		Defs.BIOME_DESERT: b_idx = 1
+		Defs.BIOME_ARID: b_idx = 2
+		Defs.BIOME_JUNGLE: b_idx = 3
+		Defs.BIOME_TUNDRA: b_idx = 4
+	terrain_mat.set_shader_parameter("biome_id", b_idx)
 
 	terrain_sprite = Sprite2D.new()
 	terrain_sprite.centered = false
@@ -356,7 +404,7 @@ func _process(d: float) -> void:
 	if Game.tick % 30 == 0:
 		_sync_lamp_lights(darkness)
 	var t_sec := Time.get_ticks_msec() * 0.001
-	var fi := int(Game.tick / 5) % 8
+	var fi := floori(float(Game.tick) / 5.0) % 8
 	for idx in fires:
 		var f: Dictionary = fires[idx]
 		f.flame.texture = TexGen.flame_frame(fi)
@@ -387,9 +435,10 @@ func _process(d: float) -> void:
 			e.pos += e.vel * d
 			e.vel.x += sin(t_sec * 5.0 + float(i)) * 8.0 * d
 	fx_layer.queue_redraw()
+	if tool_layer != null:
+		tool_layer.queue_redraw()
 	if labels_ctrl != null:
 		labels_ctrl.queue_redraw()
-	queue_redraw()
 
 static func day_factor() -> float:
 	## 1.0 = plein jour, 0.0 = nuit profonde.
@@ -450,12 +499,13 @@ func _sync_tile(idx: int) -> void:
 	var px := Vector2(v.x * Defs.TILE, v.y * Defs.TILE)
 	var center := px + Vector2(8, 8)
 
-	# Sol construit (vague 11) : sous les plantes et les bâtiments
+	# Sol construit (vague 11) : sous les ombres, plantes et bâtiments
 	var fl: int = w.floor_at(v)
 	if fl >= 0:
 		var fs := Sprite2D.new()
 		fs.centered = false
-		fs.texture = TexGen.floor(fl, absi(idx * 2654435761) % 4)
+		fs.texture = TexGen.floor_hd(fl, absi(idx * 2654435761) % 4)
+		fs.scale = Vector2(TILE_F / 48.0, TILE_F / 48.0)
 		fs.position = px
 		fs.z_index = 1
 		add_child(fs)
@@ -472,7 +522,7 @@ func _sync_tile(idx: int) -> void:
 		var variant := 0
 		if kind == "crop":
 			stage = clampi(int(p.growth * 4.0), 0, 4)
-		elif kind == "grass":
+		elif kind == "grass" or kind == "tree":
 			variant = hsh % 5
 		else:
 			variant = hsh % 3
@@ -488,8 +538,8 @@ func _sync_tile(idx: int) -> void:
 			var sc := 0.34
 			s.scale = Vector2(sc, sc)
 			s.position = center + Vector2(-tw * sc / 2.0 + ox, -th * sc + 11.0 + oy)
-			s.modulate.a = 0.90
-			s.z_index = 2
+			s.modulate.a = 0.88
+			s.z_index = 5
 		elif kind == "tree" or kind == "bush":
 			var grow_sc := 0.55 + 0.45 * p.growth
 			var base_sc := 0.36 if kind == "tree" else 0.34
@@ -498,25 +548,29 @@ func _sync_tile(idx: int) -> void:
 			var sh := Sprite2D.new()
 			sh.centered = false
 			sh.texture = TexGen.shadow()
-			sh.modulate = Color(1, 1, 1, 0.72)
-			var sh_w := 18.0 * grow_sc
-			var sh_h := 10.0 * grow_sc
+			sh.modulate = Color(1, 1, 1, 0.75)
+			var sh_w := (22.0 if kind == "tree" else 16.0) * grow_sc
+			var sh_h := (11.0 if kind == "tree" else 8.5) * grow_sc
 			sh.scale = Vector2(sh_w / 48.0, sh_h / 32.0)
-			sh.position = center + Vector2(-sh_w * 0.48 + ox, 3.0 + oy - sh_h * 0.4)
-			sh.z_index = 1
+			sh.position = center + Vector2(-sh_w * 0.44 + ox + 1.5, (4.5 if kind == "tree" else 3.0) + oy - sh_h * 0.45)
+			sh.z_index = 4
 			add_child(sh)
 			sprites.append(sh)
 
 			s.scale = Vector2(sc, sc)
-			s.position = center + Vector2(-tw * sc / 2.0 + ox, -th * sc + 14.0 + oy)
-			s.z_index = 5 if kind == "tree" else 3
 			if kind == "tree":
+				# Ancrage du tronc (y=78/88) au cœur de sa tuile pour une superposition juste
+				s.position = center + Vector2(-tw * sc / 2.0 + ox, -78.0 * sc + 5.0 + oy)
+				s.z_index = z_for_row(v.y, 15)
 				s.material = tree_sway_mat
+			else:
+				s.position = center + Vector2(-tw * sc / 2.0 + ox, -th * sc + 13.0 + oy)
+				s.z_index = z_for_row(v.y, 4)
 		else:
 			var sc := 0.33
 			s.scale = Vector2(sc, sc)
 			s.position = center + Vector2(-tw * sc / 2.0 + ox * 0.4, -th * sc + 13.0 + oy * 0.4)
-			s.z_index = 4
+			s.z_index = z_for_row(v.y, 3 if stage >= 2 else 1)
 			if kind == "crop" and stage >= 2:
 				s.material = tree_sway_mat
 		add_child(s)
@@ -528,10 +582,30 @@ func _sync_tile(idx: int) -> void:
 		var s := Sprite2D.new()
 		s.centered = false
 		var mask := _wall_mask(w, v, b.def_id)
-		s.texture = TexGen.building(b.def_id, b.blueprint, mask)
+		var b_var := absi(idx * 2654435761) % 4
+		s.texture = TexGen.building(b.def_id, b.blueprint, mask, b_var)
 		s.scale = Vector2(TILE_F / 48.0, TILE_F / 48.0)
 		s.position = px
-		s.z_index = 6
+		var blocks := bool(b.def().get("blocks", false))
+		if b.def_id == Defs.B_BRIDGE:
+			s.z_index = 1
+		elif b.def_id == Defs.B_CABLE or b.def_id.begins_with("ied_"):
+			s.z_index = 3
+		elif b.def_id == Defs.B_SHELF:
+			s.z_index = z_for_row(v.y, 4)
+		elif blocks:
+			s.z_index = z_for_row(v.y, 13)
+			if not b.blueprint and b.def_id in [Defs.ROCK, Defs.ORE_STEEL, Defs.B_WALL_WOOD, Defs.B_WALL_STONE] and (mask & 4) == 0:
+				var csh := Sprite2D.new()
+				csh.centered = false
+				csh.texture = TexGen.cliff_shadow()
+				csh.scale = Vector2(TILE_F / 48.0, 0.34)
+				csh.position = px + Vector2(0.0, TILE_F - 1.5)
+				csh.z_index = 4
+				add_child(csh)
+				sprites.append(csh)
+		else:
+			s.z_index = z_for_row(v.y, 2)
 		if b.def().get("door", false) and b.locked:
 			s.modulate = Color(1.0, 0.72, 0.48)
 		add_child(s)
@@ -541,7 +615,7 @@ func _sync_tile(idx: int) -> void:
 			flame.centered = false
 			flame.scale = Vector2(14.0 / 36.0, 18.0 / 48.0)
 			flame.position = px + Vector2(1.0, -9.0)
-			flame.z_index = 7
+			flame.z_index = z_for_row(v.y, 4)
 			flame.texture = TexGen.flame_frame(0)
 			add_child(flame)
 			var light := PointLight2D.new()
@@ -560,21 +634,21 @@ func _sync_tile(idx: int) -> void:
 		vs.texture = TexGen.vapor()
 		vs.scale = Vector2(0.6, 0.6)
 		vs.position = center + Vector2(-14.0, -26.0)
-		vs.z_index = 3
+		vs.z_index = z_for_row(v.y, 14)
 		vs.modulate = Color(1, 1, 1, 0.75)
 		add_child(vs)
 		sprites.append(vs)
 		vapors[idx] = vs
 
-	# Filon profond révélé (vague 12) : pastille du minerai à côté de la roche
+	# Filon profond révélé (vague 12) : pastille du minerai sur la roche
 	var dp: Dictionary = w.deep.get(idx, {})
 	if not dp.is_empty() and dp.get("revealed", false):
 		var ds := Sprite2D.new()
 		ds.centered = false
 		ds.texture = TexGen.item(dp.id)
 		ds.scale = Vector2(10.0 / 44.0, 10.0 / 44.0)
-		ds.position = px + Vector2(2.0, 34.0)
-		ds.z_index = 7
+		ds.position = px + Vector2(3.0, 3.0)
+		ds.z_index = z_for_row(v.y, 14)
 		add_child(ds)
 		sprites.append(ds)
 
@@ -584,7 +658,7 @@ func _sync_tile(idx: int) -> void:
 		flame.centered = false
 		flame.scale = Vector2(20.0 / 36.0, 26.0 / 48.0)
 		flame.position = px + Vector2(-2.0, -8.0)
-		flame.z_index = 7
+		flame.z_index = z_for_row(v.y, 5)
 		flame.texture = TexGen.flame_frame(0)
 		add_child(flame)
 		var light := PointLight2D.new()
@@ -596,23 +670,40 @@ func _sync_tile(idx: int) -> void:
 		add_child(light)
 		fires[idx] = {"flame": flame, "light": light, "pos": center}
 
-	# Objets au sol (2 piles max affichées)
+	# Objets au sol (2 piles max) ou sur étagère (3 piles max au-dessus de l'étagère)
 	var stacks: Array = w.items.get(idx, [])
+	var on_shelf := b != null and not b.blueprint and b.def_id == Defs.B_SHELF
+	var max_shown := 3 if on_shelf else 2
 	var shown := 0
 	for st in stacks:
-		if shown >= 2:
+		if shown >= max_shown:
 			break
 		var s := Sprite2D.new()
 		s.centered = false
 		s.texture = TexGen.item(st.id, st.quality)
-		var sc := 12.0 / 44.0
-		s.scale = Vector2(sc, sc)
+		if on_shelf:
+			var sc := 10.0 / 44.0
+			s.scale = Vector2(sc, sc)
+			s.position = px + Vector2(1.0 + shown * 4.2, 2.5 + (shown % 2) * 3.5)
+			s.z_index = z_for_row(v.y, 5)
+		else:
+			var ish := Sprite2D.new()
+			ish.centered = false
+			ish.texture = TexGen.shadow()
+			ish.scale = Vector2(12.0 / 48.0, 6.0 / 32.0)
+			ish.position = px + Vector2(2.0 + shown * 1.8, 10.5 + shown * 1.2)
+			ish.modulate = Color(1, 1, 1, 0.55)
+			ish.z_index = 4
+			add_child(ish)
+			sprites.append(ish)
+			var sc := 13.0 / 44.0
+			s.scale = Vector2(sc, sc)
+			s.position = px + Vector2(1.5 + shown * 1.8, 1.5 + shown * 1.2)
+			s.z_index = z_for_row(v.y, 1)
 		if st.is_perishable() and st.rot < Defs.TICKS_PER_DAY:
 			s.modulate = Color(0.75, 0.88, 0.58)
 		if st.forbidden:
 			s.modulate = Color(0.95, 0.45, 0.45)   # vague 15 : interdit
-		s.position = px + Vector2(2.0 + shown * 2.0, 2.0 + shown * 2.0)
-		s.z_index = 4
 		add_child(s)
 		sprites.append(s)
 		shown += 1
@@ -623,8 +714,9 @@ func _sync_tile(idx: int) -> void:
 		var fs2 := Sprite2D.new()
 		fs2.centered = false
 		fs2.texture = TexGen.filth(flt.type, absi(idx * 40503) % 3)
+		fs2.scale = Vector2(TILE_F / 48.0, TILE_F / 48.0)
 		fs2.position = px
-		fs2.z_index = 2
+		fs2.z_index = 3
 		add_child(fs2)
 		sprites.append(fs2)
 
@@ -811,7 +903,7 @@ func _draw_fx(c: Node2D) -> void:
 		var col := Color(1.0, 0.82 - t * 0.45, 0.25, (1.0 - t) * 0.85)
 		c.draw_circle(e.pos, 1.1 * (1.0 - t * 0.5), col)
 
-func _draw() -> void:
+func _draw_tool(c: Node2D) -> void:
 	if tool.is_empty() or Game.world == null:
 		return
 	var mt := mouse_tile()
@@ -819,7 +911,7 @@ func _draw() -> void:
 		var valid := _tool_tile_valid(mt)
 		var tex := TexGen.building(tool.def_id, true, _wall_mask(Game.world, mt, tool.def_id))
 		var col := Color(1, 1, 1, 0.88) if valid else Color(1, 0.35, 0.35, 0.78)
-		draw_texture_rect(tex, Rect2(mt * Defs.TILE, Vector2(Defs.TILE, Defs.TILE)), false, col)
+		c.draw_texture_rect(tex, Rect2(mt * Defs.TILE, Vector2(Defs.TILE, Defs.TILE)), false, col)
 	if drag_start != Vector2i(-1, -1):
 		var rect := Rect2i(drag_start, mt - drag_start).abs().intersection(
 				Rect2i(0, 0, Game.world.w, Game.world.h))
@@ -842,8 +934,8 @@ func _draw() -> void:
 			"cancel":
 				col = Color(1.0, 0.32, 0.30, 0.22)
 				border = Color(1.0, 0.45, 0.42, 0.9)
-		draw_rect(r, col)
-		draw_rect(r, border, false, 1.3)
+		c.draw_rect(r, col)
+		c.draw_rect(r, border, false, 1.3)
 
 func mouse_tile() -> Vector2i:
 	return (get_global_mouse_position() / float(Defs.TILE)).floor()
@@ -882,6 +974,8 @@ class Overlay:
 				view._draw_power(self)
 			5:
 				view._draw_smoke(self)
+			6:
+				view._draw_tool(self)
 
 func _draw_screen_labels(c: Control) -> void:
 	## Dessine prénoms des colons et quantités d'objets en pixels écran 1:1 (netteté parfaite à tout zoom).
@@ -923,7 +1017,7 @@ func _draw_screen_labels(c: Control) -> void:
 	for p: Pawn in Game.pawns:
 		if p.dead:
 			continue
-		var sel: bool = Game.selected == p
+		var sel: bool = Game.is_selected(p)
 		if not Game.show_names and not sel:
 			continue
 		var sp := xform * (p.pos * Defs.TILE + Vector2(0.0, 5.0))
@@ -958,7 +1052,7 @@ func _draw_screen_labels(c: Control) -> void:
 	for a: Animal in Game.animals:
 		if a.dead:
 			continue
-		var sel_a: bool = Game.selected == a
+		var sel_a: bool = Game.is_selected(a)
 		if not a.manhunter and not (a.tamed and (sel_a or (Game.show_names and zoom_x >= 1.1))):
 			continue
 		var sp := xform * (a.pos * Defs.TILE + Vector2(0.0, 4.0))
@@ -1040,7 +1134,6 @@ class WeatherFX:
 		if Game.world == null:
 			return
 		var w := _weather()
-		var wd: Dictionary = Defs.WEATHERS.get(w, {})
 		var vs := size
 		# éclair d'orage : flash blanc bref
 		if w == "storm" and Game.weather_sys.lightning_flash >= 0 \

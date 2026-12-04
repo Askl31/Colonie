@@ -54,13 +54,13 @@ func idx(x: int, y: int) -> int:
 func idx_of(v: Vector2i) -> int:
 	return v.y * w + v.x
 
-static func xy_of(idx: int, w: int) -> Vector2i:
+static func xy_of(tile_idx: int, map_w: int) -> Vector2i:
 	## Indice plat -> coordonnées de grille (division entière explicite :
 	## float() d'abord pour éviter le warning INTEGER_DIVISION).
-	return Vector2i(idx % w, floori(float(idx) / float(w)))
+	return Vector2i(tile_idx % map_w, floori(float(tile_idx) / float(map_w)))
 
-func xy(idx: int) -> Vector2i:
-	return GWorld.xy_of(idx, w)
+func xy(tile_idx: int) -> Vector2i:
+	return GWorld.xy_of(tile_idx, w)
 
 func in_bounds(v: Vector2i) -> bool:
 	return v.x >= 0 and v.y >= 0 and v.x < w and v.y < h
@@ -159,11 +159,11 @@ func remove_building(v: Vector2i) -> void:
 func recompute_shelter() -> void:
 	shelter_dirty = false
 	shelter.fill(0)
-	for idx in buildings:
-		var b: Building = buildings[idx]
+	for tile_idx in buildings:
+		var b: Building = buildings[tile_idx]
 		if b.blueprint or b.natural or not b.def().blocks:
 			continue
-		var v := xy(idx)
+		var v := xy(tile_idx)
 		for dy in range(-2, 3):
 			for dx in range(-2, 3):
 				var n := v + Vector2i(dx, dy)
@@ -259,8 +259,8 @@ func take_items(v: Vector2i, item_id: String, count: int) -> int:
 
 func total_item(item_id: String) -> int:
 	var total := 0
-	for idx in items:
-		for s in items[idx]:
+	for tile_idx in items:
+		for s in items[tile_idx]:
 			if s.id == item_id:
 				total += s.n
 	return total
@@ -268,13 +268,13 @@ func total_item(item_id: String) -> int:
 func find_item_stacks(item_id: String) -> Array[Dictionary]:
 	## Toutes les tuiles contenant un item donné (avec leur pile max).
 	var out: Array[Dictionary] = []
-	for idx in items:
+	for tile_idx in items:
 		var n := 0
-		for s in items[idx]:
+		for s in items[tile_idx]:
 			if s.id == item_id:
 				n += s.n
 		if n > 0:
-			out.append({"tile": xy(idx), "n": n})
+			out.append({"tile": xy(tile_idx), "n": n})
 	return out
 
 # ---------------------------------------------------------------- allow/forbid (vague 15)
@@ -312,10 +312,10 @@ func tick_items() -> void:
 	## Péremption : chaque pile périssable vieillit ; à échéance elle devient
 	## de la nourriture avariée (même quantité). Appelé toutes les 60 ticks.
 	## Vague 5 : une tuile réfrigérée (frigo alimenté) vieillit 10× moins vite.
-	for idx in items:
-		var stacks: Array = items[idx]
+	for tile_idx in items:
+		var stacks: Array = items[tile_idx]
 		var changed := false
-		var step := 6 if refrigerated[idx] > 0 else 60
+		var step := 6 if refrigerated[tile_idx] > 0 else 60
 		for i in stacks.size():
 			var s: ItemStack = stacks[i]
 			if s.is_perishable() and s.tick_rot(step):
@@ -325,7 +325,7 @@ func tick_items() -> void:
 				stacks[i] = rotten
 				changed = true
 		if changed:
-			dirty[idx] = true
+			dirty[tile_idx] = true
 
 # ------------------------------------------------------------- circulation
 
@@ -580,8 +580,8 @@ func recompute_rooms() -> void:
 				tail += 1
 		if touches_edge:
 			# extérieur : id négatif (jamais retraité, room_at l'ignore)
-			for idx in r.tiles:
-				room_map[idx] = -rid
+			for tile_idx in r.tiles:
+				room_map[tile_idx] = -rid
 			continue
 		r.role = room_roles.get(r.anchor, "none")
 		r.refresh(self)
@@ -607,9 +607,9 @@ func room_at(v: Vector2i) -> Room:
 	if rid <= 0 or not rooms.has(rid):
 		return null
 	var r: Room = rooms[rid]
-	if Game.tick - r._cache_tick >= 600:
+	if Game.tick - r.cache_tick >= 600:
 		r.refresh(self)
-		r._cache_tick = Game.tick
+		r.cache_tick = Game.tick
 	return r
 
 func set_room_role(r: Room, role: String) -> void:
@@ -659,13 +659,13 @@ func reveal_deep_near(center: Vector2i, radius: int) -> int:
 	## Révèle les filons cachés autour d'un scanner géologique. Renvoie le
 	## nombre de filons nouvellement révélés.
 	var n := 0
-	for idx in deep:
-		var d: Dictionary = deep[idx]
+	for tile_idx in deep:
+		var d: Dictionary = deep[tile_idx]
 		if d.get("revealed", false):
 			continue
-		if xy(idx).distance_to(center) <= float(radius):
+		if xy(tile_idx).distance_to(center) <= float(radius):
 			d["revealed"] = true
-			dirty[idx] = true
+			dirty[tile_idx] = true
 			n += 1
 	return n
 
@@ -854,7 +854,7 @@ func damage_building(v: Vector2i, dmg: float) -> bool:
 	var b: Building = buildings.get(idx_of(v))
 	if b == null or b.blueprint:
 		return false
-	b.hp -= dmg
+	b.hp = int(float(b.hp) - dmg)
 	dirty[idx_of(v)] = true
 	if b.hp <= 0.0:
 		if not b.natural:

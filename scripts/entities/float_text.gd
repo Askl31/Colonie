@@ -12,7 +12,7 @@ const LIFE := 1.0
 func _init(t := "", c := Color.WHITE) -> void:
 	text = t
 	color = c
-	z_index = 40
+	z_index = WorldView.Z_OVERLAY_FLOAT
 
 func _ready() -> void:
 	## Montée + fondu pilotés par un Tween (Godot 4) : plus de _process.

@@ -27,7 +27,7 @@ var wander_cd := 0
 signal despawned(visitor)
 
 func _ready() -> void:
-	z_index = 17
+	z_index = WorldView.z_for_pos_y(pos.y)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var fc: Color = Defs.FACTIONS[faction].c
 	shirt = Color(fc.r, fc.g, fc.b, 1.0).lightened(0.15)
@@ -150,7 +150,8 @@ var _r_hair_style := -1
 
 func _process(_d: float) -> void:
 	position = pos * Defs.TILE
-	var sel: bool = Game.selected == self
+	z_index = WorldView.z_for_pos_y(pos.y)
+	var sel: bool = Game.is_selected(self)
 	var leaving: bool = state == "leave"
 	if sel != _r_sel or leaving != _r_leave or facing != _r_facing \
 			or roundi(food * 0.2) != _r_food or shirt != _r_shirt or skin != _r_skin \
@@ -167,7 +168,7 @@ func _process(_d: float) -> void:
 
 func _draw() -> void:
 	draw_texture_rect(TexGen.shadow(), Rect2(-8.5, -2.5, 17.0, 9.5), false)
-	if Game.selected == self:
+	if Game.is_selected(self):
 		draw_arc(Vector2(0, -5), 10.5, 0, TAU, 28, Color(1.0, 0.82, 0.25, 0.9), 1.4)
 	if state != "leave":
 		# marque de invitado : chevron de faction au-dessus

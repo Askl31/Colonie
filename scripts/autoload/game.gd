@@ -7,6 +7,7 @@ signal selection_changed
 signal stats_changed
 signal raid_changed
 signal draft_changed
+@warning_ignore("unused_signal")
 signal quest_changed
 signal history_logged(entry)
 signal toast_requested(text)
@@ -14,7 +15,7 @@ signal lesson_unlocked(lesson)
 
 const SPEED_MULT := [0.0, 1.0, 3.0, 6.0]
 const PAWN_COUNT := 4
-const STATS_SAMPLE_TICKS := Defs.TICKS_PER_DAY / 4   # courbe stats : un point toutes les 6 h
+const STATS_SAMPLE_TICKS := floori(float(Defs.TICKS_PER_DAY) / 4.0)   # courbe stats : un point toutes les 6 h
 
 var world: GWorld = null
 var jobs: JobBoard = null
@@ -507,22 +508,20 @@ func _animals_slow_tick() -> void:
 
 func _manhunter_pack() -> void:
 	## 2-3 loups ou ours enragés fondent sur la colonie.
-	var world := self.world
-	if world == null:
+	var w := self.world
+	if w == null:
 		return
 	var kinds := ["wolf", "wolf", "wolf", "bear"]
 	var pack: Array[Animal] = []
-	var size := 0
-	if world != null:
-		size = clampi(2 + day() / 12, 2, 4)
+	var size := clampi(2 + floori(float(day()) / 12.0), 2, 4)
 	for i in size:
 		# un point d'entrée à 14-20 tuiles du camp
 		var v := Vector2i(-1, -1)
 		for attempt in 50:
 			var ang := rng_event.randf() * TAU
 			var dist := rng_event.randi_range(14, 20)
-			var c := world.cam_start + Vector2i(roundi(cos(ang) * dist), roundi(sin(ang) * dist))
-			if world.in_bounds(c) and world.walkable(c):
+			var c := w.cam_start + Vector2i(roundi(cos(ang) * dist), roundi(sin(ang) * dist))
+			if w.in_bounds(c) and w.walkable(c):
 				v = c
 				break
 		if v == Vector2i(-1, -1):
@@ -586,7 +585,7 @@ func sim_tick_for(n: int) -> void:
 func _on_pawn_died(p: Pawn) -> void:
 	pawns.erase(p)
 	selected_pawns.erase(p)
-	if selected == p:
+	if is_selected(p):
 		selected = selected_pawns[0] if not selected_pawns.is_empty() else null
 		selection_changed.emit()
 	if social != null:
@@ -664,7 +663,7 @@ func start_raid(force_size := -1, raid_type := "") -> void:
 		r.role = rtype if rtype != "drop_pods" else "melee"
 		if rtype == "snipers":
 			r.weapon = sniper_weapons[rng_event.randi() % sniper_weapons.size()]
-		elif rtype == "sappers" and i < maxi(1, size / 2):
+		elif rtype == "sappers" and i < maxi(1, floori(float(size) / 2.0)):
 			r.explosives = 2
 		elif rtype == "siege":
 			r.siege_until = tick + 2 * Defs.TICKS_PER_DAY
@@ -755,7 +754,7 @@ func trigger_ancient_danger(t: Vector2i) -> void:
 
 func _on_raider_died(r: Raider) -> void:
 	raiders.erase(r)
-	if selected == r:
+	if is_selected(r):
 		selected = null
 		selection_changed.emit()
 	r.queue_free()
@@ -809,20 +808,20 @@ func spawn_event_animal(def_id: String, tamed := false) -> Animal:
 
 # ---------------------------------------------------------------- bords de carte
 
-func edge_spot(rng: RandomNumberGenerator) -> Vector2i:
+func edge_spot(edge_rng: RandomNumberGenerator) -> Vector2i:
 	## Un point d'entrée franchissable sur un bord de la carte.
 	for i in 40:
-		var side := rng.randi() % 4
-		var v := Vector2i(rng.randi_range(8, world.w - 9), rng.randi_range(8, world.h - 9))
+		var side := edge_rng.randi() % 4
+		var v := Vector2i(edge_rng.randi_range(8, world.w - 9), edge_rng.randi_range(8, world.h - 9))
 		match side:
 			0:
-				v.y = rng.randi_range(3, 8)
+				v.y = edge_rng.randi_range(3, 8)
 			1:
-				v.y = world.h - rng.randi_range(4, 9)
+				v.y = world.h - edge_rng.randi_range(4, 9)
 			2:
-				v.x = rng.randi_range(3, 8)
+				v.x = edge_rng.randi_range(3, 8)
 			3:
-				v.x = world.w - rng.randi_range(4, 9)
+				v.x = world.w - edge_rng.randi_range(4, 9)
 		if world.walkable(v):
 			return v
 	return Vector2i(-1, -1)
@@ -884,7 +883,7 @@ func spawn_caravan() -> void:
 
 func _on_caravan_despawned(c: Caravan) -> void:
 	caravans.erase(c)
-	if selected == c:
+	if is_selected(c):
 		selected = null
 		selection_changed.emit()
 	c.queue_free()
@@ -1021,7 +1020,7 @@ func spawn_allies(count: int) -> void:
 
 func _on_ally_gone(a: Raider) -> void:
 	allies.erase(a)
-	if selected == a:
+	if is_selected(a):
 		selected = null
 		selection_changed.emit()
 	a.queue_free()
@@ -1029,7 +1028,7 @@ func _on_ally_gone(a: Raider) -> void:
 
 func _on_visitor_despawned(v: Visitor) -> void:
 	visitors.erase(v)
-	if selected == v:
+	if is_selected(v):
 		selected = null
 		selection_changed.emit()
 	# la quête d'hospitalité garde la trace du départ
@@ -1167,7 +1166,7 @@ func recruit_prisoner(r: Raider, recruiter: Pawn = null) -> bool:
 	p.pawn_died.connect(_on_pawn_died)
 	add_child(p)
 	pawns.append(p)
-	var was_selected: bool = selected == r
+	var was_selected: bool = is_selected(r)
 	r.die(false)
 	if was_selected:
 		select(p)
@@ -1246,7 +1245,7 @@ func spawn_explosion(center_px: Vector2, radius_px := 32.0) -> void:
 
 func _on_animal_died(a: Animal) -> void:
 	animals.erase(a)
-	if selected == a:
+	if is_selected(a):
 		selected = null
 		selection_changed.emit()
 	a.queue_free()
@@ -1276,6 +1275,12 @@ func deselect() -> void:
 	selected_pawns.clear()
 	selection_changed.emit()
 
+func is_selected(obj) -> bool:
+	## Comparaison sûre avec `selected` : quand le joueur a cliqué sur une
+	## tuile, `selected` est un Vector2i et « Vector2i == Object » plante
+	## en GDScript (erreur runtime). `null` reste comparable à tout.
+	return selected is Object and selected == obj
+
 # ---------------------------------------------------------------- temps
 
 func hour() -> float:
@@ -1286,7 +1291,7 @@ func day() -> int:
 
 ## Quadrimestre de l'année (0..3) : 4 saisons de 15 jours.
 func quarter() -> int:
-	return clampi((day() - 1) / Defs.DAYS_PER_SEASON, 0, 3)
+	return clampi(floori(float(day() - 1) / float(Defs.DAYS_PER_SEASON)), 0, 3)
 
 ## Saison courante : 0 = printemps, 1 = été, 2 = automne, 3 = hiver.
 func season() -> int:
@@ -1392,7 +1397,6 @@ func _temp_spots() -> Array[Dictionary]:
 func _climate_tick() -> void:
 	if world.shelter_dirty:
 		world.recompute_shelter()
-	var amb := ambient_temp()
 	for p in pawns:
 		if p.dead:
 			continue

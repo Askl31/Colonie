@@ -10,7 +10,7 @@ var anchor := 0            # plus petit index de tuile : clé stable du rôle
 var tiles: Array[int] = []   # indices plats des tuiles de la salle
 var role := "none"
 
-var _cache_tick := -1000000
+var cache_tick := -1000000
 var _size := 0
 var _cleanliness := 1.0
 var _wealth := 0.0

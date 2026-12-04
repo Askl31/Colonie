@@ -70,19 +70,30 @@ static func _aa_ellipse(im: Image, cx: float, cy: float, rx: float, ry: float, c
 				_blend_px(im, x, y, Color(c.r, c.g, c.b, c.a * cov))
 
 static func _aa_rrect(im: Image, x: float, y: float, w: float, h: float, rad: float, c: Color) -> void:
-	var r := minf(rad, minf(w, h) * 0.5)
+	_aa_rrect_corners(im, x, y, w, h, rad, rad, rad, rad, c)
+
+static func _aa_rrect_corners(im: Image, x: float, y: float, w: float, h: float,
+		r_nw: float, r_ne: float, r_sw: float, r_se: float, c: Color) -> void:
+	var max_r := minf(w, h) * 0.5
+	var rn := minf(r_nw, max_r)
+	var re := minf(r_ne, max_r)
+	var rs := minf(r_sw, max_r)
+	var rse := minf(r_se, max_r)
 	var cx := x + w * 0.5
 	var cy := y + h * 0.5
-	var bx := w * 0.5 - r
-	var by := h * 0.5 - r
 	var x0 := maxi(0, int(floor(x - 1.5)))
 	var x1 := mini(im.get_width() - 1, int(ceil(x + w + 1.5)))
 	var y0 := maxi(0, int(floor(y - 1.5)))
 	var y1 := mini(im.get_height() - 1, int(ceil(y + h + 1.5)))
 	for py in range(y0, y1 + 1):
+		var fy := py + 0.5
 		for px in range(x0, x1 + 1):
-			var qx := absf(px + 0.5 - cx) - bx
-			var qy := absf(py + 0.5 - cy) - by
+			var fx := px + 0.5
+			var r := rn if (fx < cx and fy < cy) else (re if (fx >= cx and fy < cy) else (rs if (fx < cx and fy >= cy) else rse))
+			var bx := w * 0.5 - r
+			var by := h * 0.5 - r
+			var qx := absf(fx - cx) - bx
+			var qy := absf(fy - cy) - by
 			var d := Vector2(maxf(qx, 0.0), maxf(qy, 0.0)).length() + minf(maxf(qx, qy), 0.0) - r
 			var cov := clampf(0.5 - d, 0.0, 1.0)
 			if cov > 0.0:
@@ -216,68 +227,116 @@ static func terrain(id: int, variant: int) -> Texture2D:
 # ================================================================ PLANTES
 
 static func plant(def_id: String, stage: int = 4, variant: int = 0) -> Texture2D:
-	var key := "p_hd_%s_%d_%d" % [def_id, stage, variant]
+	var key := "p_hd2_%s_%d_%d" % [def_id, stage, variant]
 	if _cache.has(key):
 		return _cache[key]
 	var im: Image
 	var rng := _rng(key)
 	match def_id:
 		Defs.P_OAK, Defs.P_BIRCH:
-			im = _img(64, 84)
+			im = _img(68, 88)
 			var is_oak := def_id == Defs.P_OAK
-			var lean := (variant % 3 - 1) * 2.5
-			var bark := Color("#5b3d24") if is_oak else Color("#dfd8ca")
-			var bark_d := bark.darkened(0.28)
-			var bark_l := bark.lightened(0.14)
-			var leaf := Color("#3e6e2b") if is_oak else Color("#639441")
-			var leaf_d := leaf.darkened(0.28)
+			var v5 := posmod(variant, 5)
+			var lean := (v5 - 2) * 1.9
+			var cx := 34.0 + lean
+			var hue_shift := (v5 - 2) * 0.014
+			var bark := Color("#5c3d24") if is_oak else Color("#e5dfd2")
+			var bark_d := bark.darkened(0.30)
+			var bark_l := bark.lightened(0.15)
+			var base_leaf := Color("#3d6d29") if is_oak else Color("#669842")
+			var leaf := Color.from_hsv(
+				clampf(base_leaf.h + hue_shift, 0.0, 1.0),
+				clampf(base_leaf.s + (0.04 if v5 % 2 == 0 else -0.03), 0.0, 1.0),
+				clampf(base_leaf.v + (0.03 if v5 == 1 else -0.02), 0.0, 1.0)
+			)
+			var leaf_deep := leaf.darkened(0.36)
+			var leaf_d := leaf.darkened(0.22)
 			var leaf_m := leaf
-			var leaf_l := leaf.lightened(0.22)
-			var leaf_hi := leaf.lightened(0.36)
+			var leaf_l := leaf.lightened(0.18)
+			var leaf_hi := leaf.lightened(0.32)
 
-			# Racines & tronc organique
-			_aa_capsule(im, Vector2(28, 76), Vector2(32 + lean * 0.4, 62), 3.6, bark_d)
-			_aa_capsule(im, Vector2(36, 76), Vector2(32 + lean * 0.4, 62), 3.4, bark_d)
-			_aa_capsule(im, Vector2(32, 74), Vector2(32 + lean, 34), 4.8 if is_oak else 3.6, bark)
-			_aa_capsule(im, Vector2(30.5, 72), Vector2(30.5 + lean, 36), 1.8 if is_oak else 1.4, bark_l)
+			# Racines ancrées et tronc organique
+			_aa_capsule(im, Vector2(29.0, 79.0), Vector2(33.5 + lean * 0.35, 65.0), 3.6 if is_oak else 2.8, bark_d)
+			_aa_capsule(im, Vector2(39.0, 79.0), Vector2(34.5 + lean * 0.35, 65.0), 3.4 if is_oak else 2.6, bark_d)
+			_aa_capsule(im, Vector2(34.0, 78.0), Vector2(cx, 36.0), 5.0 if is_oak else 3.6, bark_d)
+			_aa_capsule(im, Vector2(33.6, 77.0), Vector2(cx - 0.4, 36.0), 4.2 if is_oak else 3.0, bark)
+			_aa_capsule(im, Vector2(32.0, 74.0), Vector2(cx - 1.6, 39.0), 1.6 if is_oak else 1.2, bark_l)
 			# Branches sous la canopée
-			_aa_capsule(im, Vector2(32 + lean * 0.8, 44), Vector2(21 + lean, 32), 2.0, bark_d)
-			_aa_capsule(im, Vector2(32 + lean * 0.8, 42), Vector2(43 + lean, 31), 2.0, bark_d)
+			_aa_capsule(im, Vector2(34.0 + lean * 0.75, 47.0), Vector2(cx - 12.0, 34.0), 2.1 if is_oak else 1.6, bark_d)
+			_aa_capsule(im, Vector2(34.0 + lean * 0.75, 45.0), Vector2(cx + 12.0, 33.0), 2.1 if is_oak else 1.6, bark_d)
 			if not is_oak:
-				for i in 8:
+				for i in 9:
 					var by := 42.0 + i * 3.8
-					var bx := 32.0 + lean * (1.0 - (by - 34.0) / 40.0)
-					_aa_capsule(im, Vector2(bx - 2.4, by), Vector2(bx + 1.2, by + 0.5), 0.7, Color("#3a3933"))
+					var bx := lerpf(34.0, cx, clampf(1.0 - (by - 36.0) / 42.0, 0.0, 1.0))
+					var w_mark := 2.2 if i % 2 == 0 else 1.6
+					_aa_capsule(im, Vector2(bx - w_mark, by), Vector2(bx + 1.1, by + 0.4), 0.68, Color("#373630"))
 
-			# Houppier multi-couches façon RimWorld (ombre profonde -> corps -> lumière -> touches)
-			var cx := 32.0 + lean
-			var blobs := [
-				[cx - 10, 32, 13.0], [cx + 11, 31, 12.5], [cx, 25, 16.5],
-				[cx - 14, 24, 11.5], [cx + 13, 23, 11.5], [cx - 4, 16, 13.5], [cx + 6, 17, 12.5],
-			]
+			# Houppier multi-couches varié selon la variante
+			var blobs := []
+			if is_oak:
+				match v5:
+					0:
+						blobs = [[cx - 12, 34, 13.0], [cx + 11, 33, 12.5], [cx, 27, 16.5],
+							[cx - 15, 25, 11.5], [cx + 14, 24, 11.5], [cx - 4, 16, 13.5], [cx + 7, 17, 12.0]]
+					1:
+						blobs = [[cx - 11, 35, 12.0], [cx + 12, 34, 13.0], [cx - 1, 25, 17.0],
+							[cx - 16, 26, 11.0], [cx + 14, 22, 12.0], [cx + 2, 13, 13.0], [cx - 8, 17, 11.0]]
+					2:
+						blobs = [[cx - 14, 32, 12.5], [cx + 9, 34, 12.0], [cx - 2, 26, 16.0],
+							[cx - 13, 21, 12.0], [cx + 13, 25, 11.5], [cx - 5, 14, 12.5], [cx + 6, 16, 11.5]]
+					3:
+						blobs = [[cx - 10, 34, 12.5], [cx + 13, 32, 12.5], [cx + 1, 27, 16.0],
+							[cx - 14, 24, 12.0], [cx + 15, 23, 11.0], [cx - 6, 16, 12.5], [cx + 6, 15, 12.5]]
+					_:
+						blobs = [[cx - 12, 33, 13.5], [cx + 10, 33, 13.0], [cx, 25, 16.5],
+							[cx - 15, 23, 11.0], [cx + 13, 24, 11.0], [cx - 2, 13, 12.5]]
+			else:
+				# Bouleau : houppier plus élancé et aérien
+				match v5:
+					0:
+						blobs = [[cx - 9, 34, 10.5], [cx + 10, 33, 10.5], [cx, 25, 14.0],
+							[cx - 12, 23, 10.0], [cx + 11, 22, 9.8], [cx - 2, 13, 11.5], [cx + 5, 15, 9.5]]
+					1:
+						blobs = [[cx - 10, 35, 10.0], [cx + 9, 34, 10.5], [cx, 26, 13.5],
+							[cx - 11, 22, 10.5], [cx + 12, 24, 9.5], [cx + 1, 12, 11.0], [cx - 6, 15, 9.5]]
+					2:
+						blobs = [[cx - 11, 33, 10.5], [cx + 8, 34, 10.0], [cx - 1, 24, 14.0],
+							[cx - 11, 20, 9.8], [cx + 11, 22, 10.0], [cx - 3, 12, 10.8]]
+					3:
+						blobs = [[cx - 8, 35, 10.0], [cx + 11, 33, 10.5], [cx + 1, 25, 13.8],
+							[cx - 12, 24, 10.0], [cx + 11, 20, 10.2], [cx + 2, 12, 11.2], [cx - 5, 16, 9.2]]
+					_:
+						blobs = [[cx - 10, 33, 10.8], [cx + 9, 32, 10.5], [cx, 24, 14.2],
+							[cx - 11, 21, 9.6], [cx + 11, 21, 9.6], [cx, 12, 11.0]]
+
+			# 1) Sous-ombre profonde du feuillage
 			for b in blobs:
-				_aa_circle(im, b[0], b[1] + 2.5, b[2], leaf_d)
+				_aa_circle(im, b[0] + 0.8, b[1] + 2.8, b[2], leaf_deep)
+			# 2) Ombre médiane
 			for b in blobs:
-				_aa_circle(im, b[0] - 0.8, b[1], b[2] * 0.88, leaf_m)
-			# Touffes éclairées haut-gauche
-			_aa_circle(im, cx - 10, 21, 9.5, leaf_l)
-			_aa_circle(im, cx + 1, 15, 10.5, leaf_l)
-			_aa_circle(im, cx + 10, 20, 7.8, leaf_l)
-			_aa_circle(im, cx - 3, 12, 6.2, leaf_hi)
-			_aa_circle(im, cx - 11, 18, 4.6, leaf_hi)
-			# Texture feuillage discrète
-			for i in 22:
-				var fx := cx + rng.randf_range(-17.0, 17.0)
-				var fy := 23.0 + rng.randf_range(-12.0, 12.0)
-				_aa_circle(im, fx, fy, rng.randf_range(1.4, 2.6),
-						leaf_hi if fy < 21 else leaf_d)
-			_aa_outline(im, Color(0.11, 0.08, 0.05, 0.88), 1.3)
+				_aa_circle(im, b[0], b[1] + 1.1, b[2] * 0.94, leaf_d)
+			# 3) Corps feuillu
+			for b in blobs:
+				_aa_circle(im, b[0] - 0.7, b[1] - 0.3, b[2] * 0.85, leaf_m)
+			# 4) Touffes éclairées haut-gauche
+			for b in blobs:
+				if b[1] < 29.0:
+					_aa_circle(im, b[0] - 2.2, b[1] - 2.2, b[2] * 0.62, leaf_l)
+			_aa_circle(im, cx - 4.0, 12.5, 6.2 if is_oak else 5.2, leaf_hi)
+			_aa_circle(im, cx - 10.5, 19.0, 4.6 if is_oak else 3.8, leaf_hi)
+			# 5) Texture de feuilles discrète
+			for i in 24:
+				var fx := cx + rng.randf_range(-16.0, 16.0)
+				var fy := 24.0 + rng.randf_range(-13.0, 11.0)
+				_aa_circle(im, fx, fy, rng.randf_range(1.2, 2.3),
+						leaf_hi if (fy < 22.0 and fx < cx + 4.0) else leaf_d)
+			_aa_outline(im, Color(0.09, 0.08, 0.05, 0.70), 1.1)
 
 		Defs.P_BERRY:
 			im = _img(48, 40)
-			var d := Color("#2c4f1d")
-			var m := Color("#3f6f2b")
-			var l := Color("#558b3c")
+			var d := Color("#2a4d1b")
+			var m := Color("#3d6d29")
+			var l := Color("#58903e")
 			_aa_ellipse(im, 24, 26, 17.5, 10.5, d)
 			_aa_circle(im, 14, 22, 8.5, d)
 			_aa_circle(im, 34, 22, 8.5, d)
@@ -294,7 +353,7 @@ static func plant(def_id: String, stage: int = 4, variant: int = 0) -> Texture2D
 				_aa_circle(im, bx, by, 2.3, Color("#a82838"))
 				_aa_circle(im, bx - 0.5, by - 0.5, 1.5, Color("#db4252"))
 				_aa_circle(im, bx - 0.9, by - 0.9, 0.65, Color(1, 0.9, 0.92, 0.85))
-			_aa_outline(im, Color(0.10, 0.11, 0.06, 0.85), 1.2)
+			_aa_outline(im, Color(0.10, 0.11, 0.06, 0.68), 1.0)
 
 		Defs.P_HEAL:
 			im = _img(44, 44)
@@ -401,13 +460,14 @@ static func plant(def_id: String, stage: int = 4, variant: int = 0) -> Texture2D
 
 # ================================================================ BÂTIMENTS
 
-static func building(def_id: String, blueprint := false, mask := 0) -> Texture2D:
+static func building(def_id: String, blueprint := false, mask := 0, variant := 0) -> Texture2D:
 	## mask : bitmask 4-voisins (N=1, E=2, S=4, W=8) pour raccorder murs et roches.
-	var key := "b_hd_%s_%d_%d" % [def_id, int(blueprint), mask]
+	var v_mod := posmod(variant, 4) if def_id in [Defs.ROCK, Defs.ORE_STEEL, Defs.B_WALL_WOOD, Defs.B_WALL_STONE] else 0
+	var key := "b_hd2_%s_%d_%d_%d" % [def_id, int(blueprint), mask, v_mod]
 	if _cache.has(key):
 		return _cache[key]
 	var im := _img(48, 48)
-	var rng := _rng("b_" + def_id + "_" + str(mask))
+	var rng := _rng("b2_" + def_id + "_" + str(mask) + "_" + str(v_mod))
 	var has_n := (mask & 1) != 0
 	var has_e := (mask & 2) != 0
 	var has_s := (mask & 4) != 0
@@ -416,100 +476,142 @@ static func building(def_id: String, blueprint := false, mask := 0) -> Texture2D
 	match def_id:
 		Defs.ROCK, Defs.ORE_STEEL:
 			var is_ore := def_id == Defs.ORE_STEEL
-			var base := Color("#6a6b65") if not is_ore else Color("#66707a")
-			var dark := base.darkened(0.32)
+			var base := Color("#696861") if not is_ore else Color("#5e6770")
+			var dark := base.darkened(0.30)
 			var mid := base
-			var light := base.lightened(0.18)
-			# Emprise connectée selon les voisins
-			var x0 := 0.0 if has_w else 3.0
-			var x1 := 48.0 if has_e else 45.0
-			var y0 := 0.0 if has_n else 3.0
-			var y1 := 48.0 if has_s else 45.0
-			var rad := 0.0 if (has_n and has_e and has_s and has_w) else 7.0
+			var light := base.lightened(0.16)
+			var rim_hi := base.lightened(0.28)
+			# Emprise connectée sans couture : arrondi uniquement aux vrais coins convexes
+			var x0 := 0.0 if has_w else 2.5
+			var x1 := 48.0 if has_e else 45.5
+			var y0 := 0.0 if has_n else 2.5
+			var y1 := 48.0 if has_s else 45.5
+			var r_nw := 8.5 if (not has_n and not has_w) else 0.0
+			var r_ne := 8.5 if (not has_n and not has_e) else 0.0
+			var r_sw := 8.5 if (not has_s and not has_w) else 0.0
+			var r_se := 8.5 if (not has_s and not has_e) else 0.0
+			_aa_rrect_corners(im, x0, y0, x1 - x0, y1 - y0, r_nw, r_ne, r_sw, r_se, dark)
+			var in_x0 := x0 + (0.0 if has_w else 1.8)
+			var in_y0 := y0 + (0.0 if has_n else 1.8)
+			var in_x1 := x1 - (0.0 if has_e else 1.8)
+			var in_y1 := y1 - (0.0 if has_s else 5.8)
+			_aa_rrect_corners(im, in_x0, in_y0, maxf(1.0, in_x1 - in_x0), maxf(1.0, in_y1 - in_y0),
+					maxf(0.0, r_nw - 1.8), maxf(0.0, r_ne - 1.8),
+					maxf(0.0, r_sw - 1.8), maxf(0.0, r_se - 1.8), mid)
+			# Plans rocheux doux et fissures intérieures (aucune couture aux bords)
+			for i in 5:
+				var cx := rng.randf_range(maxf(x0 + 7.0, 10.0), minf(x1 - 7.0, 38.0))
+				var cy := rng.randf_range(maxf(y0 + 7.0, 10.0), minf(y1 - (9.0 if not has_s else 7.0), 38.0))
+				var fac_c := light if i % 2 == 0 else mid.darkened(0.12)
+				fac_c.a = 0.28
+				_aa_ellipse(im, cx, cy, rng.randf_range(4.5, 8.5), rng.randf_range(2.8, 5.2), fac_c)
+			# Falaise sud continue (volume 2.5D quand le bord sud est exposé)
 			if not has_s:
-				# Ombre portée de falaise au pied
-				_aa_rrect(im, x0 + 1, y1 - 4, x1 - x0 - 2, 7.0, 4.0, Color(0, 0, 0, 0.35))
-			_aa_rrect(im, x0, y0, x1 - x0, y1 - y0, rad, dark)
-			_aa_rrect(im, x0 + (0.0 if has_w else 2.0), y0 + (0.0 if has_n else 2.0),
-					x1 - x0 - (0.0 if has_w else 2.0) - (0.0 if has_e else 2.0),
-					y1 - y0 - (0.0 if has_n else 2.0) - (0.0 if has_s else 5.0),
-					maxf(0.0, rad - 2.0), mid)
-			# Facettes rocheuses organiques
-			for i in 9:
-				var cx := rng.randf_range(x0 + 5, x1 - 5)
-				var cy := rng.randf_range(y0 + 5, y1 - 7)
-				_aa_ellipse(im, cx, cy, rng.randf_range(4.0, 8.5), rng.randf_range(3.0, 6.0),
-						_jitter(light if i % 2 == 0 else dark, rng, 0.12))
-			# Arête éclairée en haut
+				var cliff_h := 6.5
+				_aa_rrect_corners(im, x0 + (0.0 if has_w else 1.0), y1 - cliff_h,
+						x1 - x0 - (0.0 if has_w else 1.0) - (0.0 if has_e else 1.0),
+						cliff_h, 0.0, 0.0, 4.5 if not has_w else 0.0, 4.5 if not has_e else 0.0,
+						dark.darkened(0.12))
+				for sx in range(int(x0) + 6, int(x1) - 4, 8):
+					var jx := float(sx) + rng.randf_range(-1.2, 1.2)
+					_aa_capsule(im, Vector2(jx, y1 - cliff_h + 1.0), Vector2(jx + 0.4, y1 - 1.5),
+							0.65, dark.darkened(0.30))
+				_aa_capsule(im, Vector2(x0 + (0.0 if has_w else 3.0), y1 - cliff_h),
+						Vector2(x1 - (0.0 if has_e else 3.0), y1 - cliff_h),
+						0.9, light.darkened(0.06))
+			# Crête nord éclairée continue
 			if not has_n:
-				_aa_capsule(im, Vector2(x0 + 4, y0 + 3), Vector2(x1 - 4, y0 + 3), 1.5, light.lightened(0.14))
-			# Fissures
-			for i in 3:
-				var p0 := Vector2(rng.randf_range(8, 36), rng.randf_range(8, 36))
-				var p1 := p0 + Vector2(rng.randf_range(-10, 10), rng.randf_range(-6, 8))
-				_aa_capsule(im, p0, p1, 0.65, dark.darkened(0.25))
+				_aa_capsule(im, Vector2(x0 + (0.0 if has_w else 4.0), y0 + 2.4),
+						Vector2(x1 - (0.0 if has_e else 4.0), y0 + 2.4), 1.3, rim_hi)
+			if not has_w:
+				_aa_capsule(im, Vector2(x0 + 2.4, y0 + (0.0 if has_n else 4.0)),
+						Vector2(x0 + 2.4, y1 - (0.0 if has_s else 6.0)), 1.0, light)
+			# Fissures minérales fines (intérieures)
+			for i in (3 if (has_n and has_e and has_s and has_w) else 2):
+				var p0 := Vector2(rng.randf_range(9, 36), rng.randf_range(9, 34))
+				var p1 := p0 + Vector2(rng.randf_range(-8, 8), rng.randf_range(-4, 5))
+				_aa_capsule(im, p0, p1, 0.55, Color(dark.r, dark.g, dark.b, 0.50))
+				_aa_capsule(im, p0 + Vector2(-0.5, -0.7), p1 + Vector2(-0.5, -0.7), 0.35, Color(rim_hi.r, rim_hi.g, rim_hi.b, 0.25))
 			if is_ore:
-				# Filons métalliques brillants
-				for i in 5:
-					var p0 := Vector2(rng.randf_range(9, 34), rng.randf_range(9, 34))
-					var p1 := p0 + Vector2(rng.randf_range(5, 11), rng.randf_range(-4, 5))
-					_aa_capsule(im, p0, p1, 2.0, Color("#495562"))
-					_aa_capsule(im, p0, p1, 1.3, Color("#a8b9c9"))
-					_aa_capsule(im, p0, p0.lerp(p1, 0.65), 0.7, Color("#e4eef6"))
+				# Filons métalliques brillants bien lisibles
+				for i in 4:
+					var p0 := Vector2(rng.randf_range(10, 32), rng.randf_range(10, 30))
+					var p1 := p0 + Vector2(rng.randf_range(5, 11), rng.randf_range(-4, 4))
+					_aa_capsule(im, p0, p1, 2.3, Color("#3b4652"))
+					_aa_capsule(im, p0, p1, 1.4, Color("#9cb0c4"))
+					_aa_capsule(im, p0, p0.lerp(p1, 0.65), 0.75, Color("#e8f2fa"))
 			if not (has_n and has_e and has_s and has_w):
-				_aa_outline(im, Color(0.10, 0.09, 0.08, 0.85), 1.2)
+				_aa_outline(im, Color(0.09, 0.08, 0.07, 0.76), 1.1)
 
 		Defs.B_WALL_WOOD:
-			var wood := Color("#8c6234")
-			var wood_d := Color("#5d3e1d")
-			var wood_l := Color("#b3844e")
-			var x0 := 0.0 if has_w else 5.0
-			var x1 := 48.0 if has_e else 43.0
-			var y0 := 0.0 if has_n else 5.0
-			var y1 := 48.0 if has_s else 43.0
-			if not has_s:
-				_aa_rrect(im, x0 + 1, y1 - 2, x1 - x0 - 2, 6.0, 2.0, Color(0, 0, 0, 0.32))
-			_aa_rrect(im, x0, y0, x1 - x0, y1 - y0, 3.0, wood_d)
-			_aa_rrect(im, x0 + (0.0 if has_w else 2.5), y0 + (0.0 if has_n else 2.5),
-					x1 - x0 - (0.0 if has_w else 2.5) - (0.0 if has_e else 2.5),
-					y1 - y0 - (0.0 if has_n else 2.5) - (0.0 if has_s else 3.5),
-					2.0, wood)
-			# Planches & chanfreins
+			var wood := Color("#8e6435")
+			var wood_d := Color("#5c3d1c")
+			var wood_l := Color("#b88952")
+			var x0 := 0.0 if has_w else 4.5
+			var x1 := 48.0 if has_e else 43.5
+			var y0 := 0.0 if has_n else 4.5
+			var y1 := 48.0 if has_s else 43.5
+			var r_nw := 2.5 if (not has_n and not has_w) else 0.0
+			var r_ne := 2.5 if (not has_n and not has_e) else 0.0
+			var r_sw := 2.5 if (not has_s and not has_w) else 0.0
+			var r_se := 2.5 if (not has_s and not has_e) else 0.0
+			_aa_rrect_corners(im, x0, y0, x1 - x0, y1 - y0, r_nw, r_ne, r_sw, r_se, wood_d)
+			_aa_rrect_corners(im, x0 + (0.0 if has_w else 2.2), y0 + (0.0 if has_n else 2.2),
+					x1 - x0 - (0.0 if has_w else 2.2) - (0.0 if has_e else 2.2),
+					y1 - y0 - (0.0 if has_n else 2.2) - (0.0 if has_s else 4.5),
+					maxf(0.0, r_nw - 0.7), maxf(0.0, r_ne - 0.7),
+					maxf(0.0, r_sw - 0.7), maxf(0.0, r_se - 0.7), wood)
 			for px in [12.0, 24.0, 36.0]:
-				if px > x0 + 3 and px < x1 - 3:
-					_aa_capsule(im, Vector2(px, y0 + 2), Vector2(px, y1 - 3), 0.7, wood_d)
-			_aa_capsule(im, Vector2(x0 + 3, y0 + 3.5), Vector2(x1 - 3, y0 + 3.5), 1.2, wood_l)
-			# Poteau d'angle
-			if not (has_n and has_s) or not (has_e and has_w):
-				_aa_rrect(im, 14, 14, 20, 20, 3.0, wood_l.darkened(0.08))
-				_aa_rrect(im, 16, 16, 16, 16, 2.0, wood)
+				if px > x0 + 3.0 and px < x1 - 3.0:
+					_aa_capsule(im, Vector2(px, y0 + 2.0), Vector2(px, y1 - 3.0), 0.65, wood_d)
+			if not has_s:
+				_aa_rrect_corners(im, x0 + (0.0 if has_w else 2.0), y1 - 5.5,
+						x1 - x0 - (0.0 if has_w else 2.0) - (0.0 if has_e else 2.0),
+						4.5, 0.0, 0.0, 1.2 if not has_w else 0.0, 1.2 if not has_e else 0.0,
+						wood_d.lightened(0.08))
+			if not has_n:
+				_aa_capsule(im, Vector2(x0 + (0.0 if has_w else 3.0), y0 + 3.2),
+						Vector2(x1 - (0.0 if has_e else 3.0), y0 + 3.2), 1.2, wood_l)
+			if mask != 5 and mask != 10 and mask != 15:
+				_aa_rrect(im, 15, 15, 18, 18, 2.5, wood_l.darkened(0.08))
+				_aa_rrect(im, 17, 17, 14, 14, 1.8, wood)
 
 		Defs.B_WALL_STONE:
-			var st := Color("#8b8b83")
-			var st_d := Color("#5c5c56")
-			var st_l := Color("#b0b0a6")
+			var st := Color("#8d8c84")
+			var st_d := Color("#5b5b55")
+			var st_l := Color("#b4b3a9")
 			var x0 := 0.0 if has_w else 4.0
 			var x1 := 48.0 if has_e else 44.0
 			var y0 := 0.0 if has_n else 4.0
 			var y1 := 48.0 if has_s else 44.0
-			if not has_s:
-				_aa_rrect(im, x0 + 1, y1 - 2, x1 - x0 - 2, 6.0, 2.0, Color(0, 0, 0, 0.35))
-			_aa_rrect(im, x0, y0, x1 - x0, y1 - y0, 2.5, st_d)
-			_aa_rrect(im, x0 + (0.0 if has_w else 2.0), y0 + (0.0 if has_n else 2.0),
+			var r_nw := 2.5 if (not has_n and not has_w) else 0.0
+			var r_ne := 2.5 if (not has_n and not has_e) else 0.0
+			var r_sw := 2.5 if (not has_s and not has_w) else 0.0
+			var r_se := 2.5 if (not has_s and not has_e) else 0.0
+			_aa_rrect_corners(im, x0, y0, x1 - x0, y1 - y0, r_nw, r_ne, r_sw, r_se, st_d)
+			_aa_rrect_corners(im, x0 + (0.0 if has_w else 2.0), y0 + (0.0 if has_n else 2.0),
 					x1 - x0 - (0.0 if has_w else 2.0) - (0.0 if has_e else 2.0),
-					y1 - y0 - (0.0 if has_n else 2.0) - (0.0 if has_s else 3.5),
-					1.5, st)
-			# Appareillage de pierres taillées
+					y1 - y0 - (0.0 if has_n else 2.0) - (0.0 if has_s else 4.5),
+					maxf(0.0, r_nw - 1.0), maxf(0.0, r_ne - 1.0),
+					maxf(0.0, r_sw - 1.0), maxf(0.0, r_se - 1.0), st)
 			for row in 3:
 				var ry := 4.0 + row * 14.0
-				if ry > y0 + 2 and ry < y1 - 2:
-					_aa_capsule(im, Vector2(x0 + 2, ry), Vector2(x1 - 2, ry), 0.75, st_d)
+				if ry > y0 + 2.0 and ry < y1 - 3.0:
+					_aa_capsule(im, Vector2(x0 + (0.0 if has_w else 2.0), ry),
+							Vector2(x1 - (0.0 if has_e else 2.0), ry), 0.7, st_d)
 				var off := 0.0 if row % 2 == 0 else 12.0
 				for bx in [off + 12.0, off + 36.0]:
 					var bxx := fposmod(bx, 48.0)
-					if bxx > x0 + 3 and bxx < x1 - 3:
-						_aa_capsule(im, Vector2(bxx, maxf(y0 + 2, ry)), Vector2(bxx, minf(y1 - 2, ry + 13)), 0.75, st_d)
-			_aa_capsule(im, Vector2(x0 + 3, y0 + 3), Vector2(x1 - 3, y0 + 3), 1.3, st_l)
+					if bxx > x0 + 3.0 and bxx < x1 - 3.0:
+						_aa_capsule(im, Vector2(bxx, maxf(y0 + 2.0, ry)), Vector2(bxx, minf(y1 - 3.0, ry + 13.0)), 0.7, st_d)
+			if not has_s:
+				_aa_rrect_corners(im, x0 + (0.0 if has_w else 2.0), y1 - 5.0,
+						x1 - x0 - (0.0 if has_w else 2.0) - (0.0 if has_e else 2.0),
+						4.0, 0.0, 0.0, 1.0 if not has_w else 0.0, 1.0 if not has_e else 0.0,
+						st_d.lightened(0.08))
+			if not has_n:
+				_aa_capsule(im, Vector2(x0 + (0.0 if has_w else 3.0), y0 + 3.0),
+						Vector2(x1 - (0.0 if has_e else 3.0), y0 + 3.0), 1.3, st_l)
 
 		Defs.B_DOOR:
 			# Cadre en bois massif + battant central + ferrure + poignée laiton
@@ -2245,49 +2347,86 @@ static func vignette() -> Texture2D:
 	_cache["vignette_hd"] = _tex(im)
 	return _cache["vignette_hd"]
 
+static func cliff_shadow() -> Texture2D:
+	## Ombre douce projetée au pied sud des falaises et murs.
+	if _cache.has("cliff_shadow_hd"):
+		return _cache["cliff_shadow_hd"]
+	var im := _img(48, 20)
+	for y in 20:
+		var yf := float(y) / 19.0
+		var a := pow(1.0 - yf, 1.55) * 0.34
+		for x in 48:
+			im.set_pixel(x, y, Color(0.02, 0.015, 0.01, a))
+	_cache["cliff_shadow_hd"] = _tex(im)
+	return _cache["cliff_shadow_hd"]
+
 static func floor(floor_id: int, variant := 0) -> Texture2D:
-	## Texture de sol construisible (vague 11) — 16×16, variantes pour casser
-	## la répétition (planches, dalles, tôle rivetée, moquette grainée).
+	## Texture de sol construisible (vague 11) — 16×16 (compatibilité tests).
 	var key := "floor_%d_%d" % [floor_id, variant]
+	if _cache.has(key):
+		return _cache[key]
+	var hd: Image = floor_hd(floor_id, variant).get_image()
+	var im := hd.duplicate()
+	im.resize(16, 16, Image.INTERPOLATE_BILINEAR)
+	_cache[key] = _tex(im)
+	return _cache[key]
+
+static func floor_hd(floor_id: int, variant := 0) -> Texture2D:
+	## Texture de sol construisible HD — 48×48 (échelle 1/3 pour tuile 16 px).
+	var key := "floor_hd_%d_%d" % [floor_id, variant]
 	if _cache.has(key):
 		return _cache[key]
 	var d: Dictionary = Defs.FLOORS.get(floor_id, Defs.FLOORS[Defs.FLOOR_WOOD])
 	var base: Color = d.c
 	var rng := _rng(key)
-	var im := _img(16, 16)
+	var im := _img(48, 48)
 	match floor_id:
 		Defs.FLOOR_WOOD:
-			for y in 16:
+			for plank in 4:
+				var y0 := plank * 12
 				var c := _jitter(base, rng, 0.07)
-				var off := (int(y / 4.0) * 7) % 16
-				for x in 16:
-					var px := _jitter(c, rng, 0.03)
-					if y % 4 == 0:
-						px = c.darkened(0.35)
-					elif x == off:
-						px = c.darkened(0.22)
-					im.set_pixel(x, y, px)
+				var joint := (plank * 19 + variant * 11) % 42 + 3
+				for y in range(y0, y0 + 12):
+					var is_seam := (y == y0)
+					var is_hi := (y == y0 + 1)
+					for x in 48:
+						var px := _jitter(c, rng, 0.025)
+						if is_seam or x == joint:
+							px = c.darkened(0.36)
+						elif is_hi:
+							px = c.lightened(0.10)
+						elif (y - y0) % 4 == 2 and ((x + plank * 7) % 9 < 4):
+							px = c.darkened(0.05)
+						im.set_pixel(x, y, px)
 		Defs.FLOOR_STONE:
-			for y in 16:
-				for x in 16:
+			for y in 48:
+				for x in 48:
+					var row := int(y / 24.0)
+					var x_off := (x + (24 if row == 1 else 0)) % 48
 					var c := _jitter(base, rng, 0.05)
-					if x % 8 == 0 or y % 8 == 0:
-						c = c.darkened(0.30)
+					if y % 24 == 0 or x_off % 24 == 0:
+						c = c.darkened(0.32)
+					elif y % 24 == 1 or x_off % 24 == 1:
+						c = c.lightened(0.08)
 					im.set_pixel(x, y, c)
 		Defs.FLOOR_METAL:
-			for y in 16:
-				for x in 16:
-					im.set_pixel(x, y, _jitter(base, rng, 0.025))
-			for p in [Vector2i(3, 4), Vector2i(12, 4), Vector2i(3, 12), Vector2i(12, 12)]:
-				im.set_pixel(p.x, p.y, base.lightened(0.42))
-				if p.y + 1 < 16:
-					im.set_pixel(p.x, p.y + 1, base.darkened(0.25))
+			for y in 48:
+				for x in 48:
+					var c := _jitter(base, rng, 0.02)
+					if x == 0 or y == 0:
+						c = c.darkened(0.28)
+					elif x == 1 or y == 1:
+						c = c.lightened(0.12)
+					im.set_pixel(x, y, c)
+			for p in [Vector2(7, 7), Vector2(40, 7), Vector2(7, 40), Vector2(40, 40)]:
+				_aa_circle(im, p.x, p.y, 1.8, base.darkened(0.25))
+				_aa_circle(im, p.x - 0.3, p.y - 0.4, 1.3, base.lightened(0.38))
 		Defs.FLOOR_CARPET:
-			for y in 16:
-				for x in 16:
-					var c := _jitter(base, rng, 0.045)
-					if (x + y) % 7 == 0:
-						c = c.lightened(0.09)
+			for y in 48:
+				for x in 48:
+					var c := _jitter(base, rng, 0.04)
+					if ((x + y) % 6 == 0) or ((x - y + 48) % 8 == 0):
+						c = c.lightened(0.07)
 					im.set_pixel(x, y, c)
 		_:
 			im.fill(base)
@@ -2295,22 +2434,20 @@ static func floor(floor_id: int, variant := 0) -> Texture2D:
 	return _cache[key]
 
 static func filth(type: String, variant := 0) -> Texture2D:
-	## Tache de saleté (vague 11) — 16×16 transparent, taches douces.
-	var key := "filth_%s_%d" % [type, variant]
+	## Tache de saleté HD — 48×48 transparent, taches organiques anti-aliasées.
+	var key := "filth_hd_%s_%d" % [type, variant]
 	if _cache.has(key):
 		return _cache[key]
 	var col: Color = Defs.FILTH_TYPES.get(type, Defs.FILTH_TYPES[Defs.FILTH_BLOOD]).c
 	var rng := _rng(key)
-	var im := _img(16, 16)
-	var blobs := 3 + rng.randi() % 3
+	var im := _img(48, 48)
+	var blobs := 4 + rng.randi() % 4
 	for i in blobs:
-		var c := Vector2(rng.randf_range(2.5, 13.5), rng.randf_range(2.5, 13.5))
-		var rad := rng.randf_range(1.6, 3.8)
-		for y in 16:
-			for x in 16:
-				var dd := Vector2(x, y).distance_to(c)
-				if dd <= rad:
-					var a := pow(1.0 - dd / rad, 1.2) * 0.55
-					_blend_px(im, x, y, Color(col.r, col.g, col.b, a))
+		var cx := rng.randf_range(9.0, 39.0)
+		var cy := rng.randf_range(9.0, 39.0)
+		var rx := rng.randf_range(4.0, 10.0)
+		var ry := rng.randf_range(3.5, 8.5)
+		_aa_ellipse(im, cx, cy, rx, ry, Color(col.r, col.g, col.b, 0.42))
+		_aa_ellipse(im, cx - 0.6, cy - 0.6, rx * 0.6, ry * 0.6, Color(col.r, col.g, col.b, 0.30))
 	_cache[key] = _tex(im)
 	return _cache[key]

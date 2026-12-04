@@ -402,7 +402,7 @@ func _refresh_draft_bar() -> void:
 	var drafted := Game.drafted_pawns()
 	draft_bar.visible = not drafted.is_empty()
 	for p: Pawn in drafted:
-		var is_sel: bool = Game.selected == p or Game.selected_pawns.has(p)
+		var is_sel: bool = Game.is_selected(p) or Game.selected_pawns.has(p)
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(52, 52)
 		btn.tooltip_text = "%s — mobilisé%s\nClic droit sur la carte : ordre de déplacement/attaque\nR : démobiliser" % [
@@ -460,7 +460,7 @@ func _refresh_colonist_bar() -> void:
 	for c in colonist_bar.get_children():
 		c.queue_free()
 	for p in Game.pawns:
-		var is_sel: bool = Game.selected == p or Game.selected_pawns.has(p)
+		var is_sel: bool = Game.is_selected(p) or Game.selected_pawns.has(p)
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(68, 68)
 		btn.tooltip_text = "%s\nSanté : %d%% · Humeur : %d%%\nClic : sélectionner · Maj+Clic : multi-sélection (escouade)." % [

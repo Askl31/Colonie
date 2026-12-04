@@ -21,7 +21,7 @@ static var _mortar_needs: Array = []
 
 ## Déclenche le piège de la tuile `v` (pillard ou animal qui marche dessus).
 ## Renvoie true si un piège armé a explosé (usage unique : il est détruit).
-static func trigger_trap(v: Vector2i, victim = null) -> bool:
+static func trigger_trap(v: Vector2i, _victim = null) -> bool:
 	var w := Game.world
 	if w == null:
 		return false

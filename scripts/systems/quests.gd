@@ -227,7 +227,7 @@ func _check_refugee(q: Dictionary, i: int) -> void:
 	if Game.tick >= q.deadline:
 		_finish(q, i, false, "Le réfugié n'a pas été soigné à temps.")
 
-func _finish(q: Dictionary, i: int, success: bool, msg: String) -> void:
+func _finish(q: Dictionary, i: int, success: bool, _msg: String) -> void:
 	## Clôture : récompenses (argent au camp + goodwill) ou pénalité.
 	if i < 0 or i >= active.size():
 		return

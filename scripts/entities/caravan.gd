@@ -24,7 +24,7 @@ var wander_cd := 0
 signal despawned(caravan)
 
 func _ready() -> void:
-	z_index = 17
+	z_index = WorldView.z_for_pos_y(pos.y)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var fc: Color = Defs.FACTIONS[faction].c
 	shirt = Color(fc.r, fc.g, fc.b, 1.0).lightened(0.1)
@@ -210,7 +210,8 @@ var _r_shirt := Color()
 
 func _process(_d: float) -> void:
 	position = pos * Defs.TILE
-	var sel: bool = Game.selected == self
+	z_index = WorldView.z_for_pos_y(pos.y)
+	var sel: bool = Game.is_selected(self)
 	var trading: bool = is_trading()
 	if sel != _r_sel or trading != _r_trading or facing != _r_facing or shirt != _r_shirt:
 		_r_sel = sel
@@ -221,7 +222,7 @@ func _process(_d: float) -> void:
 
 func _draw() -> void:
 	draw_texture_rect(TexGen.shadow(), Rect2(-9.5, -1.5, 19.0, 9.5), false)
-	if Game.selected == self:
+	if Game.is_selected(self):
 		draw_arc(Vector2(0, -5), 12.0, 0, TAU, 32, Color(1.0, 0.82, 0.25, 0.9), 1.4)
 	if is_trading():
 		# bannière de commerce dorée

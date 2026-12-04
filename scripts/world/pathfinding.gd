@@ -111,16 +111,16 @@ static func _pair_swap(heap: Array, a: int, b: int) -> void:
 static func _push_heap(heap: Array, f: float, idx: int) -> void:
 	heap.append(f)
 	heap.append(idx)
-	var p := heap.size() / 2 - 1
+	var p := floori(float(heap.size()) / 2.0) - 1
 	while p > 0:
-		var parent := (p - 1) / 2
+		var parent := floori(float(p - 1) / 2.0)
 		if heap[2 * parent] <= heap[2 * p]:
 			break
 		_pair_swap(heap, p, parent)
 		p = parent
 
 static func _sift_down(heap: Array) -> void:
-	var pairs := heap.size() / 2
+	var pairs := floori(float(heap.size()) / 2.0)
 	var p := 0
 	while true:
 		var l := 2 * p + 1
