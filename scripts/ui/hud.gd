@@ -95,6 +95,7 @@ var _trade_search: LineEdit = null
 var _bills_filter := ""
 var _history_filter := "all"
 var _expanded_pawns := {}
+var _last_work_sig := ""
 
 class StatsGraph extends Control:
 	## Tracé multi-séries de l'évolution de la colonie (nourriture, pop, argent, réputation).
@@ -936,7 +937,7 @@ func _refresh_tool_hint() -> void:
 		"loot":
 			tool_hint.text = "Fouiller — clic sur un sarcophage ancien · Clic droit : annuler"
 		"cancel":
-			tool_hint.text = "Annuler les désignations — glisser un rectangle · Clic droit : quitter"
+			tool_hint.text = "Annuler les désignations et plans — glisser un rectangle · Clic droit : quitter"
 		"bombard":   # vague 13 : tir indirect du mortier
 			tool_hint.text = "Bombarder — clic sur la zone cible (portée 15–80, sans ligne de vue) · Clic droit : annuler"
 		_:
@@ -1454,6 +1455,7 @@ func _build_sub_panel() -> void:
 	sub_panel = PanelContainer.new()
 	sub_panel.add_theme_stylebox_override("panel", style_panel(C_BG, C_BORDER, 5, 10))
 	_anchored(sub_panel, 0.5, 1.0, 0.5, 1.0, -300, -240, 300, -54)
+	sub_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	sub_panel.visible = false
 	sub_content = VBoxContainer.new()
 	sub_content.add_theme_constant_override("separation", 8)
@@ -1521,7 +1523,7 @@ func _build_orders_menu() -> void:
 		["tame", "T", "Apprivoiser", "Désigner un animal sauvage à apprivoiser."],
 		["slaughter", "B", "Abattre bétail", "Abattre un animal apprivoisé."],
 		["loot", "F", "Fouiller", "Fouiller les sarcophages des ruines anciennes."],
-		["cancel", "X", "Annuler", "Effacer les désignations d'une zone."],
+		["cancel", "X", "Annuler", "Effacer les désignations et plans d'une zone."],
 	]
 	for e in entries:
 		var kind_ref: String = e[0]
@@ -1560,31 +1562,39 @@ func _build_orders_menu() -> void:
 func _build_work_panel() -> void:
 	work_panel = PanelContainer.new()
 	work_panel.add_theme_stylebox_override("panel", style_panel(C_BG, C_BORDER, 6, 12))
-	_anchored(work_panel, 0.5, 1.0, 0.5, 1.0, -380, -400, 380, -54)
+	_anchored(work_panel, 0.5, 1.0, 0.5, 1.0, -380, -450, 380, -54)
+	work_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	work_panel.visible = false
 	work_content = VBoxContainer.new()
-	work_content.add_theme_constant_override("separation", 6)
+	work_content.add_theme_constant_override("separation", 4)
 	work_panel.add_child(work_content)
 	ui_root.add_child(work_panel)
+
+func _work_panel_sig() -> String:
+	var parts: Array[String] = []
+	for p: Pawn in Game.pawns:
+		var sk_sum := 0
+		for sk in p.skills:
+			sk_sum += int(p.skills[sk].get("lv", 0))
+		parts.append("%d:%s:%d:%s" % [p.id, "D" if p.dead else "A", sk_sum, p.outfit])
+	return "|".join(parts)
 
 func _rebuild_work_panel() -> void:
 	if not work_panel.visible:
 		return
+	_last_work_sig = _work_panel_sig()
 	for c in work_content.get_children():
 		c.queue_free()
 	work_content.add_child(_label("TRAVAIL — PRIORITÉS MANUELLES", 14, C_GOLD))
-	var hint := _hint("1 = priorité maximale · 4 = jamais. Cliquez sur une case pour changer.")
+	var hint := _hint("1 = priorité max · 4 = jamais · Flamme = passion (XP ×1.5 / ×2.25) · + = compétences du colon.")
 	hint.custom_minimum_size = Vector2(720, 0)
 	work_content.add_child(hint)
-	var flame_hint := _hint("Flamme : passion du colon pour ce métier (XP accélérée ×1.5, double ×2.25).")
-	flame_hint.custom_minimum_size = Vector2(720, 0)
-	work_content.add_child(flame_hint)
 	work_content.add_child(_divider())
 
 	var grid := GridContainer.new()
 	grid.columns = 1 + Game.pawns.size()
 	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 4)
+	grid.add_theme_constant_override("v_separation", 2)
 	grid.add_child(_label("Métier", 11, C_MUTED))
 	for p in Game.pawns:
 		var p_col_ref: Pawn = p
@@ -1601,10 +1611,11 @@ func _rebuild_work_panel() -> void:
 		var exp_b := _button("▾" if exp_on else "+", func():
 			_expanded_pawns[p_col_ref.id] = not _expanded_pawns.get(p_col_ref.id, false)
 			_rebuild_work_panel(), 10)
-		exp_b.custom_minimum_size = Vector2(20, 20)
+		exp_b.set_meta("pad_x", 4)
+		exp_b.set_meta("pad_y", 1)
+		exp_b.custom_minimum_size = Vector2(22, 20)
 		exp_b.tooltip_text = "Déplier / replier l'arborescence détaillée de %s" % p.pname
-		if exp_on:
-			_apply_button_styles(exp_b, true)
+		_apply_button_styles(exp_b, exp_on)
 		hb.add_child(exp_b)
 		grid.add_child(hb)
 
@@ -1623,13 +1634,13 @@ func _rebuild_work_panel() -> void:
 			b.focus_mode = Control.FOCUS_NONE
 			b.text = str(pri)
 			b.tooltip_text = "%s — %s : priorité %d" % [p.pname, Defs.WORKS[work].name, pri]
-			b.add_theme_font_size_override("font_size", 13)
+			b.add_theme_font_size_override("font_size", 12)
 			b.add_theme_color_override("font_color", col)
 			b.add_theme_color_override("font_hover_color", Color.WHITE)
-			b.custom_minimum_size = Vector2(54, 24)
-			b.add_theme_stylebox_override("normal", style_button(Color(0.08, 0.09, 0.105, 0.95), Color(0.30, 0.28, 0.24), 4, 2))
-			b.add_theme_stylebox_override("hover", style_button(C_CARD_HOVER, C_BORDER_HOVER, 4, 2))
-			b.add_theme_stylebox_override("pressed", style_button(C_CARD_ACT, C_GOLD, 4, 2))
+			b.custom_minimum_size = Vector2(54, 21)
+			b.add_theme_stylebox_override("normal", style_button(Color(0.08, 0.09, 0.105, 0.95), Color(0.30, 0.28, 0.24), 4, 1))
+			b.add_theme_stylebox_override("hover", style_button(C_CARD_HOVER, C_BORDER_HOVER, 4, 1))
+			b.add_theme_stylebox_override("pressed", style_button(C_CARD_ACT, C_GOLD, 4, 1))
 			b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 			b.pressed.connect(func():
 				var cur: int = pawn_ref.priorities.get(work_ref, 4)
@@ -1660,8 +1671,10 @@ func _rebuild_work_panel() -> void:
 	if not expanded_list.is_empty():
 		work_content.add_child(_divider())
 		var tree_scroll := ScrollContainer.new()
-		tree_scroll.custom_minimum_size = Vector2(730, 145)
+		tree_scroll.custom_minimum_size = Vector2(730, 175)
+		tree_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		var tv := VBoxContainer.new()
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tv.add_theme_constant_override("separation", 6)
 		for p: Pawn in expanded_list:
 			var p_ref: Pawn = p
@@ -1692,7 +1705,10 @@ func _rebuild_work_panel() -> void:
 					var cpri: int = p_ref.priorities.get(w_ref, 4)
 					p_ref.priorities[w_ref] = (cpri + 1) if cpri < 4 else 1
 					_rebuild_work_panel(), 10)
-				pb.custom_minimum_size = Vector2(26, 20)
+				pb.set_meta("pad_x", 4)
+				pb.set_meta("pad_y", 1)
+				pb.custom_minimum_size = Vector2(24, 20)
+				_apply_button_styles(pb, false)
 				row_hb.add_child(pb)
 				var lbl := _label(sk_txt, 10, C_TEXT if p.outfit_allows(work) else Color(0.92, 0.50, 0.35))
 				lbl.custom_minimum_size = Vector2(195, 0)
@@ -1715,6 +1731,7 @@ func _build_schedule_panel() -> void:
 	schedule_panel = PanelContainer.new()
 	schedule_panel.add_theme_stylebox_override("panel", style_panel(C_BG, C_BORDER, 6, 12))
 	_anchored(schedule_panel, 0.5, 1.0, 0.5, 1.0, -470, -330, 470, -54)
+	schedule_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	schedule_panel.visible = false
 	schedule_content = VBoxContainer.new()
 	schedule_content.add_theme_constant_override("separation", 6)
@@ -1803,6 +1820,7 @@ func _build_animals_panel() -> void:
 	animals_panel = PanelContainer.new()
 	animals_panel.add_theme_stylebox_override("panel", style_panel(C_BG, C_BORDER, 6, 12))
 	_anchored(animals_panel, 0.5, 1.0, 0.5, 1.0, -450, -430, 450, -54)
+	animals_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	animals_panel.visible = false
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 6)
@@ -1910,6 +1928,7 @@ func _build_restrictions_panel() -> void:
 	restrictions_panel = PanelContainer.new()
 	restrictions_panel.add_theme_stylebox_override("panel", style_panel(C_BG, C_BORDER, 6, 12))
 	_anchored(restrictions_panel, 0.5, 1.0, 0.5, 1.0, -340, -340, 340, -54)
+	restrictions_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	restrictions_panel.visible = false
 	restrictions_content = VBoxContainer.new()
 	restrictions_content.add_theme_constant_override("separation", 6)
@@ -1967,6 +1986,7 @@ func _build_assign_panel() -> void:
 	assign_panel = PanelContainer.new()
 	assign_panel.add_theme_stylebox_override("panel", style_panel(C_BG, C_BORDER, 6, 12))
 	_anchored(assign_panel, 0.5, 1.0, 0.5, 1.0, -420, -420, 420, -54)
+	assign_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	assign_panel.visible = false
 	assign_content = VBoxContainer.new()
 	assign_content.add_theme_constant_override("separation", 6)
@@ -2104,6 +2124,7 @@ func _build_history_panel() -> void:
 	history_panel = PanelContainer.new()
 	history_panel.add_theme_stylebox_override("panel", style_panel(C_BG, C_BORDER, 6, 12))
 	_anchored(history_panel, 0.5, 1.0, 0.5, 1.0, -420, -420, 420, -54)
+	history_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	history_panel.visible = false
 	history_content = VBoxContainer.new()
 	history_content.add_theme_constant_override("separation", 6)
@@ -2169,6 +2190,7 @@ func _build_stats_panel() -> void:
 	stats_panel = PanelContainer.new()
 	stats_panel.add_theme_stylebox_override("panel", style_panel(C_BG, C_BORDER, 6, 12))
 	_anchored(stats_panel, 0.5, 1.0, 0.5, 1.0, -420, -410, 420, -54)
+	stats_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	stats_panel.visible = false
 	stats_content = VBoxContainer.new()
 	stats_content.add_theme_constant_override("separation", 6)
@@ -2207,6 +2229,7 @@ func _build_research_panel() -> void:
 	research_panel = PanelContainer.new()
 	research_panel.add_theme_stylebox_override("panel", style_panel(C_BG, C_BORDER, 6, 12))
 	_anchored(research_panel, 0.5, 1.0, 0.5, 1.0, -420, -430, 420, -54)
+	research_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	research_panel.visible = false
 	research_content = VBoxContainer.new()
 	research_content.add_theme_constant_override("separation", 5)
@@ -2294,6 +2317,7 @@ func _build_faction_panel() -> void:
 	faction_panel = PanelContainer.new()
 	faction_panel.add_theme_stylebox_override("panel", style_panel(C_BG, C_BORDER, 6, 12))
 	_anchored(faction_panel, 0.5, 1.0, 0.5, 1.0, -330, -340, 330, -54)
+	faction_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	faction_panel.visible = false
 	faction_content = VBoxContainer.new()
 	faction_content.add_theme_constant_override("separation", 6)
@@ -2371,6 +2395,7 @@ func _build_quest_panel() -> void:
 	quest_panel = PanelContainer.new()
 	quest_panel.add_theme_stylebox_override("panel", style_panel(C_BG, C_BORDER, 6, 12))
 	_anchored(quest_panel, 0.5, 1.0, 0.5, 1.0, -330, -340, 330, -54)
+	quest_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	quest_panel.visible = false
 	quest_content = VBoxContainer.new()
 	quest_content.add_theme_constant_override("separation", 6)
@@ -2437,6 +2462,7 @@ func _build_trade_panel() -> void:
 	trade_panel = PanelContainer.new()
 	trade_panel.add_theme_stylebox_override("panel", style_panel(C_BG, C_BORDER, 6, 12))
 	_anchored(trade_panel, 0.5, 1.0, 0.5, 1.0, -420, -445, 420, -54)
+	trade_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	trade_panel.visible = false
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 5)
@@ -2630,6 +2656,7 @@ func _build_inspect() -> void:
 	inspect_panel = PanelContainer.new()
 	inspect_panel.add_theme_stylebox_override("panel", style_panel(C_BG, C_BORDER, 5, 10))
 	_anchored(inspect_panel, 0.0, 1.0, 0.0, 1.0, 10, -455, 322, -54)
+	inspect_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	inspect_panel.visible = false
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -3220,6 +3247,13 @@ func _inspect_tile(v: Vector2i) -> void:
 				for item_id in missing:
 					inspect_content.add_child(_label("À livrer : %d %s" % [missing[item_id],
 							Defs.ITEMS[item_id].name], 12))
+			var v_cancel := v
+			var cb := _button("Annuler le plan", func():
+				if Game.world.cancel_blueprint(v_cancel):
+					if view != null:
+						view.items_layer.queue_redraw()
+					_refresh_inspect(), 11)
+			inspect_content.add_child(cb)
 		else:
 			_bar("PV", float(b.hp) / float(d.hp) * 100.0, Color(0.48, 0.82, 0.45))
 			inspect_content.add_child(_label("%d / %d PV" % [maxi(1, roundi(b.hp)), d.hp], 11, C_MUTED))
@@ -3553,17 +3587,22 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 				for x in range(rect.position.x, rect.position.x + rect.size.x):
 					var v := Vector2i(x, y)
 					var bl: Building = w.building_at(v)
-					if bl != null and not bl.natural:
+					if bl != null and not bl.natural and not bl.blueprint:
 						w.designate("deconstruct", v)
 			if view != null:
 				view.desig_layer.queue_redraw()
 			_clear_tool()
 		"cancel":
+			var plans_changed := false
 			for y in range(rect.position.y, rect.position.y + rect.size.y):
 				for x in range(rect.position.x, rect.position.x + rect.size.x):
 					var v := Vector2i(x, y)
 					for type in ["chop", "mine", "harvest", "deconstruct", "loot"]:
 						w.undesignate(type, v)
+					if w.cancel_blueprint(v):
+						plans_changed = true
+					if w.cancel_floor_plan(v):
+						plans_changed = true
 			for a2 in Game.animals:
 				if rect.has_point(a2.tile()):
 					a2.hunt_flag = false
@@ -3571,6 +3610,8 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 					a2.slaughter_flag = false
 			if view != null:
 				view.desig_layer.queue_redraw()
+				if plans_changed:
+					view.items_layer.queue_redraw()
 			_clear_tool()
 func _place_blueprint(v: Vector2i, def_id: String) -> void:
 	var w := Game.world
@@ -3679,7 +3720,8 @@ func _on_stats() -> void:
 	refresh_alert()
 	_refresh_inspect()
 	if active_menu == "work":
-		_rebuild_work_panel()
+		if _work_panel_sig() != _last_work_sig:
+			_rebuild_work_panel()
 	elif active_menu == "architect":
 		_rebuild_architect_menu()
 	elif active_menu == "schedule":

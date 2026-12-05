@@ -105,6 +105,7 @@ func _ready() -> void:
 	p0.state = Pawn.ST_WORK
 	p0.finish_job()
 	check(w.building_at(tbl) == null, "table démontée")
+	check(not w.is_designated("deconstruct", tbl), "désignation de démolition effacée après démontage")
 	var minified_n := w.total_item("minified_table")
 	check(minified_n >= 1, "la dépose produit un item minified_table")
 	var quality_kept := -2
@@ -257,6 +258,110 @@ func _ready() -> void:
 	check(restored_shelf.size() >= 3, "les piles de l'étagère sont restaurées")
 	var restored_door: Building = w.building_at(door_t)
 	check(restored_door != null and not restored_door.forbidden, "porte restaurée non interdite")
+
+	# --- 9. Désignations, annulation de plans et arrêt des tâches annulées
+	p0 = Game.pawns[0]
+	var view2 := WorldView.new()
+	add_child(view2)
+	var hud2 := HUD.new()
+	hud2.view = view2
+	add_child(hud2)
+
+	# 9a. chop effacé après abattage + harvest effacé sur buisson regrow
+	var tree_t := start + Vector2i(-4, 4)
+	w.remove_plant(tree_t)
+	w.add_plant(tree_t, Defs.P_OAK, 1.0)
+	w.designate("chop", tree_t)
+	p0.job = {"kind": "chop", "target": tree_t, "work_left": 10.0}
+	p0.finish_job()
+	check(w.plant_at(tree_t) == null and not w.is_designated("chop", tree_t),
+		"abattage terminé : plante supprimée et icône chop effacée")
+
+	var bush_t := start + Vector2i(-5, 4)
+	w.remove_plant(bush_t)
+	w.add_plant(bush_t, Defs.P_BERRY, 1.0)
+	w.designate("harvest", bush_t)
+	p0.job = {"kind": "harvest", "target": bush_t, "work_left": 10.0}
+	p0.finish_job()
+	check(w.plant_at(bush_t) != null and not w.is_designated("harvest", bush_t),
+		"récolte d'un buisson regrow : désignation harvest effacée")
+
+	# 9b. mine effacé à la destruction/minage du rocher
+	var rock_t := start + Vector2i(-6, 4)
+	w.remove_building(rock_t)
+	w.add_building(rock_t, Defs.ROCK, false, true)
+	w.designate("mine", rock_t)
+	w.remove_building(rock_t)
+	check(not w.is_designated("mine", rock_t),
+		"rocher détruit/miné : désignation mine effacée")
+
+	# 9c. démolition refusée sur un plan (blueprint), annulation possible avec restitution
+	var bp_t := start + Vector2i(-7, 4)
+	w.remove_building(bp_t)
+	var bp := w.add_building(bp_t, Defs.B_WALL_WOOD, true)
+	bp.delivered[Defs.WOOD] = 3
+	hud2._set_tool({"kind": "deconstruct"})
+	hud2.apply_tool_rect(bp_t, bp_t)
+	check(not w.is_designated("deconstruct", bp_t),
+		"l'outil Démolir ignore les plans de construction")
+	w.designate("deconstruct", bp_t)
+	var bp_job := Game.jobs.find_job_for(p0, Defs.WORK_BUILD)
+	check(not (bp_job.get("kind", "") == "deconstruct" and bp_job.get("target", Vector2i(-9, -9)) == bp_t),
+		"JobBoard refuse de démolir un plan")
+	w.undesignate("deconstruct", bp_t)
+
+	var wood_before_cancel := w.total_item(Defs.WOOD)
+	hud2._set_tool({"kind": "cancel"})
+	hud2.apply_tool_rect(bp_t, bp_t)
+	check(w.building_at(bp_t) == null and w.total_item(Defs.WOOD) == wood_before_cancel + 3,
+		"Annuler supprime le plan et restitue les matériaux livrés (+3 bois)")
+
+	# 9d. annulation d'un chantier de sol avec restitution
+	var fp_t := start + Vector2i(-8, 4)
+	w.remove_building(fp_t)
+	w.set_floor_plan(fp_t, Defs.FLOOR_WOOD)
+	w.floor_plan_at(fp_t).delivered[Defs.WOOD] = 2
+	hud2._set_tool({"kind": "cancel"})
+	hud2.apply_tool_rect(fp_t, fp_t)
+	check(w.floor_plan_at(fp_t).is_empty() and w.total_item(Defs.WOOD) == wood_before_cancel + 5,
+		"Annuler supprime le chantier de sol et restitue les matériaux (+2 bois)")
+
+	# 9e. arrêt d'un travail en cours quand l'ordre est annulé + drapeaux animal nettoyés au décès
+	var tree2_t := start + Vector2i(-4, 5)
+	w.remove_plant(tree2_t)
+	w.add_plant(tree2_t, Defs.P_OAK, 1.0)
+	w.designate("chop", tree2_t)
+	p0.job = {"kind": "chop", "target": tree2_t, "work_left": 100.0}
+	p0.state = Pawn.ST_WORK
+	w.undesignate("chop", tree2_t)
+	p0._work_step()
+	check(p0.state == Pawn.ST_IDLE and p0.job.is_empty(),
+		"le colon interrompt sa coupe si la désignation chop est annulée")
+
+	var deer := Game.spawn_animal("deer", start + Vector2i(-3, 5))
+	deer.hunt_flag = true
+	p0.job = {"kind": "fight", "foe": deer, "cd": 10}
+	p0.state = Pawn.ST_MOVE
+	deer.hunt_flag = false
+	p0._fight_step()
+	check(p0.state == Pawn.ST_IDLE and p0.job.is_empty(),
+		"le chasseur s'arrête si le drapeau de chasse est retiré")
+	deer.hunt_flag = true
+	deer.tame_flag = true
+	deer.die()
+	check(not deer.hunt_flag and not deer.tame_flag and not deer.slaughter_flag,
+		"les drapeaux d'ordre d'un animal mort sont nettoyés")
+
+	# 9f. purge des désignations orphelines au chargement d'une sauvegarde
+	var ghost_t := start + Vector2i(-9, 5)
+	w.remove_plant(ghost_t)
+	w.remove_building(ghost_t)
+	w.designate("chop", ghost_t)
+	w.designate("mine", ghost_t)
+	check(SaveLoad.save_game("user://test_qol_orphan.save", "Orphan"), "save avec orphelins écrite")
+	check(SaveLoad.load_game("user://test_qol_orphan.save"), "save avec orphelins rechargée")
+	check(not Game.world.is_designated("chop", ghost_t) and not Game.world.is_designated("mine", ghost_t),
+		"désignations orphelines purgées au chargement")
 
 	print("---- %s ----" % ("SUCCÈS" if failures == 0 else "ÉCHEC"))
 	get_tree().quit(1 if failures > 0 else 0)

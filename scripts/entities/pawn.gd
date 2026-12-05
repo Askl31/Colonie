@@ -1223,8 +1223,12 @@ func _arrive() -> void:
 			else:
 				state = ST_WORK
 		"loot":
-			var lb: Building = Game.world.building_at(job.get("target", tile()))
-			if lb == null or not lb.def().get("loot", false):
+			if not _desig_job_valid("loot"):
+				cancel_job()
+			else:
+				state = ST_WORK
+		"chop", "harvest", "mine", "deconstruct", "deconstruct_floor":
+			if not _desig_job_valid(kind):
 				cancel_job()
 			else:
 				state = ST_WORK
@@ -1686,8 +1690,7 @@ func _work_step() -> void:
 			_firefight_work_tick()
 			return
 		"loot":
-			var lb: Building = Game.world.building_at(job.get("target", tile()))
-			if lb == null or not lb.def().get("loot", false):
+			if not _desig_job_valid("loot"):
 				cancel_job()
 				return
 			job.work_left -= work_speed(_skill_for("loot"))
@@ -1708,9 +1711,13 @@ func _work_step() -> void:
 					finish_job()
 			return
 	var skill := _skill_for(kind)
-	# vérifier que la cible existe toujours
+	# vérifier que la cible et l'ordre existent toujours
 	match kind:
-		"chop", "harvest", "harvest_crop":
+		"chop", "harvest":
+			if not _desig_job_valid(kind):
+				cancel_job()
+				return
+		"harvest_crop":
 			if Game.world.plant_at(job.target) == null:
 				cancel_job()
 				return
@@ -1719,12 +1726,8 @@ func _work_step() -> void:
 			if sow_p != null and sow_p.def_id != Defs.P_GRASS:
 				cancel_job()
 				return
-		"mine", "deconstruct":
-			if Game.world.building_at(job.target) == null:
-				cancel_job()
-				return
-		"deconstruct_floor":
-			if Game.world.floor_at(job.target) < 0:
+		"mine", "deconstruct", "deconstruct_floor":
+			if not _desig_job_valid(kind):
 				cancel_job()
 				return
 		"clean":
@@ -1734,6 +1737,25 @@ func _work_step() -> void:
 	job.work_left -= work_speed(skill)
 	if job.work_left <= 0.0:
 		finish_job()
+
+func _desig_job_valid(kind: String) -> bool:
+	var w := Game.world
+	var t: Vector2i = job.get("target", tile())
+	match kind:
+		"chop", "harvest":
+			return w.plant_at(t) != null and w.is_designated(kind, t)
+		"mine":
+			var mb: Building = w.building_at(t)
+			return mb != null and mb.natural and w.is_designated("mine", t)
+		"deconstruct":
+			var db: Building = w.building_at(t)
+			return db != null and not db.natural and not db.blueprint and w.is_designated("deconstruct", t)
+		"deconstruct_floor":
+			return w.floor_at(t) >= 0 and w.is_designated("deconstruct", t)
+		"loot":
+			var lb: Building = w.building_at(t)
+			return lb != null and lb.def().get("loot", false) and w.is_designated("loot", t)
+	return true
 
 func _skill_for(kind: String) -> String:
 	match kind:
@@ -1903,6 +1925,7 @@ func finish_job() -> void:
 					world.add_item(job.target, item_id, roundi(p.def().yield[item_id] * p.yield_scale()))
 				if p.def().get("regrow", false):
 					p.growth = 0.25
+					world.undesignate("harvest", job.target)
 				else:
 					world.remove_plant(job.target)
 				gain_xp(Defs.SK_PLANT, 50.0)
@@ -2266,6 +2289,11 @@ func _cook_arrive() -> void:
 			cancel_job()
 
 func _cook_work_tick() -> void:
+	var fire_tile: Vector2i = job.get("fire", job.get("target", tile()))
+	var cb: Building = Game.world.building_at(fire_tile)
+	if cb == null or cb.blueprint or not cb.def().get("cook", false):
+		cancel_job()
+		return
 	job.work_left -= work_speed(Defs.SK_COOK)
 	if job.work_left <= 0.0:
 		var raw: int = carrying.get("n", 0) if carrying.get("id", "") == job.item_id else 0
@@ -2291,6 +2319,11 @@ func _fight_step() -> void:
 	if foe == null or foe.dead:
 		finish_job()
 		return
+	if foe is Animal:
+		var an := foe as Animal
+		if not an.manhunter and not an.is_insect() and not an.hunt_flag:
+			cancel_job()
+			return
 	var dist: float = pos.distance_to(foe.pos)
 	# arme à distance équipée : tirer sans bouger si à portée et ligne de vue
 	# (brouillard/orage : la portée de vue est limitée — vague 4)

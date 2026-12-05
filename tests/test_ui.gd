@@ -135,12 +135,38 @@ func _ready() -> void:
 		"tenue Combattant complète autorise le métier Défense")
 	hud._toggle_menu("assign")
 
-	# Arborescence détaillée dans Travail
-	hud._expanded_pawns[p.id] = true
+	# Arborescence détaillée dans Travail (clic sur + et bornes à l'écran)
 	hud._toggle_menu("work")
+	var plus_btn: Button = null
+	for c in hud.work_content.get_children():
+		if c is GridContainer:
+			for gc in c.get_children():
+				for gcc in gc.get_children():
+					if gcc is Button and (gcc as Button).text == "+":
+						plus_btn = gcc as Button
+						break
+				if plus_btn != null:
+					break
+	check(plus_btn != null, "bouton + trouvé dans l'onglet Travail")
+	if plus_btn != null:
+		plus_btn.pressed.emit()
+	await get_tree().process_frame
 	check(find_label(hud.work_content, "Arborescence — %s (%d ans · tenue : %s)" % [
 		p.pname, int(p.age), Game.outfits[p.outfit].name]),
-		"arborescence détaillée du colon affichée dans Travail")
+		"arborescence détaillée du colon affichée après clic sur +")
+	var wr := hud.work_panel.get_rect()
+	var vp_h := hud.get_viewport().get_visible_rect().size.y
+	check(wr.end.y <= vp_h - 50.0 and wr.size.y <= 680.0,
+		"panneau Travail déplié entièrement visible au-dessus de la barre (h=%.0f, end_y=%.0f, vp_h=%.0f)" % [
+			wr.size.y, wr.end.y, vp_h])
+	var all_grow_up := true
+	for pnl in [hud.sub_panel, hud.work_panel, hud.schedule_panel, hud.animals_panel,
+			hud.restrictions_panel, hud.assign_panel, hud.history_panel, hud.stats_panel,
+			hud.research_panel, hud.faction_panel, hud.quest_panel, hud.trade_panel,
+			hud.architect_panel, hud.inspect_panel]:
+		if pnl.grow_vertical != Control.GROW_DIRECTION_BEGIN:
+			all_grow_up = false
+	check(all_grow_up, "tous les panneaux bas sont ancrés pour grandir vers le haut")
 	hud._toggle_menu("work")
 
 	# Filtre Architecte

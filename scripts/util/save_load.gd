@@ -394,6 +394,7 @@ static func load_game(path := PATH) -> bool:
 		w.designations[type] = {}
 		for idx in data["designations"][type]:
 			w.designations[type][idx] = true
+	w.prune_orphan_designations()
 	Game.tick = data["tick"]
 	Game.pawn_seq = data["pawn_seq"]
 	Game.animal_seq = data["animal_seq"]

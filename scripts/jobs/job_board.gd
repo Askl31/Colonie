@@ -540,7 +540,7 @@ func _build_or_deconstruct(pawn: Pawn) -> Dictionary:
 				return {"kind": "deconstruct_floor", "stand": fstand, "target": t,
 						"work_left": 220.0}
 			continue
-		if b.natural:
+		if b.natural or b.blueprint:
 			continue
 		var stand := _stand_near(pawn, t)
 		if stand == Vector2i(-1, -1):

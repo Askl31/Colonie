@@ -123,6 +123,9 @@ func die(by_slaughter := false) -> void:
 	if dead:
 		return
 	dead = true
+	hunt_flag = false
+	tame_flag = false
+	slaughter_flag = false
 	# butin : viande + cuir (les bébés en donnent peu)
 	var yield_scale := 0.4 if baby else 1.0
 	Game.world.add_item(tile(), Defs.MEAT, maxi(1, int(round(def().meat * yield_scale))))

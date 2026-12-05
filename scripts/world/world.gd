@@ -105,6 +105,8 @@ func add_plant(v: Vector2i, def_id: String, growth := 0.5) -> Plant:
 
 func remove_plant(v: Vector2i) -> void:
 	if plants.erase(idx_of(v)):
+		undesignate("chop", v)
+		undesignate("harvest", v)
 		dirty[idx_of(v)] = true
 
 func add_building(v: Vector2i, def_id: String, blueprint := false, natural := false) -> Building:
@@ -142,6 +144,9 @@ func add_building(v: Vector2i, def_id: String, blueprint := false, natural := fa
 func remove_building(v: Vector2i) -> void:
 	var old: Building = buildings.get(idx_of(v))
 	if buildings.erase(idx_of(v)):
+		undesignate("mine", v)
+		undesignate("deconstruct", v)
+		undesignate("loot", v)
 		dirty[idx_of(v)] = true
 		shelter_dirty = true
 		regions_dirty = true
@@ -489,6 +494,34 @@ func remove_floor_plan(v: Vector2i) -> void:
 	if floor_plans.erase(idx_of(v)):
 		dirty[idx_of(v)] = true
 
+func cancel_blueprint(v: Vector2i) -> bool:
+	## Annule un plan de construction, restitue les matériaux livrés et libère la tuile.
+	var b := building_at(v)
+	if b == null or not b.blueprint:
+		return false
+	var minified_key := "minified_" + b.def_id
+	for item_id in b.delivered:
+		var amt := int(b.delivered[item_id])
+		if amt <= 0:
+			continue
+		var q := b.minified_quality if (b.minified and item_id == minified_key) else -1
+		add_item(v, item_id, amt, q)
+	remove_building(v)
+	return true
+
+func cancel_floor_plan(v: Vector2i) -> bool:
+	## Annule un chantier de sol et restitue les matériaux déjà livrés.
+	var fp := floor_plan_at(v)
+	if fp.is_empty():
+		return false
+	var deliv: Dictionary = fp.get("delivered", {})
+	for item_id in deliv:
+		var amt := int(deliv[item_id])
+		if amt > 0:
+			add_item(v, item_id, amt)
+	remove_floor_plan(v)
+	return true
+
 func can_plant_at(v: Vector2i) -> bool:
 	## Un sol artificiel empêche les cultures (l'hydroponie a son propre chemin).
 	return floor_at(v) < 0
@@ -707,6 +740,21 @@ func is_designated(type: String, v: Vector2i) -> bool:
 
 func designation_count(type: String) -> int:
 	return designations.get(type, {}).size()
+
+func prune_orphan_designations() -> void:
+	## Supprime les désignations dont la plante ou le bâtiment cible n'existe plus.
+	for t in ["chop", "harvest"]:
+		if designations.has(t):
+			for idx in designations[t].keys():
+				if not plants.has(idx):
+					designations[t].erase(idx)
+					desig_dirty = true
+	for t in ["mine", "deconstruct", "loot"]:
+		if designations.has(t):
+			for idx in designations[t].keys():
+				if not buildings.has(idx):
+					designations[t].erase(idx)
+					desig_dirty = true
 
 # ------------------------------------------------------------- zones
 
