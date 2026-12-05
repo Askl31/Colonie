@@ -110,6 +110,31 @@ func _ready() -> void:
 	check(hauled, "démobilisé : la manutention reprend")
 	check(pawn.last_think != "drafted" or not pawn.job.is_empty(),
 		"le cerveau automatique est de retour (pense='%s')" % pawn.last_think)
+
+	# --- 7. tir automatique sur place d'un colon mobilisé (hold_pos)
+	pawn.cancel_job()
+	pawn.pos = Vector2(start.x + 0.5, start.y + 0.5)
+	pawn.weapon = Defs.W_PISTOL
+	pawn.ammo_pouch = 10
+	Game.toggle_draft(pawn)
+	var post_tile := pawn.tile()
+	var r2_v := start + Vector2i(4, 0)
+	for x in range(1, 5):
+		w.remove_building(start + Vector2i(x, 0))
+	var r2 := Raider.new()
+	r2.id = Game.raider_seq
+	Game.raider_seq += 1
+	r2.spawn_edge = r2_v
+	r2.died.connect(Game._on_raider_died)
+	Game.add_child(r2)
+	r2.pos = Vector2(r2_v.x + 0.5, r2_v.y + 0.5)
+	Game.raiders.append(r2)
+	Game.sim_tick_for(120)
+	check(pawn.tile() == post_tile and (r2.hp < 50.0 or r2.dead),
+		"colon mobilisé tire automatiquement sans quitter son poste")
+	if not r2.dead:
+		r2.die()
+	Game.toggle_draft(pawn)
 	_finish()
 
 func _finish() -> void:

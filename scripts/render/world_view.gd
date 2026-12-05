@@ -939,6 +939,9 @@ func _draw_tool(c: Node2D) -> void:
 			"zone_restrict":
 				col = Color(0.32, 0.78, 0.95, 0.22)
 				border = Color(0.52, 0.88, 1.0, 0.9)
+			"zone_erase":
+				col = Color(1.0, 0.38, 0.30, 0.22)
+				border = Color(1.0, 0.50, 0.42, 0.9)
 			"cancel":
 				col = Color(1.0, 0.32, 0.30, 0.22)
 				border = Color(1.0, 0.45, 0.42, 0.9)

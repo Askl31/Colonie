@@ -209,6 +209,22 @@ func randomize_personality(rng: RandomNumberGenerator) -> void:
 	if schedule.is_empty():
 		_default_schedule()
 	_refresh_trait_cache()
+	assign_smart_priorities()
+
+func assign_smart_priorities() -> void:
+	## Adapte les priorités de travail (1..3) aux compétences et passions réelles du colon.
+	priorities[Defs.WORK_DEFENSE] = 1
+	priorities[Defs.WORK_FIREFIGHT] = 1
+	priorities[Defs.WORK_HAUL] = 3
+	priorities[Defs.WORK_CLEAN] = 3
+	for work in Defs.WORKS:
+		var sk_id = Defs.WORKS[work].get("skill", null)
+		if sk_id == null or str(sk_id).is_empty():
+			continue
+		if work == Defs.WORK_DEFENSE:
+			continue
+		var score := skill_lv(str(sk_id)) + passion(str(sk_id)) * 4
+		priorities[work] = 1 if score >= 10 else (2 if score >= 6 else 3)
 
 func _wear(apparel_id: String) -> void:
 	## Enfile un vêtement (slot unique, l'ancien est remplacé).
@@ -999,6 +1015,9 @@ func _think() -> void:
 			_fall_asleep_ground()
 			last_think = "draft_collapse"
 			return
+		if _draft_auto_engage():
+			last_think = "draft_fire"
+			return
 		last_think = "drafted"
 		if idle_since == 0:
 			idle_since = Game.tick
@@ -1766,7 +1785,7 @@ func _skill_for(kind: String) -> String:
 		"chop", "harvest", "sow", "harvest_crop":
 			return Defs.SK_PLANT
 		"firefight":
-			return Defs.SK_PLANT
+			return ""
 		"cook":
 			return Defs.SK_COOK
 		"fight", "destroy_hive":
@@ -2309,6 +2328,50 @@ func _cook_work_tick() -> void:
 
 # ---------------------------------------------------------------- combat / chasse
 
+func _draft_auto_engage() -> bool:
+	## Comme dans RimWorld, un colon mobilisé à l'arrêt engage automatiquement
+	## un ennemi à portée et en ligne de vue (ou adjacent au corps à corps) sans quitter son poste.
+	if Game.world == null:
+		return false
+	var wd := weapon_def()
+	var vision := 1e9
+	if Game.weather_sys != null:
+		var vl: float = Game.weather_sys.vision_limit()
+		if vl > 0.0:
+			vision = vl
+	if DefenseSystem.smoke_at(tile()):
+		vision = minf(vision, DefenseSystem.SMOKE_VISION)
+	var ammo_ok: bool = wd.is_empty() or str(wd.get("ammo", "")).is_empty() or ammo_pouch > 0
+	var can_shoot: bool = (not wd.is_empty()) and ammo_ok
+	var best = null
+	var best_d := 1e9
+	for r in Game.raiders:
+		if r.dead or r.surrendered or r.prisoner or r.fleeing or r.friendly:
+			continue
+		var d: float = pos.distance_to(r.pos)
+		if d < best_d and _can_engage_from_post(r, d, wd, vision, can_shoot):
+			best_d = d
+			best = r
+	for a in Game.animals:
+		if a.dead or (not a.manhunter and not a.is_insect()):
+			continue
+		var d: float = pos.distance_to(a.pos)
+		if d < best_d and _can_engage_from_post(a, d, wd, vision, can_shoot):
+			best_d = d
+			best = a
+	if best == null:
+		return false
+	job = {"kind": "fight", "foe": best, "hold_pos": true, "cd": 10, "chase": 0}
+	state = ST_MOVE
+	return true
+
+func _can_engage_from_post(foe, dist: float, wd: Dictionary, vision: float, can_shoot: bool) -> bool:
+	if dist <= 1.5:
+		return true
+	if can_shoot and dist <= minf(float(wd.range), vision):
+		return Combat.has_los(Game.world, tile(), Vector2i(floori(foe.pos.x), floori(foe.pos.y)))
+	return false
+
 func _fight_begin() -> void:
 	state = ST_MOVE
 	job["cd"] = 30
@@ -2372,6 +2435,10 @@ func _fight_step() -> void:
 				else:
 					add_thought("won_fight", 1.0)
 				finish_job()
+		return
+	# poursuite : un colon mobilisé en tir automatique tient sa position
+	if job.get("hold_pos", false):
+		cancel_job()
 		return
 	# poursuite : re-path uniquement si le chemin est épuisé ou la cible a bougé
 	job.chase = job.get("chase", 0) + 1

@@ -745,15 +745,15 @@ func prune_orphan_designations() -> void:
 	## Supprime les désignations dont la plante ou le bâtiment cible n'existe plus.
 	for t in ["chop", "harvest"]:
 		if designations.has(t):
-			for idx in designations[t].keys():
-				if not plants.has(idx):
-					designations[t].erase(idx)
+			for tile_idx in designations[t].keys():
+				if not plants.has(tile_idx):
+					designations[t].erase(tile_idx)
 					desig_dirty = true
 	for t in ["mine", "deconstruct", "loot"]:
 		if designations.has(t):
-			for idx in designations[t].keys():
-				if not buildings.has(idx):
-					designations[t].erase(idx)
+			for tile_idx in designations[t].keys():
+				if not buildings.has(tile_idx):
+					designations[t].erase(tile_idx)
 					desig_dirty = true
 
 # ------------------------------------------------------------- zones
@@ -769,6 +769,66 @@ func add_grow_zone(rect: Rect2i, plant: String) -> void:
 func add_pen_zone(rect: Rect2i) -> void:
 	pen_zones.append(rect)
 	zones_dirty = true
+
+func erase_zone_rect(cut: Rect2i) -> bool:
+	## Supprime ou réduit toute zone (stock, culture, enclos) couverte par `cut`.
+	if not cut.has_area():
+		return false
+	var changed := false
+	var new_stock: Array[Rect2i] = []
+	for r in stock_zones:
+		if r.intersects(cut):
+			changed = true
+			for sr in _subtract_rect(r, cut):
+				new_stock.append(sr)
+		else:
+			new_stock.append(r)
+	stock_zones = new_stock
+
+	var new_grow: Array[Dictionary] = []
+	for z in grow_zones:
+		var r: Rect2i = z.rect
+		if r.intersects(cut):
+			changed = true
+			for sr in _subtract_rect(r, cut):
+				new_grow.append({"rect": sr, "plant": z.plant})
+		else:
+			new_grow.append(z)
+	grow_zones = new_grow
+
+	var new_pen: Array[Rect2i] = []
+	for r in pen_zones:
+		if r.intersects(cut):
+			changed = true
+			for sr in _subtract_rect(r, cut):
+				new_pen.append(sr)
+		else:
+			new_pen.append(r)
+	pen_zones = new_pen
+
+	if changed:
+		zones_dirty = true
+	return changed
+
+func _subtract_rect(r: Rect2i, cut: Rect2i) -> Array[Rect2i]:
+	var out: Array[Rect2i] = []
+	var inter := r.intersection(cut)
+	if not inter.has_area():
+		out.append(r)
+		return out
+	# bande haute
+	if inter.position.y > r.position.y:
+		out.append(Rect2i(r.position.x, r.position.y, r.size.x, inter.position.y - r.position.y))
+	# bande basse
+	if inter.end.y < r.end.y:
+		out.append(Rect2i(r.position.x, inter.end.y, r.size.x, r.end.y - inter.end.y))
+	# bande gauche centrale
+	if inter.position.x > r.position.x:
+		out.append(Rect2i(r.position.x, inter.position.y, inter.position.x - r.position.x, inter.size.y))
+	# bande droite centrale
+	if inter.end.x < r.end.x:
+		out.append(Rect2i(inter.end.x, inter.position.y, r.end.x - inter.end.x, inter.size.y))
+	return out
 
 func pen_zone_at(v: Vector2i) -> Rect2i:
 	for r in pen_zones:

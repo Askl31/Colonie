@@ -275,7 +275,22 @@ func _unhandled_input(event: InputEvent) -> void:
 				Game.deselect()
 	elif event is InputEventKey and event.pressed and not event.is_echo():
 		var kev := event as InputEventKey
+		if get_viewport().gui_get_focus_owner() is LineEdit:
+			return
+		if hud.active_menu == "orders":
+			var order_keys := {
+				KEY_A: "chop", KEY_M: "mine", KEY_R: "harvest",
+				KEY_D: "deconstruct", KEY_C: "hunt", KEY_T: "tame",
+				KEY_B: "slaughter", KEY_F: "loot", KEY_X: "cancel",
+			}
+			if order_keys.has(kev.keycode):
+				hud._set_tool({"kind": order_keys[kev.keycode]})
+				hud._rebuild_panels()
+				return
 		match kev.keycode:
+			KEY_X:
+				hud._set_tool({"kind": "cancel"})
+				hud._rebuild_panels()
 			KEY_ESCAPE:
 				if not hud.get_tool().is_empty():
 					hud.cancel_tool()

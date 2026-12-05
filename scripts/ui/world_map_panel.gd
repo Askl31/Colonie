@@ -120,7 +120,7 @@ func toggle() -> void:
 		open()
 
 func _refresh() -> void:
-	if not Game.world_map.sites.has(_selected_id) and _selected_id != -1:
+	if _selected_id != -1 and Game.world_map.site_by_id(_selected_id).is_empty():
 		_selected_id = -1
 	_rebuild_info()
 

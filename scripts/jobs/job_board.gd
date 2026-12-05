@@ -76,7 +76,7 @@ func find_job_for(pawn: Pawn, work: String) -> Dictionary:
 		Defs.WORK_RESEARCH:
 			return _research(pawn)
 		Defs.WORK_CRAFT:
-			return _craft(pawn)
+			return _craft(pawn, false)
 		Defs.WORK_ANIMALS:
 			return _animal_work(pawn)
 	return {}
@@ -751,12 +751,18 @@ func _cook_fire_tiles() -> Array[Vector2i]:
 	return _cook_fires
 
 func _cook(pawn: Pawn) -> Dictionary:
+	# 1. Commandes explicites (bills) de recettes culinaires (skill = SK_COOK)
+	var bill_job := _craft(pawn, true)
+	if not bill_job.is_empty():
+		return bill_job
+	# 2. Cuisine automatique de secours (repas simples jusqu'à 12) sur un feu sans commandes
 	if _cooked_meal_count() >= 12:
 		return {}
-	# un feu de camp libre, le plus proche
+	# un feu de camp libre (sans bills configurés), le plus proche
 	var fires: Array = []
 	for ft: Vector2i in _cook_fire_tiles():
-		if _zone_ok(pawn, ft):
+		var fb: Building = world.building_at(ft)
+		if fb != null and fb.bills.is_empty() and _zone_ok(pawn, ft):
 			fires.append(ft)
 	fires = _sorted_candidates(pawn, fires)
 	var fire := Vector2i(-1, -1)
@@ -914,15 +920,19 @@ func _craft_missing_at(bench_t: Vector2i, rid: String) -> Dictionary:
 			out[item_id] = miss
 	return out
 
-func _craft(pawn: Pawn) -> Dictionary:
+func _craft(pawn: Pawn, only_cook := false) -> Dictionary:
 	## Bills actifs : fabriquer quand tout est sur le poste, sinon apporter
 	## l'ingrédient manquant (dépôt sur la tuile du poste, réservée pendant
-	## le job — les manœuvres n'y touchent pas). Scan sur les postes cachés.
+	## le job — les manœuvres n'y touchent pas). Les bills culinaires (SK_COOK)
+	## relèvent du métier Cuisine (only_cook = true), les autres de Fabrication.
 	var cands: Array = []
 	for e in _bench_list():
 		var b: Building = e.b
 		var rid := b.active_bill()
 		if rid.is_empty():
+			continue
+		var is_cook_recipe: bool = Defs.RECIPES.get(rid, {}).get("skill", "") == Defs.SK_COOK
+		if is_cook_recipe != only_cook:
 			continue
 		var bench_t := world.xy(e.idx)
 		if world.reserved(_rkey(bench_t)) or not _zone_ok(pawn, bench_t):

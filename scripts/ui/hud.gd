@@ -920,6 +920,8 @@ func _refresh_tool_hint() -> void:
 		"zone_restrict":
 			var rp: Pawn = tool.get("pawn", null)
 			tool_hint.text = "Zone autorisée (%s) — glisser un rectangle · Clic droit : annuler" % (rp.pname.split(" ")[0] if rp != null else "?")
+		"zone_erase":
+			tool_hint.text = "Effacer / réduire une zone — glisser un rectangle sur la zone · Clic droit : annuler"
 		"chop":
 			tool_hint.text = "Abattre — glisser sur des arbres · Clic droit : annuler"
 		"mine":
@@ -1253,7 +1255,7 @@ func _rebuild_architect_menu() -> void:
 		return
 	for c in _arch_list.get_children():
 		_arch_list.remove_child(c)
-		c.free()
+		c.queue_free()
 	var q := _arch_filter.strip_edges().to_lower()
 	var counts := Game.resource_counts()
 	for cat: Dictionary in Defs.BUILD_MENU:
@@ -1486,7 +1488,13 @@ func _build_zones_menu() -> void:
 		grow_btns.append([Defs.P_CORN_PLANT, "Zone maïs"])
 	if Game.research.plant_unlocked(Defs.P_COTTON):
 		grow_btns.append([Defs.P_COTTON, "Zone coton"])
-	var added := 2
+	var b_erase := _tab_button("Effacer zone", "cancel", func():
+		_set_tool({"kind": "zone_erase"})
+		_rebuild_panels(), 13)
+	b_erase.custom_minimum_size = Vector2(145, 38)
+	_apply_button_styles(b_erase, tool.get("kind", "") == "zone_erase")
+	hb.add_child(b_erase)
+	var added := 3
 	for g in grow_btns:
 		var plant_id: String = g[0]
 		var b := _tab_button(g[1], "grow", func():
@@ -1585,7 +1593,23 @@ func _rebuild_work_panel() -> void:
 	_last_work_sig = _work_panel_sig()
 	for c in work_content.get_children():
 		c.queue_free()
-	work_content.add_child(_label("TRAVAIL — PRIORITÉS MANUELLES", 14, C_GOLD))
+	var work_hdr := HBoxContainer.new()
+	work_hdr.add_theme_constant_override("separation", 10)
+	var wtitle := _label("TRAVAIL — PRIORITÉS MANUELLES", 14, C_GOLD)
+	wtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	work_hdr.add_child(wtitle)
+	var auto_b := _button("Auto (compétences)", func():
+		for p: Pawn in Game.pawns:
+			if not p.dead:
+				p.assign_smart_priorities()
+		_rebuild_work_panel()
+		show_toast("Priorités alignées sur les compétences et passions."), 11)
+	auto_b.set_meta("pad_x", 8)
+	auto_b.set_meta("pad_y", 2)
+	_apply_button_styles(auto_b, false)
+	auto_b.tooltip_text = "Recalculer automatiquement les priorités selon les compétences et passions."
+	work_hdr.add_child(auto_b)
+	work_content.add_child(work_hdr)
 	var hint := _hint("1 = priorité max · 4 = jamais · Flamme = passion (XP ×1.5 / ×2.25) · + = compétences du colon.")
 	hint.custom_minimum_size = Vector2(720, 0)
 	work_content.add_child(hint)
@@ -3522,6 +3546,14 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 				rp.allowed_zones.append(rect)
 				_clear_tool()
 				_rebuild_panels()
+				if view != null:
+					view.zones_layer.queue_redraw()
+		"zone_erase":
+			if rect.has_area():
+				w.erase_zone_rect(rect)
+				_clear_tool()
+				if active_menu == "zones":
+					_rebuild_panels()
 				if view != null:
 					view.zones_layer.queue_redraw()
 		"build_floor":

@@ -783,7 +783,7 @@ const WORK_DRILL := "deep_drilling"   # vague 12 : forage à la foreuse profonde
 const WORKS := {
 	WORK_DEFENSE: {"name": "Défense", "skill": SK_MELEE},
 	WORK_DOCTOR: {"name": "Médecine", "skill": SK_MED},
-	WORK_FIREFIGHT: {"name": "Lutte anti-incendie", "skill": SK_PLANT},
+	WORK_FIREFIGHT: {"name": "Lutte anti-incendie", "skill": null},
 	WORK_HAUL: {"name": "Manutention", "skill": null},
 	WORK_CLEAN: {"name": "Nettoyage", "skill": null},
 	WORK_BUILD: {"name": "Construction", "skill": SK_BUILD},

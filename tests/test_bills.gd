@@ -36,7 +36,7 @@ func _ready() -> void:
 	# et des colons repus pour ne pas grignoter la production
 	for p in Game.pawns:
 		p.priorities[Defs.WORK_CRAFT] = 1
-		p.priorities[Defs.WORK_COOK] = 4
+		p.priorities[Defs.WORK_COOK] = 1
 		p.needs.food = 100.0
 
 	# --- 1. bill verrouillé par la recherche
@@ -50,6 +50,12 @@ func _ready() -> void:
 	fire.bills.append({"recipe": "meal", "mode": "until", "target_n": 3,
 		"done_n": 0, "paused": false})
 	w.add_item(fire_t, Defs.RICE, 20)
+	var craft_on_meal := Game.jobs.find_job_for(Game.pawns[0], Defs.WORK_CRAFT)
+	check(craft_on_meal.get("recipe", "") != "meal",
+		"le métier Fabrication ne prend pas les bills culinaires")
+	var cook_on_meal := Game.jobs.find_job_for(Game.pawns[0], Defs.WORK_COOK)
+	check(cook_on_meal.get("recipe", "") == "meal",
+		"le métier Cuisine exécute les bills culinaires")
 	Game.sim_tick_for(9000)
 	var bill: Dictionary = fire.bills[0]
 	check(int(bill.get("done_n", 0)) == 3, "3 repas fabriqués (done_n=%d)"

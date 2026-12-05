@@ -1158,13 +1158,13 @@ func _style_option(o: OptionButton) -> void:
 	pop.add_theme_stylebox_override("hover", HUD.style_button(C_CARD_ACT, C_GOLD, 8, 4))
 
 func _icon_rect(icon_name: String, sz: int) -> TextureRect:
-	var tr := TextureRect.new()
-	tr.texture = TexGen.ui_icon(icon_name)
-	tr.custom_minimum_size = Vector2(sz, sz)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return tr
+	var tex := TextureRect.new()
+	tex.texture = TexGen.ui_icon(icon_name)
+	tex.custom_minimum_size = Vector2(sz, sz)
+	tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tex
 
 func _pill(text: String, fg: Color, bg: Color) -> PanelContainer:
 	var p := PanelContainer.new()
@@ -1197,11 +1197,11 @@ func _divider() -> ColorRect:
 	return r
 
 func _hairline(w: float, col: Color) -> Control:
-	var wrap := CenterContainer.new()
-	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var r := ColorRect.new()
 	r.custom_minimum_size = Vector2(w, 1)
 	r.color = col
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wrap.add_child(r)
-	return wrap
+	center.add_child(r)
+	return center

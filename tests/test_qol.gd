@@ -363,5 +363,23 @@ func _ready() -> void:
 	check(not Game.world.is_designated("chop", ghost_t) and not Game.world.is_designated("mine", ghost_t),
 		"désignations orphelines purgées au chargement")
 
+	# 9g. suppression / réduction de zones et priorités intelligentes
+	var zw := Game.world
+	zw.stock_zones.clear()
+	zw.add_stock_zone(Rect2i(start + Vector2i(0, 8), Vector2i(4, 4)))
+	check(zw.in_stock(start + Vector2i(1, 9)), "tuile dans la zone de stock avant réduction")
+	zw.erase_zone_rect(Rect2i(start + Vector2i(0, 8), Vector2i(2, 4)))
+	check(not zw.in_stock(start + Vector2i(1, 9)) and zw.in_stock(start + Vector2i(3, 9)),
+		"erase_zone_rect réduit la zone proprement")
+	zw.erase_zone_rect(Rect2i(start + Vector2i(0, 8), Vector2i(4, 4)))
+	check(zw.stock_zones.is_empty(), "erase_zone_rect supprime toute la zone couverte")
+
+	var sp := Game.pawns[0]
+	sp.skills[Defs.SK_COOK] = {"lv": 12, "xp": 0.0, "passion": 2}
+	sp.skills[Defs.SK_MINE] = {"lv": 2, "xp": 0.0, "passion": 0}
+	sp.assign_smart_priorities()
+	check(sp.priorities[Defs.WORK_COOK] == 1 and sp.priorities[Defs.WORK_MINE] == 3,
+		"assign_smart_priorities aligne les priorités sur compétences et passions")
+
 	print("---- %s ----" % ("SUCCÈS" if failures == 0 else "ÉCHEC"))
 	get_tree().quit(1 if failures > 0 else 0)

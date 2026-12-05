@@ -32,7 +32,12 @@ func start() -> void:
 		return
 	reset()
 	state = State.RUNNING
-	saved_speed = maxf(1.0, float(Game.speed))
+	# En début de nouvelle partie, Cuisine repart à 3 pour que l'étape « Qui fait quoi ? » reste interactive.
+	if Game.tick == 0:
+		for p in Game.pawns:
+			if not p.dead:
+				p.priorities[Defs.WORK_COOK] = 3
+	saved_speed = maxi(1, Game.speed)
 	Game.set_speed(0)
 	step_index = 0
 	_seen.clear()
@@ -116,10 +121,10 @@ func camera_allowed() -> bool:
 ## Signale une action ponctuelle (caméra déplacée, sauvegarde F5, clic…).
 ## Appelé par main.gd / hud.gd ; les conditions d'état (zones, plans…) sont
 ## détectées par le poll.
-func action_seen(name: String) -> void:
+func action_seen(action_name: String) -> void:
 	if not is_active():
 		return
-	_seen[name] = true
+	_seen[action_name] = true
 	_check_step()
 
 func _process(delta: float) -> void:
@@ -202,7 +207,7 @@ func restore(d: Dictionary) -> void:
 	_seen.clear()
 	if state == State.RUNNING and step_index >= 0 \
 			and step_index < Defs.TUTORIAL_STEPS.size():
-		saved_speed = maxf(1.0, float(Game.speed))
+		saved_speed = maxi(1, Game.speed)
 		Game.set_speed(0)
 		step_changed.emit(current_step())
 	else:
