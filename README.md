@@ -57,6 +57,7 @@ Godot_v4.7.2-stable_win64.exe --path .
 | Carte du monde (sites, caravanes, avant-postes) | Onglet 🗺 Monde ou M |
 | Aperçu du réseau électrique (production/consommation, pannes) | P |
 | Menu système (Sauvegardes, Commandes, Aide, Options) | Bouton Menu (bas-droite), Échap, ou F1 pour l'aide |
+| Tutoriel guidé (14 étapes, jeu en pause) | Écran de démarrage → « Tutoriel guidé » ; rejouer : Menu → Aide & Guide → Rejouer le tutoriel |
 | Sauvegarde / Chargement rapide | F5 / F9 ou Menu → Sauvegardes |
 
 ## Interface
@@ -69,6 +70,12 @@ barre inférieure unifiée sans superposition (Architecte en grille multi-lignes
 13 onglets au centre, bloc temps/météo 2 lignes et vitesse/Menu en bas-droite), panneau d'inspection en bas-gauche (portrait, tâche en
 cours, besoins, compétences avec barres d'XP, affections, mobilité/douleur,
 pensées), prénom affiché au-dessus du colon sélectionné, infobulles partout.
+Au lancement, un **écran de démarrage** propose *Continuer la dernière
+partie*, *Charger une partie*, *Tutoriel guidé*, *Nouvelle partie libre*,
+*Options* et *Quitter* ; le HUD n'apparaît qu'une fois une partie ouverte.
+Pendant le tutoriel guidé, un panneau dédié (progression en 14 pastilles,
+boutons Précédent/Suivant/Passer, cadre clignotant autour de l'élément à
+utiliser, anneau doré sur la tuile cible) garde le jeu en pause.
 Un menu système modal (F1 ou Échap) regroupe Sauvegardes (emplacements nommés),
 Commandes, Aide & Guide et Partie & Options (graine personnalisée).
 
@@ -311,8 +318,22 @@ Commandes, Aide & Guide et Partie & Options (graine personnalisée).
   **campe** 8 h (repos soignant). Plusieurs caravanes simultanées, **routes**
   dessinées entre sites proches, et un butin limité par la capacité (le surplus
   reste sur place).
-- **Sauvegarde** binaire complète (`user://colonie.save`), version 18 — les
-  sauvegardes plus anciennes (v2 à v17) sont chargées et migrées à la volée.
+- **Écran de démarrage & tutoriel guidé (vague 16)** : au lancement, un écran
+  titre propose **Continuer** (sauvegarde rapide F5, bouton grillé sans
+  sauvegarde), **Charger une partie** (liste des emplacements), **Tutoriel
+  guidé**, **Nouvelle partie libre**, **Options** (plein écran, volume, vitesse,
+  biome/scénario/conteur/graine par défaut) et **Quitter** ; les options sont
+  persistées dans `user://options.cfg`, indépendamment des sauvegardes. Le
+  **tutoriel guidé** enchaîne **14 étapes bloquantes** (jeu en pause, entrées
+  filtrées : seuls les clics et les touches de l'étape passent) : principe et
+  interface, caméra, sélection, temps, zone de stock, abattage, culture, lits,
+  feu de camp, priorités de travail, nourriture, santé, recherche,
+  mobilisation & sauvegarde — panneau avec progression, cadre clignotant sur
+  l'élément d'interface à utiliser, anneau doré sur la tuile cible ; chaque
+  étape est passable, le tutoriel rejouable depuis l'Aide, sa progression
+  sauvegardée avec la partie.
+- **Sauvegarde** binaire complète (`user://colonie.save`), version 19 — les
+  sauvegardes plus anciennes (v2 à v18) sont chargées et migrées à la volée.
 
 ## Rendu
 

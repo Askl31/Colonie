@@ -1,5 +1,7 @@
 class_name SaveLoad
 ## Sauvegarde/chargement binaire (FileAccess.store_var) de tout l'état de partie.
+## VERSION 19 : vague 16 — tutoriel guidé (état + étape courante, écran de
+## démarrage et options globales dans user://options.cfg).
 ## VERSION 18 : vague 15 — armure fine (slot ceinture dans apparel), flag
 ## interdit des piles, portes interdites, plans minifiables, caravane avancée
 ## (provisions, animaux de bât, routes, landmarks), étagères et hôpital.
@@ -26,7 +28,7 @@ class_name SaveLoad
 
 const PATH := "user://colonie.save"
 const SAVES_DIR := "user://saves"
-const VERSION := 18
+const VERSION := 19
 
 static func slot_path(save_name: String) -> String:
 	var clean := ""
@@ -180,6 +182,8 @@ static func save_game(path := PATH, label := "") -> bool:
 		"lessons_seen": Game.lessons_seen.duplicate(),
 		"lesson_queue": Game.lesson_queue.duplicate(),
 		"active_lesson": Game.active_lesson,
+		# --- vague 16 : tutoriel guidé
+		"tutorial": (Game.tutorial.serialize() if Game.tutorial != null else {}),
 	}
 	f.store_var(data)
 	return true
@@ -530,6 +534,9 @@ static func load_game(path := PATH) -> bool:
 		vis.despawned.connect(Game._on_visitor_despawned)
 		Game.add_child(vis)
 		Game.visitors.append(vis)
+	# vague 16 : reprise du tutoriel guidé (migration < v19 : pas de clé)
+	if Game.tutorial != null:
+		Game.tutorial.restore(data.get("tutorial", {}))
 	Game.world_changed.emit()
 	Game.selection_changed.emit()
 	Game.stats_changed.emit()
@@ -555,6 +562,12 @@ static func _read_meta(path: String, is_quick: bool) -> Dictionary:
 		"unix": int(data.get("saved_unix", FileAccess.get_modified_time(path))),
 		"is_quick": is_quick,
 	}
+
+## Métadonnées de la sauvegarde rapide ({} si aucune) — écran de démarrage.
+static func quick_meta() -> Dictionary:
+	if not FileAccess.file_exists(PATH):
+		return {}
+	return _read_meta(PATH, true)
 
 static func list_saves() -> Array:
 	var out := []

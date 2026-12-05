@@ -25,6 +25,7 @@
 | 13 | Défense active : pièges IED, mortier joueur, firefoam popper, console de comms | ✅ **Terminée** | 19 |
 | 14 | Drogues & addiction, peste/malaria/sleeping sickness + immunité, AI storytellers, scénarios de départ, événements aléatoires, learning helper | ✅ **Terminée** | 20 |
 | 15 | Caravane avancée (provisions, embuscades, animaux de bât), armure fine (tranchant/contondant/AP, ceintures), allow/forbid, minifiables, étagères, hôpital & ventilation, routes du monde | ✅ **Terminée** | 21 |
+| 16 | Écran de démarrage (Continuer/Charger/Tutoriel/Partie libre/Options/Quitter), tutoriel guidé 14 étapes bloquantes (pause, verrouillage, détection de gestes), options globales `user://options.cfg` | ✅ **Terminée** | 22 |
 
 Sessions **hors plan d'origine** (ne comptent pas dans les vagues) : 5 — refonte
 graphique & HUD HD, 6 — menu système & polish HUD. Détails dans [SUIVI.md](SUIVI.md).
@@ -742,6 +743,53 @@ bâtiment / 4 champs pile). Tests : `test_armor.tscn` (30 vérifications),
 
 ---
 
+## Vague 16 — Écran de démarrage & tutoriel guidé — ✅ TERMINÉE (session 22)
+
+**Objectif** : accueillir le joueur — un écran de démarrage (le jeu ne se
+lançait plus tout seul dans une partie) et un tutoriel optionnel de 14 étapes,
+bloquant (jeu en pause, entrées filtrées), qui enseigne le principe et les
+bases ; rejouable, sa progression sauvegardée.
+
+**Écran de démarrage** : `MainMenu` (`scripts/ui/main_menu.gd`, CanvasLayer
+20) — *Continuer la dernière partie* (sauvegarde rapide `user://colonie.save`,
+grillée si absente, tooltip daté via `SaveLoad.quick_meta()`), *Charger une
+partie* (liste des emplacements), *Tutoriel guidé*, *Nouvelle partie libre*,
+*Options* (plein écran, volume, vitesse, biome/scénario/conteur/graine par
+défaut), *Quitter*. `main.gd` ne lance plus `new_game()` au `_ready` : le HUD
+reste invisible tant que `Game.world == null`, le menu se referme sur
+`world_changed` (nouvelle partie ou chargement) ; les modes `--screenshot*`
+ouvrent une partie libre directe.
+
+**Options globales** : `GameOptions` (`scripts/util/options.gd`) — ConfigFile
+`user://options.cfg` indépendant des sauvegardes (fullscreen, volume,
+vitesse, prénoms, vignettage, défauts de nouvelle partie, tutoriel terminé),
+chargées dans `Game._ready()`, écrites à chaque réglage (menu de démarrage et
+onglet Partie & Options).
+
+**Tutoriel guidé** : `TutorialSystem` (`scripts/systems/tutorial.gd`, nœud de
+`Game`) consomme `Defs.TUTORIAL_STEPS` — 14 étapes `{kind: info|do, action,
+target_ui, target_world, allow_keys, allow_camera}` : principe, caméra,
+sélection, temps, zone de stock, abattage (≥ 3 arbres), culture, lit, feu de
+camp, priorités de travail, nourriture, santé, recherche, mobilisation &
+sauvegarde. Jeu en pause forcé (`speed 0`, vitesse restaurée en sortie) ;
+`input_locked()`/`allowed_keys()` filtrent `main._unhandled_input` (clics
+souris et touches de l'étape passent, Échap/F1 toujours) ; la caméra est
+figée hors des étapes dédiées (`camera_rig`). Détection des gestes :
+`action_seen()` pour les événements ponctuels (caméra, F5) + poll 0,25 s des
+conditions du monde (zones, désignations, plans, priorité Cuisine ≤ 2,
+draft). UI : `TutorialPanel` (progression 14 pastilles, Précédent/Suivant/
+Passer l'étape/Passer le tutoriel à double confirmation, réduction en
+pastille), `TutorialHighlight` (cadre doré clignotant sur la cible UI via
+`HUD.tutorial_target`), `TutorialMarker` (anneau pulsant au point de départ,
+centrage caméra). Le learning helper (vague 14) s'efface pendant le tutoriel ;
+rejouable depuis Aide & Guide. Sauvegarde **v19** (`tutorial.state/step_index`,
+reprise à l'étape courante au chargement, migration v18 sans clé → inactif).
+Tests : `test_tutorial.tscn` (33 vérifications), `test_main_menu.tscn` (15),
+`analyze_v16.tscn` (captures `-- --screenshot-start`/`-- --screenshot-tutorial`),
+`test_save_migration` étendu v19, `test_qol` migré au contrat v19.
+
+---
+
 ## Checklist de fin de vague (référence)
 
 1. `smoke`, `test_gameplay`, `test_raid` + ensemble des `tests/test_*.tscn` → SUCCÈS (`rc=0`, 0 warning/leak)
@@ -752,11 +800,13 @@ bâtiment / 4 champs pile). Tests : `test_armor.tscn` (30 vérifications),
 
 ```
 ✅ Vague 0 → ✅ Vague 1 → ✅ Vague 2 → ✅ Vague 3 → ✅ Vague 4 → ✅ Vague 5 → ✅ Vague 6 → ✅ Vague 7 → ✅ Vague 8 → ✅ Vague 9 → ✅ Vague 10
-✅ Vague 11 → ✅ Vague 12 → ✅ Vague 13 → ✅ Vague 14 → ✅ Vague 15
+✅ Vague 11 → ✅ Vague 12 → ✅ Vague 13 → ✅ Vague 14 → ✅ Vague 15 → ✅ Vague 16
 ```
 
-**Toutes les vagues 0 à 15 sont terminées et validées (100 % du périmètre hors DLC).**
-La **vague 15** (armure fine, allow/forbid, minifiables, étagères, hôpital,
+**Toutes les vagues 0 à 16 sont terminées et validées (100 % du périmètre hors DLC).**
+La **vague 16** (écran de démarrage et tutoriel guidé) est livrée en save v19
+avec ses deux tests dédiés (`test_tutorial`, `test_main_menu`). La
+**vague 15** (armure fine, allow/forbid, minifiables, étagères, hôpital,
 ventilation et caravane avancée) est livrée en save v18 avec ses trois tests
 dédiés (`test_armor`, `test_qol`, `test_caravan2`).
 Au-delà : brouillard de guerre temps réel, cartes multiples simultanées et contenus

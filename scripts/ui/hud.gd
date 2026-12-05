@@ -30,6 +30,7 @@ var colony_alerts_box: VBoxContainer
 var lesson_panel: PanelContainer
 var lesson_title: Label
 var lesson_body: Label
+var tutorial_panel: TutorialPanel     # vague 16 : tutoriel guidé
 var hover_panel: PanelContainer
 var hover_label: Label
 var system_menu: SystemMenu
@@ -174,6 +175,7 @@ static func style_button(bg: Color, border: Color, pad_x := 10, pad_y := 5) -> S
 	return sb
 
 func _apply_button_styles(b: Button, active := false) -> void:
+	b.focus_mode = Control.FOCUS_NONE
 	var px: int = int(b.get_meta("pad_x", 10))
 	var py: int = int(b.get_meta("pad_y", 5))
 	b.add_theme_stylebox_override("normal", style_button(
@@ -295,6 +297,13 @@ func _ready() -> void:
 	world_map_panel = WorldMapPanel.new()
 	ui_root.add_child(world_map_panel)
 
+	# vague 16 : panneau du tutoriel guidé (plein écran, filtre IGNORE —
+	# n'intercepte que les clics sur ses propres boutons)
+	tutorial_panel = TutorialPanel.new()
+	ui_root.add_child(tutorial_panel)
+	if Game.tutorial != null:
+		Game.tutorial.step_changed.connect(_on_tutorial_step)
+
 	Game.stats_changed.connect(_on_stats)
 	Game.selection_changed.connect(_refresh_inspect)
 	Game.speed_changed.connect(_refresh_speed)
@@ -404,6 +413,7 @@ func _refresh_draft_bar() -> void:
 	for p: Pawn in drafted:
 		var is_sel: bool = Game.is_selected(p) or Game.selected_pawns.has(p)
 		var btn := Button.new()
+		btn.focus_mode = Control.FOCUS_NONE
 		btn.custom_minimum_size = Vector2(52, 52)
 		btn.tooltip_text = "%s — mobilisé%s\nClic droit sur la carte : ordre de déplacement/attaque\nR : démobiliser" % [
 			p.pname, " · " + p.weapon_name() if p.has_ranged_weapon() else ""]
@@ -462,6 +472,7 @@ func _refresh_colonist_bar() -> void:
 	for p in Game.pawns:
 		var is_sel: bool = Game.is_selected(p) or Game.selected_pawns.has(p)
 		var btn := Button.new()
+		btn.focus_mode = Control.FOCUS_NONE
 		btn.custom_minimum_size = Vector2(68, 68)
 		btn.tooltip_text = "%s\nSanté : %d%% · Humeur : %d%%\nClic : sélectionner · Maj+Clic : multi-sélection (escouade)." % [
 			p.pname, roundi(p.hp), roundi(p.mood)]
@@ -612,6 +623,7 @@ func _build_right_column() -> void:
 
 	# Alerte raid cliquable (saute vers les pillards)
 	alert_panel = Button.new()
+	alert_panel.focus_mode = Control.FOCUS_NONE
 	alert_panel.tooltip_text = "Cliquez pour centrer la caméra sur les pillards"
 	alert_panel.custom_minimum_size = Vector2(160, 36)
 	var alert_sb := style_button(Color(0.48, 0.08, 0.06, 0.98), Color(0.92, 0.28, 0.22), 8, 5)
@@ -665,6 +677,7 @@ func _build_right_column() -> void:
 	lesson_title.clip_text = true
 	lh.add_child(lesson_title)
 	var lb_close := Button.new()
+	lb_close.focus_mode = Control.FOCUS_NONE
 	lb_close.text = "✓"
 	lb_close.tooltip_text = "Compris — masquer la leçon"
 	lb_close.custom_minimum_size = Vector2(22, 20)
@@ -689,12 +702,48 @@ func _build_right_column() -> void:
 func _refresh_lesson() -> void:
 	if lesson_panel == null:
 		return
+	# vague 16 : le learning helper s'efface pendant le tutoriel guidé
+	if Game.tutorial != null and Game.tutorial.is_active():
+		lesson_panel.visible = false
+		return
 	var l: Dictionary = Game.current_lesson()
 	lesson_panel.visible = not l.is_empty()
 	if l.is_empty():
 		return
 	lesson_title.text = l.get("title", "Leçon")
 	lesson_body.text = l.get("text", "")
+
+## vague 16 : le panneau du tutoriel suit l'étape courante (cible UI encadrée).
+func _on_tutorial_step(_step: Dictionary) -> void:
+	if tutorial_panel == null or Game.tutorial == null:
+		return
+	var tname: String = String(Game.tutorial.current_step().get("target_ui", ""))
+	tutorial_panel.refresh(Game.tutorial.step_index, tutorial_target(tname))
+	_refresh_lesson()
+
+## Résout une cible UI d'étape de tutoriel ("tab:zones", "architect_button"…).
+func tutorial_target(tname: String) -> Control:
+	if tname.is_empty():
+		return null
+	if tname.begins_with("tab:"):
+		var key := tname.substr(4)
+		if menu_buttons.has(key):
+			return menu_buttons[key] as Control
+		return null
+	match tname:
+		"colonist_bar":
+			return colonist_bar
+		"draft_bar":
+			return draft_bar
+		"resource_panel":
+			return resource_panel
+		"time_panel":
+			return time_panel
+		"architect_button":
+			return architect_button
+		"tab_dock":
+			return tab_dock
+	return null
 
 func _refresh_colony_alerts() -> void:
 	if colony_alerts_box == null or Game.world == null:
@@ -763,6 +812,7 @@ func _refresh_colony_alerts() -> void:
 	for i in mini(alerts.size(), 3):
 		var a: Array = alerts[i]
 		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
 		b.custom_minimum_size = Vector2(160, 26)
 		b.tooltip_text = "Cliquez pour inspecter"
 		b.add_theme_stylebox_override("normal", style_button(a[2], a[3], 6, 3))
@@ -1013,6 +1063,7 @@ func _build_time_panel() -> void:
 	hb.add_child(b_help)
 
 	var b_menu := Button.new()
+	b_menu.focus_mode = Control.FOCUS_NONE
 	b_menu.text = "Menu"
 	b_menu.icon = TexGen.ui_icon("menu")
 	b_menu.expand_icon = true
@@ -1257,6 +1308,7 @@ func _build_floor_button(floor_id: int, counts: Dictionary) -> Button:
 	var fdef: Dictionary = Defs.FLOORS[floor_id]
 	var is_cur: bool = tool.get("kind", "") == "build_floor" and tool.get("floor_id", -1) == floor_id
 	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
 	var cost_txt := ""
 	var affordable := true
 	for item_id in fdef.cost:
@@ -1317,6 +1369,7 @@ func _build_item_button(def_id: String, counts: Dictionary) -> Button:
 	var d: Dictionary = Defs.BUILDINGS[def_id]
 	var is_cur: bool = tool.get("kind", "") == "build" and tool.get("def_id", "") == def_id
 	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
 	var cost_txt := ""
 	var affordable := true
 	for item_id in d.get("cost", {}):
@@ -1412,11 +1465,17 @@ func _build_zones_menu() -> void:
 	sub_content.add_child(_divider())
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
-	var b1 := _tab_button("Zone de stock", "stock", func(): _set_tool({"kind": "zone_stock"}), 13)
+	var b1 := _tab_button("Zone de stock", "stock", func():
+		_set_tool({"kind": "zone_stock"})
+		_rebuild_panels(), 13)
 	b1.custom_minimum_size = Vector2(160, 38)
+	_apply_button_styles(b1, tool.get("kind", "") == "zone_stock")
 	hb.add_child(b1)
-	var b_pen := _tab_button("Enclos", "pen", func(): _set_tool({"kind": "zone_pen"}), 13)
+	var b_pen := _tab_button("Enclos", "pen", func():
+		_set_tool({"kind": "zone_pen"})
+		_rebuild_panels(), 13)
 	b_pen.custom_minimum_size = Vector2(130, 38)
+	_apply_button_styles(b_pen, tool.get("kind", "") == "zone_pen")
 	hb.add_child(b_pen)
 	var grow_btns: Array = [[Defs.P_RICE, "Zone riz"]]
 	if Game.research.plant_unlocked(Defs.P_POTATO_PLANT):
@@ -1428,8 +1487,11 @@ func _build_zones_menu() -> void:
 	var added := 2
 	for g in grow_btns:
 		var plant_id: String = g[0]
-		var b := _tab_button(g[1], "grow", func(): _set_tool({"kind": "zone_grow", "plant": plant_id}), 13)
+		var b := _tab_button(g[1], "grow", func():
+			_set_tool({"kind": "zone_grow", "plant": plant_id})
+			_rebuild_panels(), 13)
 		b.custom_minimum_size = Vector2(180, 38)
+		_apply_button_styles(b, tool.get("kind", "") == "zone_grow" and tool.get("plant", "") == plant_id)
 		hb.add_child(b)
 		added += 1
 		if added >= 3:
@@ -1558,6 +1620,7 @@ func _rebuild_work_panel() -> void:
 					Color(0.68, 0.88, 0.42) if pri == 2 else (
 					Color(0.92, 0.78, 0.34) if pri == 3 else Color(0.48, 0.46, 0.42)))
 			var b := Button.new()
+			b.focus_mode = Control.FOCUS_NONE
 			b.text = str(pri)
 			b.tooltip_text = "%s — %s : priorité %d" % [p.pname, Defs.WORKS[work].name, pri]
 			b.add_theme_font_size_override("font_size", 13)
@@ -1715,6 +1778,7 @@ func _rebuild_schedule_panel() -> void:
 			var hour_ref := h
 			var val: int = p.schedule[h] if h < p.schedule.size() else 1
 			var b := Button.new()
+			b.focus_mode = Control.FOCUS_NONE
 			b.custom_minimum_size = Vector2(26, 22)
 			b.tooltip_text = "%s — %02dh : %s" % [p.pname, h, SCHED_NAMES[val]]
 			b.add_theme_stylebox_override("normal", style_button(
@@ -2202,6 +2266,7 @@ func _research_node_button(nid: String) -> Button:
 	var avail: bool = Game.research.can_research(nid)
 	var cur: bool = Game.research.current == nid
 	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
 	var txt := "✔ " if done_n else ("▶ " if cur else "• ")
 	txt += node.name
 	b.text = txt
@@ -3327,6 +3392,7 @@ func _inspect_tile(v: Vector2i) -> void:
 		inspect_content.add_child(_divider())
 		inspect_content.add_child(_label("SALLE", 11, C_GOLD))
 		var role_opt := OptionButton.new()
+		role_opt.focus_mode = Control.FOCUS_NONE
 		var role_keys: Array = Defs.ROOM_ROLES.keys()
 		for role_id in role_keys:
 			role_opt.add_item(Defs.ROOM_ROLES[role_id].name)
@@ -3388,26 +3454,42 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 	if tool.is_empty():
 		return
 	var w := Game.world
-	var rect := Rect2i(a, b - a).abs().intersection(Rect2i(2, 2, w.w - 4, w.h - 4))
+	var p0 := Vector2i(mini(a.x, b.x), mini(a.y, b.y))
+	var p1 := Vector2i(maxi(a.x, b.x), maxi(a.y, b.y))
+	var rect := Rect2i(p0, p1 - p0 + Vector2i.ONE).intersection(Rect2i(2, 2, w.w - 4, w.h - 4))
 	match tool.get("kind", ""):
 		"zone_stock":
 			if rect.has_area():
 				w.add_stock_zone(rect)
 				_clear_tool()
+				if active_menu == "zones":
+					_rebuild_panels()
+				if view != null:
+					view.zones_layer.queue_redraw()
 		"zone_grow":
 			if rect.has_area():
 				w.add_grow_zone(rect, tool.get("plant", Defs.P_RICE))
 				_clear_tool()
+				if active_menu == "zones":
+					_rebuild_panels()
+				if view != null:
+					view.zones_layer.queue_redraw()
 		"zone_pen":
 			if rect.has_area():
 				w.add_pen_zone(rect)
 				_clear_tool()
+				if active_menu == "zones":
+					_rebuild_panels()
+				if view != null:
+					view.zones_layer.queue_redraw()
 		"zone_restrict":
 			var rp: Pawn = tool.get("pawn", null)
 			if rp != null and rect.has_area():
 				rp.allowed_zones.append(rect)
 				_clear_tool()
 				_rebuild_panels()
+				if view != null:
+					view.zones_layer.queue_redraw()
 		"build_floor":
 			# chantiers de sol (vague 11) : un plan par tuile franchissable
 			var fl_id: int = int(tool.get("floor_id", Defs.FLOOR_WOOD))
@@ -3417,6 +3499,8 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 					if w.walkable(fv) and w.building_at(fv) == null:
 						w.set_floor_plan(fv, fl_id)
 			_clear_tool()
+			if view != null:
+				view.items_layer.queue_redraw()
 		"build":
 			var def_id: String = tool.def_id
 			var d: Dictionary = Defs.BUILDINGS[def_id]
@@ -3432,6 +3516,8 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 				for y in range(rect.position.y, rect.position.y + rect.size.y):
 					for x in range(rect.position.x, rect.position.x + rect.size.x):
 						_place_blueprint(Vector2i(x, y), def_id)
+			if view != null:
+				view.items_layer.queue_redraw()
 		"chop":
 			for y in range(rect.position.y, rect.position.y + rect.size.y):
 				for x in range(rect.position.x, rect.position.x + rect.size.x):
@@ -3439,6 +3525,8 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 					var p: Plant = w.plant_at(v)
 					if p != null and p.def().kind == "tree":
 						w.designate("chop", v)
+			if view != null:
+				view.desig_layer.queue_redraw()
 			_clear_tool()
 		"mine":
 			for y in range(rect.position.y, rect.position.y + rect.size.y):
@@ -3447,6 +3535,8 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 					var bl: Building = w.building_at(v)
 					if bl != null and bl.natural:
 						w.designate("mine", v)
+			if view != null:
+				view.desig_layer.queue_redraw()
 			_clear_tool()
 		"harvest":
 			for y in range(rect.position.y, rect.position.y + rect.size.y):
@@ -3455,6 +3545,8 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 					var p: Plant = w.plant_at(v)
 					if p != null and (p.def().kind == "bush" or p.def().kind == "wild"):
 						w.designate("harvest", v)
+			if view != null:
+				view.desig_layer.queue_redraw()
 			_clear_tool()
 		"deconstruct":
 			for y in range(rect.position.y, rect.position.y + rect.size.y):
@@ -3463,6 +3555,8 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 					var bl: Building = w.building_at(v)
 					if bl != null and not bl.natural:
 						w.designate("deconstruct", v)
+			if view != null:
+				view.desig_layer.queue_redraw()
 			_clear_tool()
 		"cancel":
 			for y in range(rect.position.y, rect.position.y + rect.size.y):
@@ -3475,6 +3569,8 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 					a2.hunt_flag = false
 					a2.tame_flag = false
 					a2.slaughter_flag = false
+			if view != null:
+				view.desig_layer.queue_redraw()
 			_clear_tool()
 func _place_blueprint(v: Vector2i, def_id: String) -> void:
 	var w := Game.world
@@ -3506,12 +3602,16 @@ func apply_tool_click(v: Vector2i) -> bool:
 			var d: Dictionary = Defs.BUILDINGS[def_id]
 			if not d.get("blocks", false):
 				_place_blueprint(v, def_id)
+				if view != null:
+					view.items_layer.queue_redraw()
 				return true
 		"build_floor":
 			# clic simple : un chantier de sol sur la tuile
 			var w := Game.world
 			if w.walkable(v) and w.building_at(v) == null:
 				w.set_floor_plan(v, int(tool.get("floor_id", Defs.FLOOR_WOOD)))
+				if view != null:
+					view.items_layer.queue_redraw()
 			return true
 		"hunt":
 			for a in Game.animals:
@@ -3537,6 +3637,8 @@ func apply_tool_click(v: Vector2i) -> bool:
 			var bl: Building = Game.world.building_at(v)
 			if bl != null and bl.def().get("loot", false):
 				Game.world.designate("loot", v)
+				if view != null:
+					view.desig_layer.queue_redraw()
 				_clear_tool()
 				return true
 		"bombard":
@@ -3557,6 +3659,9 @@ func apply_tool_click(v: Vector2i) -> bool:
 
 func _on_save() -> void:
 	SaveLoad.save_game()
+	# vague 16 : sauvegarder valide l'action de l'étape « défense » du tutoriel
+	if Game.tutorial != null:
+		Game.tutorial.action_seen("save")
 	show_toast("Partie sauvegardée.")
 
 func _on_load() -> void:

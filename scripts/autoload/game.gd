@@ -28,6 +28,7 @@ var world_map: WorldMapSystem = null
 var power: PowerGrid = null
 var infestation: InfestationSystem = null
 var events: EventSystem = null            # vague 14 : événements aléatoires
+var tutorial: TutorialSystem = null       # vague 16 : tutoriel guidé
 var storyteller := "equilibre"            # vague 14 : conteur de la partie
 var scenario := "crashlanded"             # vague 14 : scénario de départ
 var lessons_seen: Dictionary = {}         # vague 14 : leçons déjà affichées
@@ -75,6 +76,11 @@ func _ready() -> void:
 	rng.randomize()
 	rng_world.randomize()
 	rng_event.randomize()
+	# vague 16 : options globales persistées (user://options.cfg) + tutoriel
+	GameOptions.load_config()
+	GameOptions.apply_to_game()
+	tutorial = TutorialSystem.new()
+	add_child(tutorial)
 
 # ---------------------------------------------------------------- partie
 
@@ -127,6 +133,10 @@ func new_game(seed_val := -1, biome_id := "", scenario_id := "", storyteller_id 
 	lessons_seen.clear()
 	lesson_queue.clear()
 	active_lesson = ""
+	# vague 16 : une nouvelle partie repart sans tutoriel (l'écran de démarrage
+	# ou le menu d'aide le relance explicitement via tutorial.start())
+	if tutorial != null:
+		tutorial.reset()
 	# premier raid selon le conteur (Équilibré : jour 6-7, comme avant)
 	var st: Dictionary = Defs.STORYTELLERS[storyteller]
 	next_raid_tick = rng.randi_range(int(st.first[0]), int(st.first[1])) * Defs.TICKS_PER_DAY

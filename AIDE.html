@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Colonie — Manuel d'aide hors ligne</title>
+  <style>
+    :root {
+      --bg: #121417;
+      --bg-panel: #1b1e23;
+      --bg-card: #242830;
+      --bg-card-alt: #1f232a;
+      --border: #595244;
+      --border-soft: #363942;
+      --gold: #ebc257;
+      --gold-soft: #b89844;
+      --text: #f0e8db;
+      --muted: #a8a39a;
+      --ok: #7fd16e;
+      --warn: #e59944;
+      --danger: #e05a4f;
+      --info: #6ab0c8;
+      --radius: 6px;
+      --sidebar-w: 270px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      font-size: 15px;
+    }
+
+    /* Barre latérale */
+    .layout {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    aside.sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: var(--sidebar-w);
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 18px 14px;
+      overflow-y: auto;
+      z-index: 20;
+    }
+
+    .brand {
+      border-bottom: 1px solid var(--border-soft);
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 20px;
+      color: var(--gold);
+      letter-spacing: 0.4px;
+    }
+
+    .brand p {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .search-wrap {
+      margin-bottom: 12px;
+    }
+
+    .search-wrap input {
+      width: 100%;
+      padding: 8px 10px;
+      background: #101215;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+    }
+
+    .search-wrap input:focus {
+      border-color: var(--gold);
+    }
+
+    .search-meta {
+      margin-top: 5px;
+      font-size: 11px;
+      color: var(--muted);
+      min-height: 15px;
+    }
+
+    nav.toc {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    nav.toc a {
+      display: block;
+      padding: 7px 10px;
+      border-radius: 4px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13px;
+      border-left: 3px solid transparent;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    nav.toc a:hover,
+    nav.toc a.active {
+      background: var(--bg-card);
+      border-left-color: var(--gold);
+      color: #fff;
+    }
+
+    .sidebar-foot {
+      margin-top: auto;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-soft);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* Contenu principal */
+    main.content {
+      margin-left: var(--sidebar-w);
+      flex: 1;
+      padding: 28px 36px 64px;
+      max-width: 1120px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #21252d 0%, #191c22 100%);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--gold);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      margin-bottom: 26px;
+    }
+
+    .hero h2 {
+      margin: 0 0 8px;
+      color: var(--gold);
+      font-size: 24px;
+    }
+
+    .hero p {
+      margin: 0;
+      color: var(--text);
+    }
+
+    .quick-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      font-size: 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 999px;
+      color: var(--gold);
+    }
+
+    section.guide-sec {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      margin-bottom: 22px;
+    }
+
+    section.guide-sec h2 {
+      margin: 0 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      color: var(--gold);
+      font-size: 19px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    section.guide-sec h3 {
+      margin: 18px 0 8px;
+      color: #f6dc90;
+      font-size: 15px;
+    }
+
+    p { margin: 0 0 10px; }
+
+    ul, ol {
+      margin: 6px 0 12px;
+      padding-left: 22px;
+    }
+
+    li { margin-bottom: 5px; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+      margin: 10px 0 14px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 5px;
+      padding: 12px 14px;
+    }
+
+    .card h4 {
+      margin: 0 0 6px;
+      color: var(--gold);
+      font-size: 14px;
+    }
+
+    .callout {
+      background: var(--bg-card-alt);
+      border-left: 4px solid var(--gold);
+      padding: 10px 14px;
+      border-radius: 0 5px 5px 0;
+      margin: 12px 0;
+      font-size: 14px;
+    }
+
+    .callout.warn { border-left-color: var(--danger); }
+    .callout.tip { border-left-color: var(--ok); }
+    .callout.info { border-left-color: var(--info); }
+
+    kbd {
+      display: inline-block;
+      padding: 2px 6px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12px;
+      background: #101216;
+      border: 1px solid var(--border);
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      color: #fff;
+      white-space: nowrap;
+    }
+
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 13px;
+      color: #f5d88a;
+      background: #13161b;
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px;
+      font-size: 13.5px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-soft);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--bg-card);
+      color: var(--gold);
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+    }
+
+    tr:hover td {
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .muted { color: var(--muted); }
+    .tag-ok { color: var(--ok); font-weight: 600; }
+    .tag-warn { color: var(--warn); font-weight: 600; }
+    .tag-danger { color: var(--danger); font-weight: 600; }
+
+    .hidden-by-search { display: none !important; }
+    .empty-search {
+      display: none;
+      text-align: center;
+      padding: 30px;
+      background: var(--bg-panel);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      color: var(--muted);
+    }
+    .empty-search.visible { display: block; }
+
+    @media (max-width: 900px) {
+      aside.sidebar {
+        position: static;
+        width: 100%;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .layout { flex-direction: column; }
+      main.content {
+        margin-left: 0;
+        padding: 18px 16px 40px;
+      }
+    }
+
+    @media print {
+      aside.sidebar, .search-wrap { display: none !important; }
+      main.content { margin-left: 0; max-width: none; padding: 0; }
+      body { background: #fff; color: #111; }
+      section.guide-sec, .card, .hero { background: #fff; border-color: #ccc; color: #111; }
+      section.guide-sec h2, .hero h2, th, .card h4 { color: #333; }
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">
+      <h1>COLONIE</h1>
+      <p>Manuel d'aide hors ligne · Godot 4.7</p>
+    </div>
+
+    <div class="search-wrap">
+      <input id="searchBox" type="search" placeholder="Rechercher (raccourci, bâtiment, recette…)" aria-label="Rechercher dans l'aide">
+      <div id="searchMeta" class="search-meta">10 chapitres · 100 % hors ligne</div>
+    </div>
+
+    <nav class="toc" id="toc">
+      <a href="#demarrage">1. Bien démarrer sa colonie</a>
+      <a href="#commandes">2. Commandes &amp; raccourcis</a>
+      <a href="#interface">3. Interface &amp; onglets du HUD</a>
+      <a href="#colons">4. Colons, métiers, santé &amp; moral</a>
+      <a href="#construction">5. Construction, salles &amp; électricité</a>
+      <a href="#agriculture">6. Agriculture, cuisine, couture &amp; drogues</a>
+      <a href="#animaux">7. Animaux, dressage &amp; élevage</a>
+      <a href="#combat">8. Combat, défenses, raids &amp; prisonniers</a>
+      <a href="#economie">9. Recherche, commerce, factions &amp; monde</a>
+      <a href="#environnement">10. Biomes, conteurs, météo &amp; sauvegardes</a>
+    </nav>
+
+    <div class="sidebar-foot">
+      Document autonome sans connexion.<br>
+      Astuce : <kbd>F1</kbd> en jeu ouvre l'aide rapide intégrée.
+    </div>
+  </aside>
+
+  <main class="content">
+    <header class="hero">
+      <h2>Guide complet du joueur — Colonie</h2>
+      <p>
+        <strong>Colonie</strong> est un jeu de gestion et de survie coloniale en 2D inspiré de <em>RimWorld</em> :
+        vous dirigez un groupe de colons autonomes sur une carte procédurale de 150×150 tuiles (1 jour = 60 000 ticks,
+        4 saisons de 15 jours par an). Ce manuel fonctionne entièrement hors ligne et rassemble toutes les mécaniques,
+        commandes, recettes, bâtiments et stratégies de survie.
+      </p>
+      <div class="quick-badges">
+        <span class="badge">5 biomes · 4 scénarios · 3 conteurs</span>
+        <span class="badge">15 métiers · 9 compétences</span>
+        <span class="badge">38 nœuds de recherche</span>
+        <span class="badge">15 espèces animales + insectes</span>
+        <span class="badge">Électricité, géothermie &amp; forage</span>
+        <span class="badge">Raids, sièges, mécanoïdes &amp; IED</span>
+      </div>
+    </header>
+
+    <div id="emptySearch" class="empty-search">
+      Aucune section ne correspond à cette recherche. Essayez un terme plus court ou effacez le filtre.
+    </div>
+
+    <!-- 1. DÉMARRAGE -->
+    <section class="guide-sec" id="demarrage" data-title="Bien démarrer sa colonie">
+      <h2>1. Bien démarrer sa colonie</h2>
+      <p>Dès l'atterrissage (ou l'apparition de votre groupe), mettez en pause avec <kbd>Espace</kbd> et préparez les bases dans cet ordre :</p>
+      <ol>
+        <li><strong>Créer une Zone de stock</strong> (onglet <code>Zones → Zone de stock</code>) près du camp pour que les colons rangent immédiatement nourriture, bois, acier et médecine à l'abri du camp.</li>
+        <li><strong>Lancer l'agriculture</strong> (onglet <code>Zones → Zone de culture → Riz</code>) sur de la <em>Terre riche</em> (sol brun foncé, fertilité <strong>140 %</strong>) : le riz pousse en 4,5 jours de base.</li>
+        <li><strong>Collecter du bois et des baies</strong> (onglet <code>Ordres → Abattre / Récolter</code>) sur les arbres et buissons à baies ou de guimauve médicinale proches.</li>
+        <li><strong>Construire le premier abri</strong> (<code>Architecte</code> bas-gauche) : posez des <strong>Lits</strong> (8 bois), un <strong>Feu de camp</strong> (2 bois) pour cuisiner et réchauffer, une <strong>Table</strong> + <strong>Tabourets</strong> pour éviter de manger debout, puis entourez d'un mur avec <strong>Porte</strong>.</li>
+        <li><strong>Régler les priorités de travail</strong> (onglet <code>Travail</code>) : assignez en priorité <strong>1</strong> un médecin dédié, un cuisinier et un agriculteur ; gardez <em>Lutte anti-incendie</em> à 1 sur tous les colons valides.</li>
+        <li><strong>Préparer la recherche &amp; les défenses</strong> : posez un <strong>Banc de recherche</strong> (30 bois, 10 pierre), assignez un chercheur (compétence Intellect) et fabriquez des arcs ou arbalètes avant le premier raid (~jour 4 à 12 selon le conteur).</li>
+      </ol>
+      <div class="callout tip">
+        <strong>Astuce de survie :</strong> Ne laissez jamais vos vivres traîner au sol sans cuisine. Transformer 3 riz ou 3 viandes en <strong>Repas simple</strong> au feu de camp évite le malus d'humeur lié à la nourriture crue.
+      </div>
+    </section>
+
+    <!-- 2. COMMANDES -->
+    <section class="guide-sec" id="commandes" data-title="Commandes et raccourcis clavier souris">
+      <h2>2. Commandes &amp; raccourcis</h2>
+      <table>
+        <thead>
+          <tr><th>Action</th><th>Commande</th><th>Précisions</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Sélectionner une unité, un objet ou une tuile</td><td><kbd>Clic gauche</kbd></td><td>Colons, animaux, pillards, caravanes, visiteurs, bâtiments, plantes ou piles au sol.</td></tr>
+          <tr><td>Sélection multiple d'escouade</td><td><kbd>Maj</kbd> + <kbd>Clic gauche</kbd></td><td>Fonctionne sur la carte et sur les portraits en haut à gauche pour former une escouade.</td></tr>
+          <tr><td>Annuler outil / Désélectionner / Fermer</td><td><kbd>Clic droit</kbd> ou <kbd>Échap</kbd></td><td>Annule l'outil actif, ferme l'onglet ouvert ou désélectionne. Si rien n'est actif, <kbd>Échap</kbd> ouvre le Menu système.</td></tr>
+          <tr><td>Mobiliser / démobiliser (Draft)</td><td><kbd>R</kbd></td><td>Bascule le mode combat sur le colon sélectionné ou sur toute l'escouade sélectionnée.</td></tr>
+          <tr><td>Ordres en mode mobilisé</td><td><kbd>Clic droit</kbd></td><td>Sur la carte : déplacer (en formation si escouade) · Sur un ennemi : attaquer · Sur un allié blessé : soigner.</td></tr>
+          <tr><td>Déplacer la caméra</td><td><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd>, <kbd>WASD</kbd>, Flèches ou <kbd>Clic milieu</kbd></td><td>Glisser avec le clic milieu maintenu permet un panoramique fluide.</td></tr>
+          <tr><td>Zoomer / dézoomer</td><td><kbd>Molette</kbd></td><td>Zoom fluide centré sur la vue de la colonie.</td></tr>
+          <tr><td>Colon suivant + centrer caméra</td><td><kbd>Tab</kbd></td><td>Fait défiler les colons vivants et centre la caméra dessus (ou cliquez son portrait en haut-gauche).</td></tr>
+          <tr><td>Vitesse de simulation</td><td><kbd>Espace</kbd> / <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd></td><td>Pause / ×1 / ×2 / ×3 (également cliquable en bas à droite).</td></tr>
+          <tr><td>Journal historique</td><td><kbd>H</kbd></td><td>Ouvre ou ferme l'historique filtrable de la colonie.</td></tr>
+          <tr><td>Carte du monde</td><td><kbd>M</kbd></td><td>Ouvre la carte du monde en plein écran (pause automatique).</td></tr>
+          <tr><td>Aperçu du réseau électrique</td><td><kbd>P</kbd></td><td>Affiche les composantes électriques, câbles, production, consommation et pannes.</td></tr>
+          <tr><td>Aide rapide intégrée</td><td><kbd>F1</kbd></td><td>Ouvre le menu système directement sur l'onglet <em>Aide &amp; Guide</em>.</td></tr>
+          <tr><td>Sauvegarde / Chargement rapide</td><td><kbd>F5</kbd> / <kbd>F9</kbd></td><td>Sauvegarde ou recharge instantanément l'emplacement rapide.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 3. INTERFACE -->
+    <section class="guide-sec" id="interface" data-title="Interface HUD et onglets">
+      <h2>3. Interface &amp; onglets du HUD</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h4>Haut-gauche : Colons &amp; Mobilisation</h4>
+          <p>Portraits avec barres de santé (vert) et d'humeur (couleur selon moral). En dessous apparaît la <strong>barre de mobilisation</strong> dès qu'au moins un colon est drafté (avec bouton <em>Libérer tout</em> pour une escouade).</p>
+        </div>
+        <div class="card">
+          <h4>Haut-droite : Ressources, Alertes &amp; Leçons</h4>
+          <p>Stock global de <strong>Nourriture, Bois, Pierre, Acier, Médecine et Argent</strong>. Dessous s'affichent les alertes cliquables (<em>Raid</em>, <em>Colon blessé</em>, <em>Humeur critique</em>, <em>Famine</em>, <em>Incendie</em>, <em>Panne de courant</em>, <em>Bête enragée</em>, <em>Infestation</em>) qui recentrent la caméra au clic, ainsi que les leçons contextuelles.</p>
+        </div>
+        <div class="card">
+          <h4>Bas-gauche : Architecte &amp; Inspecteur</h4>
+          <p><strong>Architecte</strong> regroupe les plans de construction (avec barre de recherche). Lorsqu'une entité ou tuile est sélectionnée, l'<strong>Inspecteur</strong> affiche besoins, compétences/XP, affections par membre, équipement, boutons d'action (bionique, verrou de porte, bills, capture, commerce…).</p>
+        </div>
+        <div class="card">
+          <h4>Bas-droite : Temps, Météo &amp; Menu</h4>
+          <p>Affiche jour, heure, saison, température ambiante et météo sur deux lignes, plus la lecture de tuile au survol juste au-dessus (terrain, fertilité, beauté, propreté, rôle de salle), les contrôles de vitesse, <code>?</code> et <code>Menu</code>.</p>
+        </div>
+      </div>
+
+      <h3>Les 13 onglets du bandeau central</h3>
+      <table>
+        <thead>
+          <tr><th>Onglet</th><th>Rôle principal</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Ordres</strong></td><td>Outils de désignation par glisser-déposer ou clic : Abattre, Miner, Récolter, Démolir, Chasser, Apprivoiser, Abattre bétail, Fouiller (sarcophages), Annuler.</td></tr>
+          <tr><td><strong>Zones</strong></td><td>Tracer des <em>Zones de stock</em>, des <em>Zones de culture</em> (Riz, Pomme de terre, Maïs, Coton selon recherche) et des <em>Enclos à bétail</em>.</td></tr>
+          <tr><td><strong>Travail</strong></td><td>Matrice des priorités <strong>1 (max) → 4 (jamais)</strong> pour les 15 métiers. Le bouton <code>+</code> sur un colon déplie son arborescence détaillée et ses niveaux de compétence.</td></tr>
+          <tr><td><strong>Plan.</strong> (Planning)</td><td>Grille horaire de 24 h par colon : <em>Libre, Travail, Sommeil, Loisir</em>. Cliquer sur les blocs impose un rythme quotidien.</td></tr>
+          <tr><td><strong>Tenues</strong> (Assign)</td><td>Assignation d'uniformes aux colons, édition des pièces requises (bloquant certains métiers si incomplet), bouton <em>Équiper depuis le stock</em> et politique de consommation de drogues.</td></tr>
+          <tr><td><strong>Animaux</strong></td><td>Tableau filtrable des bêtes apprivoisées : santé, faim, dressages, gestation, produits à collecter, actions Abattre ou Relâcher.</td></tr>
+          <tr><td><strong>Accès</strong></td><td>Permet de tracer une zone autorisée par colon (le cerveau filtre les chantiers hors zone).</td></tr>
+          <tr><td><strong>Rech.</strong></td><td>Arbre de recherche par branches, choix du projet actif, barre de progression et prérequis.</td></tr>
+          <tr><td><strong>Fact.</strong></td><td>Relations (-100 à +100) avec les 4 factions : envoi de cadeaux (50 argent → +10 goodwill), demande de renforts alliés (200 argent, goodwill ≥ 20), appel de marchand orbital (100 argent).</td></tr>
+          <tr><td><strong>Quêtes</strong></td><td>Suivi des missions actives (livraison de marchandises, hospitalité de visiteurs, soin de réfugié, assaut de camp) et bouton <em>Livrer</em>.</td></tr>
+          <tr><td><strong>Hist.</strong> (<kbd>H</kbd>)</td><td>Journal chronologique (500 entrées) avec filtres par catégorie (raids, recherches, quêtes, événements, info).</td></tr>
+          <tr><td><strong>Stats</strong></td><td>Courbes multi-séries relevées toutes les 6 h (nourriture, colons, argent, goodwill moyen).</td></tr>
+          <tr><td><strong>Monde</strong> (<kbd>M</kbd>)</td><td>Carte stratégique régionale : villages alliés, camps de bandits, ruines, envoi de caravanes (1–3 colons + animaux de bât) et gestion des avant-postes à rente.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 4. COLONS -->
+    <section class="guide-sec" id="colons" data-title="Colons besoins compétences métiers traits crises sociales santé bioniques">
+      <h2>4. Colons, métiers, santé &amp; moral</h2>
+
+      <h3>Besoins &amp; Psychologie</h3>
+      <ul>
+        <li><strong>Faim</strong> : baisse sur ~2 jours. Manger au feu/table évite les malus ; sous 0, la famine menace la vie.</li>
+        <li><strong>Repos</strong> : dort dans un lit (ou au sol avec malus). Un bon lit de qualité dans une <em>Chambre</em> améliore l'humeur.</li>
+        <li><strong>Joie</strong> : s'érode au travail et se recharge via l'Échiquier, le Billard, la Télévision ou certaines substances récréatives.</li>
+        <li><strong>Humeur &amp; Crises mentales</strong> : agrège pensées positives/négatives (beauté de salle, rôle de salle, deuil, douleur, nourriture, aurores…) et traits. Sous le seuil personnel, le colon déclenche une crise : <em>errance triste, repli, beuverie</em>, ou en cas d'humeur brisée <em>furie meurtrière, rage sadique ou pyromanie</em> (allume de vrais incendies).</li>
+        <li><strong>Traits, passions &amp; relations</strong> : 16 traits de caractère, 10 histoires (backstories), passions simple flamme (XP ×1,5) et double flamme (XP ×2,25). Les colons discutent, deviennent amis, rivaux, amoureux, se marient ou se séparent ; le deuil pèse durablement sur les proches.</li>
+      </ul>
+
+      <h3>Les 15 métiers (ordre de vérification à priorité égale)</h3>
+      <p>Dans <code>Travail</code>, à priorité numérique égale (1 étant la plus haute, 4 désactivant le métier), le cerveau vérifie les métiers dans cet ordre exact :</p>
+      <p><code>Défense → Médecine → Lutte anti-incendie → Manutention → Nettoyage → Construction → Agriculture → Coupe → Minage → Forage profond → Cuisine → Recherche → Fabrication → Chasse → Animaux</code>.</p>
+      <p><strong>9 compétences :</strong> Construction, Minage, Plantes, Cuisine, Mêlée, Tir, Médecine, Intellect, Animaux.</p>
+
+      <h3>Corps détaillé, maladies &amp; prothèses bioniques</h3>
+      <ul>
+        <li><strong>8 parties du corps</strong> : tête, torse, bras gauche/droit, jambe gauche/droite, œil gauche/droit. La destruction de la tête ou du torse est mortelle.</li>
+        <li><strong>Conséquences fonctionnelles</strong> : jambes touchées → déplacement ralenti ; bras touchés → travail ralenti ; yeux touchés → visée et travail réduits ; douleur cumulée → malus d'humeur et perte de conscience si excessive.</li>
+        <li><strong>Maladies &amp; infections</strong> : blessures non soignées → risque d'infection ; températures extrêmes → <em>hypothermie</em> (&lt; 4 °C ressentis) ou <em>coup de chaleur</em> (&gt; 36 °C ressentis) ; nourriture avariée → <em>intoxication alimentaire</em> (30 %) ; automne/hiver ou épidémie → <em>grippe</em> ou <em>peste</em> contagieuse (isolez les malades).</li>
+        <li><strong>Soins optimaux</strong> : la médecine herbale double l'efficacité des soins ; les <em>Bandages</em> et la <em>Médecine propre</em> augmentent encore la qualité. En salle assignée <strong>Hôpital</strong> propre avec un <strong>Lit médical</strong> (×1,5) et un <strong>Moniteur de vitaux</strong> alimenté adjacent (×2), la récupération est nettement accélérée.</li>
+        <li><strong>Prothèses bioniques</strong> : fabriquées à la table (recherche <em>Médecine industrielle</em>) ou achetées aux caravanes. Depuis l'inspecteur d'un colon, cliquez <em>Poser prothèse bionique</em> pour remplacer un membre et gagner <strong>+15 %</strong> permanent en mobilité, manipulation ou vue (+ pensée positive).</li>
+      </ul>
+    </section>
+
+    <!-- 5. CONSTRUCTION -->
+    <section class="guide-sec" id="construction" data-title="Construction bâtiments sols salles électricité forage géothermie">
+      <h2>5. Construction, salles &amp; électricité</h2>
+      <p>Sélectionnez un bâtiment dans <code>Architecte</code>. Les murs se tracent par cliquer-glisser en périmètre rectangulaire ; la démolition rembourse 50 % des matériaux.</p>
+
+      <h3>Catégories de construction</h3>
+      <table>
+        <thead>
+          <tr><th>Catégorie</th><th>Éléments disponibles (selon recherche)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Structure</strong></td><td>Mur en bois (5 bois, 150 PV), Mur de pierre (5 pierre, 320 PV), Porte (4 bois, verrouillable), Porte automatique (10 W, passage fluide), Clôture (2 bois), Porte de clôture (3 bois).</td></tr>
+          <tr><td><strong>Sols</strong></td><td>Plancher bois (4 bois, vitesse ×0,85), Dalles pierre (4 pierre, ×0,85), Tôle métal (3 acier, ×0,70, propreté max), Moquette (3 laine, beauté +6).</td></tr>
+          <tr><td><strong>Mobilier &amp; Beauté</strong></td><td>Lit, Lit de prison, Lit médical, Moniteur de vitaux, Table, Tabouret, Feu de camp, Échiquier, Billard, Télévision, Lampe (30 W), Sculpture (12 pierre + 8 bois, beauté 18), Étagère (3 piles/tuile).</td></tr>
+          <tr><td><strong>Production</strong></td><td>Banc de recherche (30 bois, 10 pierre). La Table et le Feu de camp reçoivent des commandes (<em>Bills</em>).</td></tr>
+          <tr><td><strong>Électricité</strong></td><td>Câble (1 acier), Générateur à bois (1000 W), Éolienne (400 W base, modulée par météo), Accumulateur (2000 W·h), Chauffage (80 W), Climatiseur (100 W), Réfrigérateur (120 W, péremption ÷10 sur 3×3), Tourelle auto (150 W), Bassin hydroponique (60 W), Ventilation (20 W).</td></tr>
+          <tr><td><strong>Minage &amp; Énergie</strong></td><td>Scanner géologique (120 W), Foreuse profonde (200 W), Scanner longue portée (150 W), Turbine géothermique (1200 W sur geyser, sans carburant), Moulin à eau (600 W sur rivière), Pompe à humidité (100 W), Pont (4 bois, franchir eau/marais).</td></tr>
+          <tr><td><strong>Défense</strong></td><td>5 pièges IED (Incendiaire, EMP, Mousse, Antigrain, Fumigène), Mortier (portée 15–80), Éteigneur à mousse auto (20 W), Console de comms (40 W).</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Qualité, serrures, salles &amp; propreté</h3>
+      <ul>
+        <li><strong>Qualité</strong> : les meubles, armes et tenues fabriqués portent un rang (<code>Médiocre → Correct → Bon → Excellent → Remarquable → Légendaire</code>) influant sur les PV, les dégâts, le prix et la <strong>beauté</strong> (pensée <em>bel intérieur</em> dès 16 de beauté autour d'un abri).</li>
+        <li><strong>Serrures</strong> : sélectionnez une porte pour la verrouiller/déverrouiller depuis l'inspecteur. Une porte verrouillée bloque le pathfinding A* (utile pour sécuriser une chambre forte ou une cellule).</li>
+        <li><strong>Salles &amp; nettoyage</strong> : depuis l'inspecteur d'une tuile intérieure, assignez un <strong>Rôle de salle</strong> (<em>Chambre +3, Salle à manger +3, Hôpital +2, Salle de détente +2, Cuisine, Laboratoire, Prison, Dortoir −1, Stockage −1</em>). Les colons en <em>Nettoyage</em> retirent sang, vomi, débris, cendres et bouse.</li>
+      </ul>
+
+      <div class="callout warn">
+        <strong>Réseau électrique (<kbd>P</kbd>) :</strong> Reliez générateurs, batteries et appareils par câbles 4-voisins. Un câble non couvert sous la pluie risque un <strong>court-circuit incendiaire</strong> (3 %/min). Protégez vos câbles sous des murs ou abris ! Les générateurs et tourelles sont ravitaillés en bois et munitions par le métier <em>Manutention</em>.
+      </div>
+    </section>
+
+    <!-- 6. AGRICULTURE & CUISINE -->
+    <section class="guide-sec" id="agriculture" data-title="Agriculture cuisine serres hydroponie couture tenues drogues">
+      <h2>6. Agriculture, cuisine, couture &amp; drogues</h2>
+
+      <h3>Cultures, serres &amp; hydroponie</h3>
+      <ul>
+        <li><strong>Cultures semables</strong> : <strong>Riz</strong> (4,5 j, disponible d'entrée), <strong>Pomme de terre</strong> (5,5 j, recherche), <strong>Maïs</strong> (8 j, rendement 12, recherche), <strong>Coton</strong> (7 j, produit du tissu, recherche). La recherche <em>Fertilisation</em> accélère toute croissance de +15 %.</li>
+        <li><strong>Serres chauffées</strong> : toute culture protégée sous abri fermé avec un chauffage ou une lampe allumée pousse à <strong>×1,35</strong> ; en plein hiver non protégé, le gel réduit la croissance à <strong>×0,25</strong>.</li>
+        <li><strong>Hydroponie</strong> : peignez une zone de culture sur des bassins hydroponiques alimentés pour cultiver hors-sol à fertilité 1,2 (<strong>×1,5</strong> vitesse).</li>
+      </ul>
+
+      <h3>Commandes (Bills) &amp; conservation</h3>
+      <ul>
+        <li>Cliquez sur un <strong>Feu de camp</strong> ou une <strong>Table</strong> pour ajouter des bills en mode <em>Indéfini</em> ou <em>Jusqu'à N</em> (ou mettre en pause).</li>
+        <li><strong>Péremption</strong> : riz (30 j), baies (10 j), viande (6 j), repas (5 j), repas de survie (15 j). Les aliments virent au vert avant de devenir <em>nourriture avariée</em>. Un <strong>Réfrigérateur</strong> alimenté ralentit la péremption par <strong>×10</strong> dans un rayon 3×3.</li>
+        <li><strong>Couture &amp; équipement</strong> : fabriquez tuniques et pantalons (laine ou coton), casquettes et vestes en cuir (puis armures d'acier et ceintures bouclier/jump pack/fumigène via recherche). L'onglet <code>Tenues</code> permet d'équiper automatiquement depuis le stock.</li>
+      </ul>
+
+      <h3>Drogues &amp; politiques de consommation</h3>
+      <table>
+        <thead>
+          <tr><th>Substance</th><th>Gain de Joie</th><th>Durée</th><th>Risque / Remarque</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Ambroisie</strong></td><td>+30</td><td>1,2 j</td><td>Aucune dépendance ni overdose (autorisée par défaut).</td></tr>
+          <tr><td><strong>Herbe à fumer</strong></td><td>+22</td><td>1,0 j</td><td>Douce (overdose 1 %), autorisée par défaut.</td></tr>
+          <tr><td><strong>Bière</strong></td><td>+18</td><td>0,7 j</td><td>Douce (overdose 1 %), autorisée par défaut.</td></tr>
+          <tr><td><strong>Thé de psychite</strong></td><td>+10</td><td>1,0 j</td><td>Addictif, tolérance +0,6, overdose 3 % (bloqué par défaut).</td></tr>
+          <tr><td><strong>Flake</strong></td><td>+8</td><td>0,5 j</td><td>Très addictif, tolérance +0,9, overdose 7 %.</td></tr>
+          <tr><td><strong>Go-juice / Wake-up</strong></td><td>+5 / +4</td><td>0,6–0,8 j</td><td>Stimulants de combat/travail, addictifs (overdose 6–8 %).</td></tr>
+          <tr><td><strong>Luciferium</strong></td><td>+6</td><td>5,0 j</td><td><span class="tag-danger">Sevrage mortel</span> : impose un approvisionnement continu !</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 7. ANIMAUX -->
+    <section class="guide-sec" id="animaux" data-title="Animaux dressage élevage lait laine oeufs enclos chasse">
+      <h2>7. Animaux, dressage &amp; élevage</h2>
+      <ul>
+        <li><strong>15 espèces régionales</strong> : Cerf, Lapin, Renard, Sanglier, Poule, Vache, Mouton, Cochon, Cheval, Labrador, Chat, Loup, Ours brun, Bœuf musqué, Dromadaire (certaines domestiques s'achètent aux caravanes).</li>
+        <li><strong>Apprivoisement &amp; Enclos</strong> : ordonnez <code>Ordres → Apprivoiser</code> sur une bête sauvage. Tracez des <em>Enclos</em> (onglet <code>Zones</code>) et posez des <strong>Clôtures / Portes de clôture</strong> pour contenir le bétail herbivore.</li>
+        <li><strong>Production &amp; reproduction</strong> : Poules (œufs / 2 j), Vaches (12 lait / 5 j), Moutons (14 laine / 10 j), Bœufs musqués (10 laine / 14 j), plus viande et cuir à la chasse/abattage. Deux adultes apprivoisés de même espèce donnent naissance à des petits déjà apprivoisés.</li>
+        <li><strong>Dressage &amp; Animaux de bât</strong> : le métier <em>Animaux</em> entraîne à l'<strong>Obéissance</strong> (suit le maître) et à la <strong>Garde</strong> (Labrador, Loup, Ours attaquent pillards, bêtes enragées et insectes). <strong>Cheval (+40), Bœuf musqué (+50) et Dromadaire (+60)</strong> servent d'animaux de bât pour les caravanes du joueur.</li>
+      </ul>
+    </section>
+
+    <!-- 8. COMBAT -->
+    <section class="guide-sec" id="combat" data-title="Combat raids sièges mécanoïdes insectes prisonniers mortier IED">
+      <h2>8. Combat, défenses, raids &amp; prisonniers</h2>
+
+      <h3>Armes, couverture &amp; combat tactique</h3>
+      <table>
+        <thead>
+          <tr><th>Arme</th><th>Dégâts</th><th>Portée</th><th>Cadence</th><th>Pénétration (AP)</th><th>Munitions</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Arc</strong></td><td>9</td><td>18</td><td>55 ticks</td><td>0 %</td><td>Illimitées</td></tr>
+          <tr><td><strong>Arbalète</strong></td><td>13</td><td>22</td><td>75 ticks</td><td>10 %</td><td>Illimitées</td></tr>
+          <tr><td><strong>Pistolet</strong></td><td>11</td><td>16</td><td>35 ticks</td><td>30 %</td><td>Munitions (acier)</td></tr>
+          <tr><td><strong>Fusil</strong></td><td>16</td><td>28</td><td>65 ticks</td><td>35 %</td><td>Munitions (acier)</td></tr>
+          <tr><td><strong>Fusil de précision</strong></td><td>26</td><td>40</td><td>110 ticks</td><td>45 %</td><td>Munitions (acier)</td></tr>
+          <tr><td><strong>Lance-grenades</strong></td><td>20 (AoE)</td><td>14</td><td>120 ticks</td><td>60 %</td><td>Munitions (acier)</td></tr>
+        </tbody>
+      </table>
+      <p>Les murs adjacents accordent <strong>30 % de couverture</strong> et bloquent la ligne de vue (Bresenham). En mode mobilisé (<kbd>R</kbd>), utilisez <kbd>Maj+Clic</kbd> pour former une escouade : un <kbd>Clic droit</kbd> déplace tout le groupe en formation, concentre le feu sur une cible ou envoie soigner un blessé.</p>
+
+      <h3>Menaces &amp; défenses actives</h3>
+      <ul>
+        <li><strong>5 types de raids</strong> : <em>Assaut mêlée</em>, <em>Tireurs d'élite</em>, <em>Sapeurs</em> (charges explosives contre les murs), <em>Siège au mortier</em> (bombarde la base pendant 2 jours avant l'assaut), et <em>Pods de largage</em> (atterrissage direct sur le camp).</li>
+        <li><strong>Mécanoïdes</strong> : <em>Faucheurs</em> (mêlée rapide, 115 PV) et <em>Lanciers</em> (tir à distance au fusil, 85 PV). Ne fuient jamais et ne se rendent pas ; laissent de l'acier.</li>
+        <li><strong>Infestations &amp; Anciens dangers</strong> : une <em>Ruche</em> (180 PV) fait apparaître Mégascarabées, Spélopèdes et Mégaraignées qui creusent la roche et volent les vivres jusqu'à destruction de la ruche. Fouiller un sarcophage ancien (18 % piège explosif) peut réveiller un danger ; explorez aussi les <strong>complexes anciens multi-tuiles</strong> (salle d'entrée + chambre forte verrouillée).</li>
+        <li><strong>Défenses fixes</strong> : Tourelles automatiques (portée 9, 14 dégâts, 40 munitions), Mortier manuel/auto-ravitaillé (obus HE, incendiaires ou fumigènes, portée 15–80) et 5 pièges IED camouflés (Incendiaire, EMP anti-mécanoïdes, Mousse anti-feu, Antigrain dévastateur, Fumigène).</li>
+      </ul>
+
+      <h3>Gestion des prisonniers</h3>
+      <p>Un pillard sous 22 % de PV peut se rendre. Avec un <strong>Lit de prison</strong> construit, un manœuvre le capture et le nourrit. Sélectionnez-le pour choisir : <strong>Recruter</strong> (compétence Sociale, facilité s'il est bien nourri), <strong>Libérer</strong>, <strong>Libérer contre rançon (+75 argent)</strong>, <strong>Vendre à une caravane</strong> présente ou <strong>Exécuter</strong> (malus d'humeur). Un prisonnier affamé (&lt; 15 % faim) tente de s'évader.</p>
+    </section>
+
+    <!-- 9. ÉCONOMIE -->
+    <section class="guide-sec" id="economie" data-title="Recherche économie commerce caravanes factions quêtes carte du monde">
+      <h2>9. Recherche, commerce, factions &amp; monde</h2>
+      <ul>
+        <li><strong>Arbre de recherche</strong> : 38 technologies réparties en 9 branches (<em>Cuisine, Agriculture, Médecine, Armes, Loisir, Construction, Minage, Commerce, Électricité</em>).</li>
+        <li><strong>Factions &amp; Diplomatie</strong> : <em>Pirates des Terres Rouges</em> (hostiles, −60), <em>Tribu de la Rivière</em> (+20), <em>Ligue des Colporteurs</em> (+40), <em>Ancien Empire</em> (0). Envoyez des cadeaux (50 argent) pour monter le goodwill, appelez des renforts alliés (200 argent), ou installez une <strong>Console de comms</strong>.</li>
+        <li><strong>Commerce</strong> : des caravanes passent tous les 8–12 jours (~2 jours sur place). Sélectionnez une caravane pour acheter/vendre (×1, ×10, tout) ; la recherche <em>Négociation</em> améliore les taux de 10 % et <em>Balise orbitale</em> permet de convoquer un marchand spatial pour 100 argent.</li>
+        <li><strong>Carte du monde (<kbd>M</kbd>)</strong> : explorez villages alliés, camps de bandits et ruines avec des caravanes de 1 à 3 colons (et animaux de bât pour augmenter la capacité de butin). Un site nettoyé peut devenir un <strong>avant-poste</strong> générant une rente quotidienne d'argent.</li>
+        <li><strong>Minage profond</strong> : le <em>Scanner géologique</em> révèle des filons souterrains (acier, composants, or, jade, plasteel, uranium) extraits par la <em>Foreuse profonde</em> (métier Forage profond) ; le <em>Scanner longue portée</em> révèle des sites riches sur la carte du monde.</li>
+      </ul>
+    </section>
+
+    <!-- 10. ENVIRONNEMENT -->
+    <section class="guide-sec" id="environnement" data-title="Biomes conteurs scénarios météo événements sauvegardes">
+      <h2>10. Biomes, conteurs, météo &amp; sauvegardes</h2>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>5 Biomes (Menu → Partie &amp; Options)</h4>
+          <ul>
+            <li><strong>Forêt tempérée</strong> : saisons équilibrées (−6 °C à +23 °C), bois et faune abondants.</li>
+            <li><strong>Désert brûlant</strong> : sable dominant (+6 °C à +36 °C), canicules, eau rare.</li>
+            <li><strong>Brousse aride</strong> : plaines sèches (0 °C à +30 °C), bosquets épars.</li>
+            <li><strong>Jungle humide</strong> : pluies fréquentes (+20 °C à +27 °C), sols très fertiles.</li>
+            <li><strong>Toundra gelée</strong> : hiver à −22 °C, neige abondante, chasse indispensable.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h4>3 Conteurs &amp; 4 Scénarios</h4>
+          <ul>
+            <li><strong>Conteurs</strong> : <em>Équilibré</em> (raids j 6–7), <em>Paisible</em> (raids j 9–12, ×0,75 taille), <em>Aléatoire</em> (imprévisible, j 4–8, ×1,25 taille).</li>
+            <li><strong>Scénarios</strong> : <em>Rescapés du crash</em> (4 colons, 250 argent), <em>Tribu perdue</em> (5 colons, 100 argent), <em>Explorateur fortuné</em> (1 colon, 1200 argent), <em>Nudité brutale</em> (1 colon nu sans vivres).</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>Météos &amp; événements aléatoires</h3>
+      <ul>
+        <li><strong>7 météos</strong> : <em>Ciel dégagé</em>, <em>Pluie</em> (vitesse ×0,9, −3 °C, éteint les feux), <em>Neige</em> (×0,75, −6 °C), <em>Brouillard</em> (vision 12 tuiles), <em>Orage</em> (foudre incendiaire), <em>Canicule</em> (+14 °C), <em>Vague de froid</em> (−16 °C).</li>
+        <li><strong>15 événements du conteur</strong> : Aurores boréales, Éclipse, Éruption solaire (coupe l'électricité temporairement), Retombées toxiques (restez abrités), Hiver volcanique, Grappe mécanoïde, Bourdonnement / Apaisement psychique, Vagabond accueilli, Pod écrasé, Débris de vaisseau, Migration de troupeau, Animal auto-apprivoisé, Bétail égaré, Épidémie.</li>
+      </ul>
+
+      <h3>Sauvegardes hors ligne</h3>
+      <p>Toutes les sauvegardes sont stockées localement au format JSON (<code>v13+</code> rétrocompatible) dans le dossier utilisateur Godot : utilisez <kbd>F5</kbd>/<kbd>F9</kbd> pour l'accès rapide, ou ouvrez <code>Menu (<kbd>Échap</kbd>) → Sauvegardes</code> pour créer, charger ou supprimer des emplacements nommés.</p>
+    </section>
+  </main>
+</div>
+
+<script>
+  (function () {
+    const input = document.getElementById("searchBox");
+    const meta = document.getElementById("searchMeta");
+    const empty = document.getElementById("emptySearch");
+    const sections = Array.from(document.querySelectorAll("section.guide-sec"));
+    const tocLinks = Array.from(document.querySelectorAll("#toc a"));
+
+    function norm(s) {
+      return (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+
+    function applySearch() {
+      const q = norm(input.value.trim());
+      if (!q) {
+        sections.forEach(s => s.classList.remove("hidden-by-search"));
+        tocLinks.forEach(a => a.classList.remove("hidden-by-search"));
+        empty.classList.remove("visible");
+        meta.textContent = sections.length + " chapitres · 100 % hors ligne";
+        return;
+      }
+      let shown = 0;
+      sections.forEach((sec, i) => {
+        const hay = norm((sec.dataset.title || "") + " " + sec.textContent);
+        const match = hay.includes(q);
+        sec.classList.toggle("hidden-by-search", !match);
+        if (tocLinks[i]) tocLinks[i].classList.toggle("hidden-by-search", !match);
+        if (match) shown++;
+      });
+      empty.classList.toggle("visible", shown === 0);
+      meta.textContent = shown + " chapitre" + (shown > 1 ? "s" : "") + " trouvé" + (shown > 1 ? "s" : "");
+    }
+
+    input.addEventListener("input", applySearch);
+
+    // Mise en surbrillance de la section active dans le sommaire
+    function updateActiveToc() {
+      const y = window.scrollY + 90;
+      let activeId = sections[0] ? sections[0].id : "";
+      for (const sec of sections) {
+        if (!sec.classList.contains("hidden-by-search") && sec.offsetTop <= y) {
+          activeId = sec.id;
+        }
+      }
+      tocLinks.forEach(a => {
+        a.classList.toggle("active", a.getAttribute("href") === "#" + activeId);
+      });
+    }
+
+    window.addEventListener("scroll", updateActiveToc, { passive: true });
+    updateActiveToc();
+  })();
+</script>
+</body>
+</html>

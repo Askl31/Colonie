@@ -1,11 +1,25 @@
 extends Node2D
 ## Point d'entrée : monde, caméra, éclairage jour/nuit, interface, entrées joueur.
+## Vague 16 : écran de démarrage (MainMenu) — la partie ne démarre plus
+## automatiquement au lancement ; le HUD reste caché jusqu'au premier monde,
+## puis le menu se referme sur chaque world_changed (nouvelle partie/chargement).
+## Pendant le tutoriel guidé, les entrées monde sont filtrées (input_locked).
+
+## Alias de touches du tutoriel (Defs.TUTORIAL_STEPS "allow_keys" → Key).
+const KEY_ALIASES := {
+	"SPACE": KEY_SPACE, "R": KEY_R, "F5": KEY_F5, "F9": KEY_F9,
+	"1": KEY_1, "2": KEY_2, "3": KEY_3, "ESC": KEY_ESCAPE, "F1": KEY_F1,
+}
 
 var cam: CameraRig
 var view: WorldView
 var hud: HUD
+var main_menu: MainMenu
 var day_night: CanvasModulate
+var tutorial_marker: TutorialMarker
 var dragging := false
+var _last_cam_pos := Vector2.ZERO
+var _last_cam_zoom := Vector2.ZERO
 
 func _ready() -> void:
 	cam = CameraRig.new()
@@ -18,14 +32,57 @@ func _ready() -> void:
 	hud = HUD.new()
 	hud.view = view
 	add_child(hud)
-	Game.new_game()
-	cam.center_on(Game.world.cam_start * Defs.TILE)
-	if "--screenshot" in OS.get_cmdline_user_args():
+	tutorial_marker = TutorialMarker.new()
+	add_child(tutorial_marker)
+	main_menu = MainMenu.new()
+	add_child(main_menu)
+	# pas encore de monde : HUD invisible, l'écran de démarrage prend la main
+	hud.ui_root.visible = false
+	Game.world_changed.connect(_on_world_changed)
+	if Game.tutorial != null:
+		Game.tutorial.step_changed.connect(_on_tutorial_step)
+	# modes de capture automatisés (tests/screenshot) : partie libre immédiate,
+	# sans passer par l'écran de démarrage
+	var args := OS.get_cmdline_user_args()
+	if "--screenshot" in args or "--screenshot-menu" in args or "--screenshot-zoom" in args:
+		Game.new_game()
+	if "--screenshot" in args:
 		_screenshot_setup()
-	elif "--screenshot-menu" in OS.get_cmdline_user_args():
+	elif "--screenshot-menu" in args:
 		_screenshot_menu_setup()
-	elif "--screenshot-zoom" in OS.get_cmdline_user_args():
+	elif "--screenshot-zoom" in args:
 		_screenshot_zoom_setup()
+	elif "--screenshot-start" in args:
+		# vague 16 : capture de l'écran de démarrage (aucune partie lancée)
+		_screenshot_start_setup()
+	elif "--screenshot-tutorial" in args:
+		# vague 16 : partie tutorée, panneau + anneau + highlight visibles
+		Game.new_game()
+		Game.tutorial.start()
+		_screenshot_tutorial_setup()
+
+func _on_world_changed() -> void:
+	## Vague 16 : le menu de démarrage disparaît dès qu'une partie existe
+	## (nouvelle partie ou chargement) ; le HUD et la caméra suivent.
+	main_menu.hide()
+	hud.ui_root.visible = Game.world != null
+	if Game.world != null:
+		cam.center_on(Game.world.cam_start * Defs.TILE)
+
+func _on_tutorial_step(step: Dictionary) -> void:
+	## Vague 16 : anneau pulsant sur la tuile cible de l'étape courante.
+	if Game.tutorial == null:
+		return
+	if step.is_empty() or Game.world == null:
+		tutorial_marker.hide_marker()
+		return
+	var tw: String = String(step.get("target_world", ""))
+	if tw == "cam_start":
+		tutorial_marker.target_px = Vector2(Game.world.cam_start) * Defs.TILE \
+			+ Vector2(Defs.TILE * 0.5, Defs.TILE * 0.5)
+		cam.center_on(tutorial_marker.target_px)
+	else:
+		tutorial_marker.hide_marker()
 
 func _screenshot_setup() -> void:
 	## Mode capture : quelques actions visibles, 2 captures, puis arrêt.
@@ -99,6 +156,20 @@ func _screenshot_zoom_setup() -> void:
 	await _capture("user://screenshot_zoom.png")
 	get_tree().quit(0)
 
+func _screenshot_start_setup() -> void:
+	## Vague 16 : écran de démarrage seul (le monde n'existe pas encore).
+	await get_tree().create_timer(0.8).timeout
+	await _capture("user://screenshot_start.png")
+	get_tree().quit(0)
+
+func _screenshot_tutorial_setup() -> void:
+	## Vague 16 : tutoriel guidé — panneau d'étape, anneau au départ,
+	## cadre autour de la barre des colons (étape 1), jeu en pause.
+	Game.tutorial.skip_step()   # étape 2 « explorer » (marqueur + pastilles)
+	await get_tree().create_timer(0.8).timeout
+	await _capture("user://screenshot_tutorial.png")
+	get_tree().quit(0)
+
 func _capture(path: String) -> void:
 	# Sans pilote de rendu réel (mode --headless), frame_post_draw ne survient
 	# jamais : on abandonne la capture au lieu d'attendre indéfiniment.
@@ -113,6 +184,12 @@ func _capture(path: String) -> void:
 func _process(_d: float) -> void:
 	if Game.world == null:
 		return
+	# vague 16 : la caméra a bougé → action « explorer » du tutoriel guidé
+	if Game.tutorial != null and Game.tutorial.is_active() \
+			and (cam.position != _last_cam_pos or cam.zoom != _last_cam_zoom):
+		Game.tutorial.action_seen("camera")
+	_last_cam_pos = cam.position
+	_last_cam_zoom = cam.zoom
 	# teinte jour/nuit (aube rosée, jour lumineux, crépuscule ambré, nuit bleu nuit)
 	var f := WorldView.day_factor()
 	var night := Color(0.36, 0.41, 0.58)
@@ -125,8 +202,45 @@ func _process(_d: float) -> void:
 func _mouse_tile() -> Vector2i:
 	return (get_global_mouse_position() / float(Defs.TILE)).floor()
 
+func _event_tile(screen_pos: Vector2) -> Vector2i:
+	return (get_canvas_transform().affine_inverse() * screen_pos / float(Defs.TILE)).floor()
+
+## Vague 16 — tutoriel guidé : Échap/F1, la pause/vitesse (Espace, 1-3) et les
+## touches de l'étape courante passent ; les clics souris passent toujours ;
+## tout autre événement clavier est avalé tant que l'étape bloque.
+func _tutorial_input_allowed(event: InputEvent) -> bool:
+	if event is InputEventKey:
+		var kev := event as InputEventKey
+		var key := kev.keycode
+		var phys := kev.physical_keycode
+		if key == KEY_ESCAPE or key == KEY_F1 \
+				or key == KEY_SPACE or phys == KEY_SPACE \
+				or key in [KEY_1, KEY_2, KEY_3, KEY_KP_1, KEY_KP_2, KEY_KP_3] \
+				or phys in [KEY_1, KEY_2, KEY_3]:
+			return true
+		for k in Game.tutorial.allowed_keys():
+			if String(k) in KEY_ALIASES and KEY_ALIASES[String(k)] == key:
+				return true
+		return false
+	return true
+
+func _input(event: InputEvent) -> void:
+	# Termine un glisser en cours même si le relâchement survient au-dessus d'un panneau HUD.
+	if dragging and event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			dragging = false
+			if Game.world != null and not hud.is_menu_open() and not hud.world_map_panel.is_open():
+				hud.apply_tool_rect(view.drag_start, _event_tile(mb.position))
+			view.drag_start = Vector2i(-1, -1)
+			get_viewport().set_input_as_handled()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if Game.world == null:
+		return
+	# vague 16 : verrouillage des entrées monde pendant le tutoriel
+	if Game.tutorial != null and Game.tutorial.input_locked() \
+			and not _tutorial_input_allowed(event):
 		return
 	if hud.is_menu_open() or hud.world_map_panel.is_open():
 		if event is InputEventKey and event.pressed and not event.is_echo():
@@ -138,9 +252,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var e := event as InputEventMouseButton
-		var tile := _mouse_tile()
+		var tile := _event_tile(e.position)
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			if e.pressed:
+				get_viewport().gui_release_focus()
 				if hud.get_tool().is_empty():
 					_select_at(tile)
 				elif not hud.apply_tool_click(tile):
@@ -151,6 +266,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.apply_tool_rect(view.drag_start, tile)
 				view.drag_start = Vector2i(-1, -1)
 		elif e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
+			get_viewport().gui_release_focus()
 			if not hud.get_tool().is_empty():
 				hud.cancel_tool()
 			elif Game.selected is Pawn and (Game.selected as Pawn).drafted:
@@ -158,7 +274,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				Game.deselect()
 	elif event is InputEventKey and event.pressed and not event.is_echo():
-		match (event as InputEventKey).keycode:
+		var kev := event as InputEventKey
+		match kev.keycode:
 			KEY_ESCAPE:
 				if not hud.get_tool().is_empty():
 					hud.cancel_tool()
@@ -201,12 +318,21 @@ func _unhandled_input(event: InputEvent) -> void:
 					view.power_layer.queue_redraw()
 			KEY_SPACE:
 				Game.set_speed(0 if Game.speed > 0 else 1)
-			KEY_1:
+			KEY_1, KEY_KP_1:
 				Game.set_speed(1)
-			KEY_2:
+			KEY_2, KEY_KP_2:
 				Game.set_speed(2)
-			KEY_3:
+			KEY_3, KEY_KP_3:
 				Game.set_speed(3)
+			_:
+				# Support AZERTY (touches 1/2/3 du haut sans Maj : physical_keycode)
+				match kev.physical_keycode:
+					KEY_1:
+						Game.set_speed(1)
+					KEY_2:
+						Game.set_speed(2)
+					KEY_3:
+						Game.set_speed(3)
 
 func _cycle_colonist() -> void:
 	if Game.pawns.is_empty():

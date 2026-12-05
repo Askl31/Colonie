@@ -11,6 +11,10 @@ func _ready() -> void:
 	zoom = Vector2(zoom_target, zoom_target)
 
 func _process(delta: float) -> void:
+	# vague 16 : le tutoriel guidé fige la caméra hors des étapes qui l'autorisent
+	if Game.tutorial != null and Game.tutorial.is_active() \
+			and not Game.tutorial.camera_allowed():
+		return
 	# pan clavier (ZQSD + WASD + flèches)
 	var dir := Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_UP):
@@ -30,6 +34,10 @@ func _process(delta: float) -> void:
 	zoom = Vector2(z, z)
 
 func _unhandled_input(event: InputEvent) -> void:
+	# vague 16 : idem _process — zoom molette et clic milieu bloqués
+	if Game.tutorial != null and Game.tutorial.is_active() \
+			and not Game.tutorial.camera_allowed():
+		return
 	if event is InputEventMouseButton:
 		var e := event as InputEventMouseButton
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed:

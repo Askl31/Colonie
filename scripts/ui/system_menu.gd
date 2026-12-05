@@ -297,6 +297,29 @@ func _build_controls_tab() -> void:
 # ---------------------------------------------------------------- ONGLET AIDE
 
 func _build_help_tab() -> void:
+	# vague 16 : tutoriel guidé — rejouable à tout moment
+	var tuto := PanelContainer.new()
+	tuto.add_theme_stylebox_override("panel", HUD.style_panel(C_CARD, C_GOLD, 5, 10))
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 6)
+	tv.add_child(_lbl("TUTORIEL GUIDÉ", 12, C_GOLD))
+	var done: bool = bool(GameOptions.get_value("tutorial_done"))
+	var tstate := "terminé ✓" if done else "pas encore suivi"
+	if Game.tutorial != null and Game.tutorial.is_active():
+		tstate = "en cours (étape %d / %d)" % [Game.tutorial.step_index + 1,
+			Defs.TUTORIAL_STEPS.size()]
+	tv.add_child(_lbl("Une séquence de 14 étapes en pause vous apprend les bases : \
+caméra, sélection, zones, construction, travail, nourriture, santé, recherche \
+et défense. État actuel : %s." % tstate, 12, C_TEXT))
+	var b_tuto := _icon_btn("Rejouer le tutoriel guidé", "help", func():
+		if Game.tutorial != null:
+			Game.tutorial.start()
+			close())
+	b_tuto.tooltip_text = "Le jeu passe en pause et la séquence reprend à la première étape."
+	tv.add_child(b_tuto)
+	tuto.add_child(tv)
+	body_box.add_child(tuto)
+
 	var sections := [
 		["1. Bien démarrer sa colonie",
 			"Créez d'abord une Zone de stock (onglet Zones) près de vos caisses de départ pour que les colons rangent nourriture, bois et médecine. Tracez ensuite une Zone de culture (riz) sur de la Terre riche (brun foncé, fertilité 140 %), puis désignez quelques arbres à abattre (Ordres → Abattre) et construisez des lits et un feu de camp (Architecte)."],
@@ -370,7 +393,9 @@ func _build_colony_tab() -> void:
 	cb_names.button_pressed = Game.show_names
 	cb_names.add_theme_font_size_override("font_size", 12)
 	cb_names.add_theme_color_override("font_color", C_TEXT)
-	cb_names.toggled.connect(func(v: bool): Game.show_names = v)
+	cb_names.toggled.connect(func(v: bool):
+		Game.show_names = v
+		GameOptions.set_value("show_names", v))   # vague 16 : persisté
 	ov.add_child(cb_names)
 
 	var cb_vig := CheckBox.new()
@@ -378,7 +403,9 @@ func _build_colony_tab() -> void:
 	cb_vig.button_pressed = Game.show_vignette
 	cb_vig.add_theme_font_size_override("font_size", 12)
 	cb_vig.add_theme_color_override("font_color", C_TEXT)
-	cb_vig.toggled.connect(func(v: bool): Game.show_vignette = v)
+	cb_vig.toggled.connect(func(v: bool):
+		Game.show_vignette = v
+		GameOptions.set_value("show_vignette", v))   # vague 16 : persisté
 	ov.add_child(cb_vig)
 
 	# Options système (vague 8) : plein écran, volume, vitesse par défaut
@@ -389,7 +416,8 @@ func _build_colony_tab() -> void:
 	cb_fs.add_theme_color_override("font_color", C_TEXT)
 	cb_fs.toggled.connect(func(v: bool):
 		DisplayServer.window_set_mode(
-			DisplayServer.WINDOW_MODE_FULLSCREEN if v else DisplayServer.WINDOW_MODE_WINDOWED))
+			DisplayServer.WINDOW_MODE_FULLSCREEN if v else DisplayServer.WINDOW_MODE_WINDOWED)
+		GameOptions.set_value("fullscreen", v))   # vague 16 : persisté
 	ov.add_child(cb_fs)
 
 	var vhb := HBoxContainer.new()
@@ -405,7 +433,8 @@ func _build_colony_tab() -> void:
 	vslider.custom_minimum_size = Vector2(180, 18)
 	vslider.value_changed.connect(func(val: float):
 		Game.set_audio_volume(val)
-		vol_lbl.text = "%d %%" % roundi(val))
+		vol_lbl.text = "%d %%" % roundi(val)
+		GameOptions.set_value("volume", val))   # vague 16 : persisté
 	vhb.add_child(vslider)
 	vhb.add_child(vol_lbl)
 	ov.add_child(vhb)
@@ -420,7 +449,8 @@ func _build_colony_tab() -> void:
 	spd_btn.add_theme_font_size_override("font_size", 12)
 	spd_btn.add_theme_color_override("font_color", C_TEXT)
 	spd_btn.item_selected.connect(func(idx: int):
-		Game.set_default_speed(idx + 1))
+		Game.set_default_speed(idx + 1)
+		GameOptions.set_value("default_speed", idx + 1))   # vague 16 : persisté
 	shb.add_child(spd_btn)
 	ov.add_child(shb)
 

@@ -18,6 +18,8 @@ var reservations: Dictionary[String, int] = {}  # clé -> pawn_id (négatif = bl
 var next_id := 1
 var dirty: Dictionary[int, bool] = {}     # tile_idx -> true : contenu de tuile à resynchroniser (rendu)
 var dirty_terrain: Dictionary[int, bool] = {} # tile_idx -> true : terrain à redessiner
+var zones_dirty := false
+var desig_dirty := false
 var shelter := PackedByteArray()  # 1 = tuile à l'abri du vent (près de murs)
 var shelter_dirty := true         # carte d'abris à recalculer (vague 4)
 var regions := PackedInt32Array() # composantes connexes franchissables (vague 10)
@@ -693,10 +695,12 @@ func designate(type: String, v: Vector2i) -> void:
 		designations[type] = {}
 	designations[type][idx_of(v)] = true
 	dirty[idx_of(v)] = true
+	desig_dirty = true
 
 func undesignate(type: String, v: Vector2i) -> void:
 	if designations.has(type) and designations[type].erase(idx_of(v)):
 		dirty[idx_of(v)] = true
+		desig_dirty = true
 
 func is_designated(type: String, v: Vector2i) -> bool:
 	return designations.has(type) and designations[type].has(idx_of(v))
@@ -708,12 +712,15 @@ func designation_count(type: String) -> int:
 
 func add_stock_zone(rect: Rect2i) -> void:
 	stock_zones.append(rect)
+	zones_dirty = true
 
 func add_grow_zone(rect: Rect2i, plant: String) -> void:
 	grow_zones.append({"rect": rect, "plant": plant})
+	zones_dirty = true
 
 func add_pen_zone(rect: Rect2i) -> void:
 	pen_zones.append(rect)
+	zones_dirty = true
 
 func pen_zone_at(v: Vector2i) -> Rect2i:
 	for r in pen_zones:

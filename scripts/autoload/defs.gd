@@ -1464,6 +1464,60 @@ const LESSONS := [
 		"text": "Un événement extérieur vient de frapper la colonie. Consultez le journal (onglet Hist. ou H) pour le détail."},
 ]
 
+# ---------------------------------------------------------------- tutoriel guidé (vague 16)
+## Étapes du tutoriel de démarrage (vague 16). kind : "info" (validée par le
+## bouton Suivant) ou "do" (le joueur exécute l'action `action`, détectée par
+## TutorialSystem). target_ui : contrôle encadré par le panneau (résolu par
+## HUD.tutorial_target). target_world : "cam_start" = anneau pulsant au point
+## de départ. allow_keys : touches monde autorisées pendant l'étape (les
+## clics souris passent toujours). allow_camera : déplacer/zoomer la caméra
+## (défaut : vrai pour les étapes "do"). block : entrées monde verrouillées
+## (défaut : vrai) — le tutoriel garde le jeu en pause de bout en bout.
+const TUTORIAL_STEPS := [
+	{"id": "welcome", "kind": "info", "action": "", "title": "Bienvenue, gouverneur",
+		"text": "Quatre colons viennent de s'écraser sur cette planète sauvage. Ils auront faim, froid et bientôt des visiteurs armés : votre rôle est de les garder en vie. La barre en haut-gauche suit leur humeur et leur santé ; en haut-droite, vos ressources et les alertes de la colonie. Le jeu est en pause : il reprendra quand vous aurez appris l'essentiel.",
+		"target_ui": "colonist_bar", "target_world": "cam_start"},
+	{"id": "camera", "kind": "do", "action": "camera", "title": "Explorez les alentours",
+		"text": "Déplacez la caméra avec ZQSD (ou WASD), les flèches ou le clic milieu, et zoomez à la molette. Repérez la forêt, l'eau et les ruines autour du point de départ — vous en aurez besoin.",
+		"target_ui": "", "target_world": "", "allow_camera": true},
+	{"id": "select", "kind": "do", "action": "select_pawn", "title": "Choisissez un colon",
+		"text": "Cliquez sur l'un de vos colons sur la carte. L'inspecteur en bas-gauche révèle alors ses besoins (faim, sommeil, joie), ses compétences avec barres d'expérience et ses pensées — tout ce qui guide son comportement.",
+		"target_ui": "colonist_bar", "target_world": "cam_start"},
+	{"id": "time", "kind": "do", "action": "speed_key", "title": "Le temps est à vous",
+		"text": "Espace met en pause, les touches 1, 2 et 3 accélèrent le temps (boutons en bas-droite). Pressez 1 ou 2 pour voir vos colons s'activer, puis Espace pour souffler. Le tutoriel reste en pause entre chaque consigne.",
+		"target_ui": "time_panel", "target_world": "", "allow_keys": ["SPACE", "1", "2", "3"]},
+	{"id": "stock", "kind": "do", "action": "stock_zone", "title": "Rangez vos provisions",
+		"text": "Vos caisses de départ traînent au sol. Ouvrez l'onglet Zones (bas de l'écran), choisissez « Zone de stock » et tracez un rectangle près de vos colons : les manœuvres y rangeront bois, vivres et médecine.",
+		"target_ui": "tab:zones", "target_world": "cam_start"},
+	{"id": "chop", "kind": "do", "action": "designate_chop", "title": "Coupez du bois",
+		"text": "Il faut du matériau. Ouvrez l'onglet Ordres, prenez « Abattre » et cliquez sur au moins trois arbres : vos bûcherons les couperont et porteront le bois jusqu'à la zone de stock.",
+		"target_ui": "tab:orders", "target_world": "cam_start"},
+	{"id": "grow", "kind": "do", "action": "grow_zone", "title": "Semez votre première culture",
+		"text": "La nourriture ne tombe pas du ciel. Onglet Zones → « Zone de culture » : tracez un rectangle sur la terre riche (brun foncé, fertilité 140 %). Vos agriculteurs y sèmeront du riz et le récolteront à maturité.",
+		"target_ui": "tab:zones", "target_world": "cam_start"},
+	{"id": "bed", "kind": "do", "action": "blueprint:bed", "title": "Un lit pour chaque colon",
+		"text": "Personne ne dort bien par terre. Ouvrez l'Architecte (bas-gauche) → Mobilier → Lit, puis cliquez sur la carte pour poser un plan : un colon livrera le bois, un autre bâtira. Posez-en un par colon.",
+		"target_ui": "architect_button", "target_world": "cam_start"},
+	{"id": "fire", "kind": "do", "action": "blueprint:campfire", "title": "Le feu de camp",
+		"text": "Toujours dans l'Architecte, posez un feu de camp près des lits : il éclaire et réchauffe la nuit — et surtout, il permet de cuisiner (3 riz → 1 repas, bien meilleur pour l'humeur).",
+		"target_ui": "architect_button", "target_world": "cam_start"},
+	{"id": "work", "kind": "do", "action": "work_priority", "title": "Qui fait quoi ?",
+		"text": "Chaque colon choisit ses tâches dans l'onglet Travail : 1 = priorité maximale, 4 = jamais. Repérez votre meilleur cuisinier (flammes de passion) et passez-le en priorité 1 ou 2 sur Cuisine.",
+		"target_ui": "tab:work", "target_world": ""},
+	{"id": "food", "kind": "info", "action": "", "title": "Nourrir la colonie",
+		"text": "Les aliments crus nourrissent mal (−6 d'humeur) ; un repas cuit au feu de camp apporte +6. Cliquez sur le feu pour ajouter une commande de repas. Mais tout périme : le riz en 30 jours, un repas en 5 — quand un aliment verdit, cuisinez-le ou mangez-le vite, la nourriture avariée rend malade.",
+		"target_ui": "", "target_world": ""},
+	{"id": "health", "kind": "info", "action": "", "title": "Soigner vos colons",
+		"text": "La santé se gère par partie du corps : des jambes blessées ralentissent, des bras gênent le travail, les plaies saignent et s'infectent si personne ne les traite. Affectez un colon au métier Médecine (onglet Travail) ; la médecine herbale (guimauve) double l'efficacité des soins, et un lit en salle d'hôpital encore plus.",
+		"target_ui": "colonist_bar", "target_world": ""},
+	{"id": "research", "kind": "info", "action": "", "title": "La recherche",
+		"text": "Pour aller plus loin : affectez un colon au métier Recherche, ouvrez l'onglet Rech. et choisissez un projet. Chaque technologie débloque bâtiments, cultures et recettes — « Cuisine raffinée » ou « Électricité » sont d'excellents premiers pas.",
+		"target_ui": "tab:research", "target_world": ""},
+	{"id": "defense", "kind": "do", "action": "draft", "title": "Se défendre (et sauvegarder)",
+		"text": "Dernière leçon, la plus vitale : des raiders attaqueront vers le 6ᵉ jour. Sélectionnez un colon et pressez R pour le mobiliser : il attend vos ordres — clic droit pour le déplacer, attaquer un ennemi ou soigner un allié. Pressez R à nouveau pour lui rendre son initiative. Et prenez l'habitude de sauvegarder : F5 (charger : F9). Bonne chance, gouverneur !",
+		"target_ui": "draft_bar", "target_world": "cam_start", "allow_keys": ["R", "F5"]},
+]
+
 # ---------------------------------------------------------------- noms
 const FIRST_NAMES := ["Amandine", "Basile", "Céleste", "Dorian", "Élodie", "Fabrice", "Gaspard",
 	"Hortense", "Isidore", "Juliette", "Karim", "Lucie", "Marceau", "Nadège", "Octave",

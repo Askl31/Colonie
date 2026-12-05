@@ -415,5 +415,32 @@ func _ready() -> void:
 	check(Game.world.total_item("minified_table") >= 1,
 		"les items minifiés d'une v17 restent utilisables")
 
+	# ------------------------------------------------------------ vague 16 : tutoriel guidé — v19
+	Game.tutorial.start()
+	check(Game.tutorial.is_active() and Game.speed == 0,
+		"tutoriel démarré : actif et jeu en pause")
+	Game.tutorial.next()
+	check(Game.tutorial.step_index == 1, "tutoriel : étape 2 (camera) atteinte")
+	SaveLoad.save_game("user://mig_v19.save", "v19")
+	check(SaveLoad.load_game("user://mig_v19.save"), "aller-retour v19")
+	check(Game.tutorial.is_active() and Game.tutorial.step_index == 1,
+		"tutoriel repris à son étape après chargement (v19)")
+	check(Game.speed == 0, "tutoriel : toujours en pause après chargement (v19)")
+	Game.tutorial.stop(false)
+	check(not Game.tutorial.is_active() and Game.speed > 0,
+		"fin du tutoriel : vitesse restaurée")
+	check(bool(GameOptions.get_value("tutorial_done")),
+		"tutoriel terminé noté dans les options globales")
+	# migration v18 → v19 : pas de clé tutorial → tutoriel inactif
+	var f19 := FileAccess.open("user://mig_v19.save", FileAccess.READ)
+	var data_v19: Dictionary = f19.get_var()
+	f19.close()
+	data_v19.erase("tutorial")
+	var f19w := FileAccess.open(SaveLoad.PATH, FileAccess.WRITE)
+	f19w.store_var(data_v19)
+	f19w.close()
+	check(SaveLoad.load_game(), "chargement d'une save sans clé tutorial (v18 → v19)")
+	check(not Game.tutorial.is_active(), "migration v18 : tutoriel inactif par défaut")
+
 	print("---- %s ----" % ("ÉCHEC" if failures > 0 else "SUCCÈS"))
 	get_tree().quit(1 if failures > 0 else 0)

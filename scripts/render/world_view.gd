@@ -324,6 +324,7 @@ func _rebuild_all() -> void:
 		return
 	tile_sprites.clear()
 	fires.clear()
+	vapors.clear()
 	lamp_lights.clear()
 	embers.clear()
 	for c in get_children():
@@ -390,9 +391,14 @@ func _process(d: float) -> void:
 		_sync_tile(idx)
 
 	# Couches & lumières
-	if Game.tick % 15 == 0:
+	var periodic := Game.tick % 15 == 0
+	if w.zones_dirty or periodic:
+		w.zones_dirty = false
 		zones_layer.queue_redraw()
+	if w.desig_dirty or periodic:
+		w.desig_dirty = false
 		desig_layer.queue_redraw()
+	if periodic:
 		items_layer.queue_redraw()
 		if show_power and power_layer != null:
 			power_layer.queue_redraw()
@@ -913,7 +919,9 @@ func _draw_tool(c: Node2D) -> void:
 		var col := Color(1, 1, 1, 0.88) if valid else Color(1, 0.35, 0.35, 0.78)
 		c.draw_texture_rect(tex, Rect2(mt * Defs.TILE, Vector2(Defs.TILE, Defs.TILE)), false, col)
 	if drag_start != Vector2i(-1, -1):
-		var rect := Rect2i(drag_start, mt - drag_start).abs().intersection(
+		var p0 := Vector2i(mini(drag_start.x, mt.x), mini(drag_start.y, mt.y))
+		var p1 := Vector2i(maxi(drag_start.x, mt.x), maxi(drag_start.y, mt.y))
+		var rect := Rect2i(p0, p1 - p0 + Vector2i.ONE).intersection(
 				Rect2i(0, 0, Game.world.w, Game.world.h))
 		var r := Rect2(rect.position * Defs.TILE, rect.size * Defs.TILE)
 		var col := Color(1.0, 0.88, 0.32, 0.22)

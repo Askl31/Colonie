@@ -247,8 +247,8 @@ func _ready() -> void:
 	Game.deselect()
 	check(not Game.is_selected(p0), "après désélection : is_selected faux")
 
-	# --- 8. Save v18 : forbidden, minifiables, étagères restaurés
-	check(SaveLoad.VERSION == 18, "version de sauvegarde 18")
+	# --- 8. Save v19 : forbidden, minifiables, étagères restaurés
+	check(SaveLoad.VERSION == 19, "version de sauvegarde 19")
 	check(SaveLoad.save_game("user://test_qol_v18.save", "QoL v18"), "save v18 écrite")
 	check(SaveLoad.load_game("user://test_qol_v18.save"), "save v18 rechargée")
 	w = Game.world
