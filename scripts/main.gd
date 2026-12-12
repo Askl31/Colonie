@@ -32,6 +32,9 @@ func _ready() -> void:
 	hud = HUD.new()
 	hud.view = view
 	add_child(hud)
+	# la caméra ne défile pas quand un menu ou la carte du monde est ouvert
+	cam.ui_blocked = func() -> bool:
+		return hud.is_menu_open() or hud.world_map_panel.is_open()
 	tutorial_marker = TutorialMarker.new()
 	add_child(tutorial_marker)
 	main_menu = MainMenu.new()
@@ -244,11 +247,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if hud.is_menu_open() or hud.world_map_panel.is_open():
 		if event is InputEventKey and event.pressed and not event.is_echo():
-			if (event as InputEventKey).keycode == KEY_ESCAPE:
+			var mk := (event as InputEventKey).keycode
+			var typing := get_viewport().gui_get_focus_owner() is LineEdit
+			if mk == KEY_ESCAPE:
 				if hud.world_map_panel.is_open():
 					hud.world_map_panel.close()
 				else:
 					hud.close_menu()
+			elif mk == KEY_M and not typing and hud.world_map_panel.is_open():
+				hud.world_map_panel.close()
+			elif mk == KEY_F5 and not typing:
+				_quick_save()
+			elif mk == KEY_F9 and not typing:
+				_quick_load()
 		return
 	if event is InputEventMouseButton:
 		var e := event as InputEventMouseButton
@@ -279,7 +290,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if hud.active_menu == "orders":
 			var order_keys := {
-				KEY_A: "chop", KEY_M: "mine", KEY_R: "harvest",
+				# R (mobiliser) et M (carte du monde) restent réservés aux raccourcis globaux
+				KEY_A: "chop",
 				KEY_D: "deconstruct", KEY_C: "hunt", KEY_T: "tame",
 				KEY_B: "slaughter", KEY_F: "loot", KEY_X: "cancel",
 			}
@@ -317,9 +329,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				# journal historique de la colonie (vague 8)
 				hud._toggle_menu("history")
 			KEY_F5:
-				hud._on_save()
+				_quick_save()
 			KEY_F9:
-				hud._on_load()
+				_quick_load()
 			KEY_TAB:
 				_cycle_colonist()
 			KEY_M:
@@ -348,6 +360,16 @@ func _unhandled_input(event: InputEvent) -> void:
 						Game.set_speed(2)
 					KEY_3:
 						Game.set_speed(3)
+
+## Sauvegarde rapide (F5), utilisable aussi menu ouvert.
+func _quick_save() -> void:
+	hud._on_save()
+
+## Chargement rapide (F9) : ferme d'abord menu et carte du monde pour garder un état cohérent.
+func _quick_load() -> void:
+	hud.world_map_panel.close()
+	hud.close_menu()
+	hud._on_load()
 
 func _cycle_colonist() -> void:
 	if Game.pawns.is_empty():

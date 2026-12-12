@@ -82,7 +82,8 @@ var active_menu := ""        # "", "architect", "zones", "orders", "work", "sche
                              # "factions", "quests", "history", "stats", "world"
 var menu_buttons := {}
 var tool := {}
-var toast_until := 0
+var toast_until := 0  # échéance en ms réelles (Time.get_ticks_msec)
+var _inspect_next_ms := 0
 var _prev_raider_count := 0
 # vague 8 : filtres de recherche & arborescence Travail
 var _arch_filter := ""
@@ -187,6 +188,7 @@ func _apply_button_styles(b: Button, active := false) -> void:
 
 func _button(text: String, cb: Callable, fs := 13) -> Button:
 	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
 	b.text = text
 	b.add_theme_font_size_override("font_size", fs)
 	b.add_theme_color_override("font_color", C_TEXT)
@@ -198,6 +200,7 @@ func _button(text: String, cb: Callable, fs := 13) -> Button:
 
 func _tab_button(text: String, icon_name: String, cb: Callable, fs := 14) -> Button:
 	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
 	b.text = text
 	b.icon = TexGen.ui_icon(icon_name)
 	b.expand_icon = false
@@ -297,6 +300,7 @@ func _ready() -> void:
 
 	world_map_panel = WorldMapPanel.new()
 	ui_root.add_child(world_map_panel)
+	world_map_panel.closed.connect(_on_world_map_closed)
 
 	# vague 16 : panneau du tutoriel guidé (plein écran, filtre IGNORE —
 	# n'intercepte que les clics sur ses propres boutons)
@@ -347,9 +351,30 @@ func _ready() -> void:
 		_clear_tool()
 		_on_stats())
 
+# La carte du monde a été fermée (Échap / bouton Fermer) : resynchronise l'onglet.
+# (Si la fermeture vient de _toggle_menu, active_menu n'est déjà plus "world".)
+func _on_world_map_closed() -> void:
+	if active_menu != "world":
+		return
+	active_menu = ""
+	for m in menu_buttons:
+		menu_buttons[m].button_pressed = false
+		_apply_button_styles(menu_buttons[m], false)
+	_refresh_tool_hint()
+
 func _process(_d: float) -> void:
-	if toast_panel.visible and Game.tick > toast_until:
+	# le toast suit le temps réel (le tick n'avance pas en pause)
+	if toast_panel.visible and Time.get_ticks_msec() > toast_until:
 		toast_panel.visible = false
+	# inspecteur : rafraîchissement léger ~2 fois/s (jeu non en pause)
+	if Game.selected != null and Game.speed > 0 and inspect_panel.visible:
+		var now := Time.get_ticks_msec()
+		if now >= _inspect_next_ms:
+			_inspect_next_ms = now + 500
+			# pas de reconstruction sous la souris : évite de perdre un clic en cours
+			var over := inspect_panel.get_global_rect().has_point(inspect_panel.get_global_mouse_position())
+			if not over and (Game.selected is Pawn or Game.selected is Animal):
+				_refresh_inspect()
 	if Game.world != null and day_icon != null:
 		var is_day := WorldView.day_factor() >= 0.45
 		day_icon.texture = TexGen.ui_icon("sun" if is_day else "moon")
@@ -372,7 +397,7 @@ func show_toast(text: String) -> void:
 	toast_panel.offset_top = 80 if lower else 8
 	toast_panel.offset_bottom = 114 if lower else 42
 	toast_panel.visible = true
-	toast_until = Game.tick + 1800
+	toast_until = Time.get_ticks_msec() + 5000
 
 func _on_raid_changed() -> void:
 	refresh_alert()
@@ -1036,6 +1061,7 @@ func _build_time_panel() -> void:
 	var speed_tips := ["Pause (Espace)", "Vitesse x1 (1)", "Vitesse x2 (2)", "Vitesse x3 (3)"]
 	for i in 4:
 		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
 		b.icon = TexGen.ui_icon(speed_icons[i])
 		b.expand_icon = true
 		b.add_theme_constant_override("icon_max_width", 16)
@@ -1053,6 +1079,7 @@ func _build_time_panel() -> void:
 	hb.add_child(VSeparator.new())
 
 	var b_help := Button.new()
+	b_help.focus_mode = Control.FOCUS_NONE
 	b_help.icon = TexGen.ui_icon("help")
 	b_help.expand_icon = true
 	b_help.add_theme_constant_override("icon_max_width", 16)
@@ -3745,6 +3772,39 @@ func _on_load() -> void:
 
 # ================================================================ rafraîchissements
 
+# Liste récursivement les ScrollContainer d'un panneau (hors nœuds en suppression).
+func _collect_scrolls(n: Node, out: Array) -> void:
+	for c in n.get_children():
+		if c.is_queued_for_deletion():
+			continue
+		if c is ScrollContainer:
+			out.append(c)
+		_collect_scrolls(c, out)
+
+# Reconstruit un panneau en conservant la position de défilement de ses
+# ScrollContainer (restaurée après la mise en page, par ordre d'apparition).
+func _keep_scroll(root: Control, rebuild: Callable) -> void:
+	var before: Array = []
+	_collect_scrolls(root, before)
+	var saved: Array[Vector2i] = []
+	for sc in before:
+		saved.append(Vector2i(sc.scroll_horizontal, sc.scroll_vertical))
+	rebuild.call()
+	if not saved.is_empty():
+		_restore_scroll(root, saved)
+
+func _restore_scroll(root: Control, saved: Array[Vector2i]) -> void:
+	# deux frames : suppression des anciens nœuds puis taille du contenu connue
+	for _i in 2:
+		await get_tree().process_frame
+		if not is_instance_valid(root):
+			return
+		var now: Array = []
+		_collect_scrolls(root, now)
+		for i in mini(now.size(), saved.size()):
+			now[i].scroll_horizontal = saved[i].x
+			now[i].scroll_vertical = saved[i].y
+
 func _on_stats() -> void:
 	_refresh_speed()
 	_refresh_resources()
@@ -3753,29 +3813,29 @@ func _on_stats() -> void:
 	_refresh_inspect()
 	if active_menu == "work":
 		if _work_panel_sig() != _last_work_sig:
-			_rebuild_work_panel()
+			_keep_scroll(work_panel, _rebuild_work_panel)
 	elif active_menu == "architect":
-		_rebuild_architect_menu()
+		_keep_scroll(architect_panel, _rebuild_architect_menu)
 	elif active_menu == "schedule":
-		_rebuild_schedule_panel()
+		_keep_scroll(schedule_panel, _rebuild_schedule_panel)
 	elif active_menu == "assign":
-		_rebuild_assign_panel()
+		_keep_scroll(assign_panel, _rebuild_assign_panel)
 	elif active_menu == "animals":
-		_rebuild_animals_panel()
+		_keep_scroll(animals_panel, _rebuild_animals_panel)
 	elif active_menu == "restrictions":
-		_rebuild_restrictions_panel()
+		_keep_scroll(restrictions_panel, _rebuild_restrictions_panel)
 	elif active_menu == "research":
-		_rebuild_research_panel()
+		_keep_scroll(research_panel, _rebuild_research_panel)
 	elif active_menu == "factions":
-		_rebuild_faction_panel()
+		_keep_scroll(faction_panel, _rebuild_faction_panel)
 	elif active_menu == "quests":
-		_rebuild_quest_panel()
+		_keep_scroll(quest_panel, _rebuild_quest_panel)
 	elif active_menu == "history":
-		_rebuild_history_panel()
+		_keep_scroll(history_panel, _rebuild_history_panel)
 	elif active_menu == "stats":
-		_rebuild_stats_panel()
+		_keep_scroll(stats_panel, _rebuild_stats_panel)
 	elif trade_panel.visible:
-		_rebuild_trade_panel()
+		_keep_scroll(trade_panel, _rebuild_trade_panel)
 	if active_menu == "zones":
 		for c in sub_content.get_children():
 			c.queue_free()

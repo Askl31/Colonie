@@ -39,6 +39,10 @@ Godot_v4.7.2-stable_win64.exe --path .
 | Construire | 🔨 Architecte (bas-gauche) → clic pour poser, glisser pour les murs |
 | Défense active (pièges IED, mortier, éteigneur, console de comms) | Architecte → **Défense** ; mortier : inspecter → **Bombarder** puis clic gauche sur la zone (15–80 tuiles) |
 | Ordres (abattre, miner, récolter, démolir, chasser, apprivoiser, abattre bétail, fouiller) | Onglet ⛏ Ordres |
+| Raccourcis de l'onglet Ordres | A abattre, D démolir, C chasser, T apprivoiser, B abattre bétail, F fouiller, X annuler (Miner et Récolter : souris ; R et M restent réservés) |
+| Annuler des désignations et plans (outil Annuler) | X (depuis n'importe quel onglet) |
+| Carte du monde (ouvrir / fermer) | M |
+| Sauvegarde / chargement rapide | F5 / F9 (aussi menu ouvert) |
 | Zones (stock, culture, enclos) | Onglet ▤ Zones |
 | Priorités de travail & arborescence | Onglet ✎ Travail — table 1-4, `+` par colon pour déplier ses métiers |
 | Planning horaire par colon (sommeil/travail/loisir) | Onglet ⏰ Plan. — clic sur un bloc d'heure |
@@ -480,7 +484,7 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_carav
   journalière), embuscades (victoire/blessés), campement du 3ᵉ jour, cheval de
   bât (portage, lenteur, retour), deux caravanes simultanées, save v18.
 
-## Architecture (GDScript, ~22 100 lignes)
+## Architecture (GDScript, ~25 000 lignes)
 
 ```
 scripts/
@@ -515,6 +519,13 @@ en décembre 2026. **Vagues 0 à 15 terminées (save v18)** : armure fine
 sur objets et portes, meubles minifiables, étagères, salle d'hôpital (lit
 médical + moniteur), ventilation et caravane avancée (provisions, embuscades,
 animaux de bât, campement, routes & landmarks).
+
+### Audit & correctifs (session 23)
+
+Un audit complet du code a corrigé une vingtaine de bugs (IA, combat,
+sauvegarde, interface) ; la dette restante (gameplay, performance, robustesse
+des sauvegardes, découpage de `hud.gd`/`game.gd`) est listée dans
+[SUIVI.md](SUIVI.md#dette-technique-connue-issue-de-laudit-session-23).
 
 ### Au-delà
 

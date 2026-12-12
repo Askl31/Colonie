@@ -5,6 +5,8 @@ extends Camera2D
 const PAN_SPEED := 900.0
 var zoom_target := 1.75
 var _mid_dragging := false
+## Renseigné par main.gd : renvoie true quand un menu / la carte du monde est ouvert(e).
+var ui_blocked: Callable = Callable()
 
 func _ready() -> void:
 	make_current()
@@ -15,16 +17,17 @@ func _process(delta: float) -> void:
 	if Game.tutorial != null and Game.tutorial.is_active() \
 			and not Game.tutorial.camera_allowed():
 		return
-	# pan clavier (ZQSD + WASD + flèches)
+	# pan clavier (ZQSD + WASD + flèches) : désactivé pendant la saisie de texte ou un menu plein écran
 	var dir := Vector2.ZERO
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_UP):
-		dir.y -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-		dir.y += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT):
-		dir.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		dir.x += 1.0
+	if not _pan_blocked():
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_UP):
+			dir.y -= 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+			dir.y += 1.0
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT):
+			dir.x -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+			dir.x += 1.0
 	if dir != Vector2.ZERO:
 		dir = dir.normalized()
 		position += dir * PAN_SPEED * delta / zoom_target
@@ -50,6 +53,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		var m := event as InputEventMouseMotion
 		position -= m.relative / zoom
 		_clamp_to_map()
+
+## Vrai si une saisie de texte a le focus ou si un menu plein écran est ouvert.
+func _pan_blocked() -> bool:
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		return true
+	return ui_blocked.is_valid() and bool(ui_blocked.call())
 
 func center_on(world_px: Vector2) -> void:
 	position = world_px

@@ -259,13 +259,19 @@ func _build_controls_tab() -> void:
 			["R", "Mobiliser / démobiliser le colon sélectionné"],
 			["Clic droit (colon mobilisé)", "Ordre : déplacer, attaquer la cible ou soigner un allié"],
 			["Clic droit", "Annuler l'outil actif ou désélectionner"],
+			["X", "Outil Annuler : effacer désignations et plans (glisser un rectangle)"],
+		]],
+		["ONGLET ORDRES (quand il est ouvert)", [
+			["A / D / C / T", "Abattre (arbres) / Démolir / Chasser / Apprivoiser"],
+			["B / F / X", "Abattre bétail / Fouiller (sarcophages) / Annuler"],
+			["Miner, Récolter", "À la souris uniquement (M et R restent la carte et la mobilisation)"],
 		]],
 		["RACCOURCIS SYSTÈME", [
-			["F5", "Sauvegarde rapide"],
-			["F9", "Chargement rapide"],
+			["F5", "Sauvegarde rapide (aussi menu ouvert)"],
+			["F9", "Chargement rapide (aussi menu ouvert)"],
 			["F1", "Ouvrir l'aide et le guide de survie"],
 			["H", "Journal historique de la colonie"],
-			["M", "Ouvrir la carte du monde (sites, caravanes, avant-postes)"],
+			["M", "Ouvrir / fermer la carte du monde (sites, caravanes, avant-postes)"],
 			["P", "Aperçu du réseau électrique (production, consommation, pannes)"],
 		]],
 	]
