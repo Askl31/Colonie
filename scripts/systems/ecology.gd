@@ -68,6 +68,24 @@ func _spawn_fauna() -> void:
 				break
 		if not placed:
 			break
+## Phases du tick (appelées par Game.sim_tick dans l'ordre : feux -> [défense, salles]
+## -> plantes -> [climat] -> tick() = scanners/faune/reproduction).
+func tick_fires(t: int) -> void:
+	if t % 60 == 0:
+		_fires_tick()
+
+func tick_plants(t: int) -> void:
+	if t % 120 == 0:
+		_plants_tick()   # cadence 2 min : croissance x2 par passe (linéaire)
+
+func tick(t: int) -> void:
+	if t % 120 == 0:
+		_deep_tick()   # vague 12 : scanners, pompe à humidité, sites miniers
+	if t % 600 == 0:
+		_animals_slow_tick()
+	if t % 1200 == 0:
+		_breeding_tick()
+
 func _deep_tick() -> void:
 	## Vague 12 : scanners (révèlent les filons / les gisements lointains) et
 	## pompe à humidité (assèche eau et marais dans son rayon). Appelé toutes

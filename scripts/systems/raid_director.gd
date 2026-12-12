@@ -21,6 +21,23 @@ func raid_size() -> int:
 	var st: Dictionary = Defs.STORYTELLERS.get(Game.storyteller, Defs.STORYTELLERS["equilibre"])
 	return clampi(int(round((2.0 + float(Game.day()) / 5.0) * float(st.size_scale))), 2, 18)
 
+## Phases du tick : tick_hazards() = dangers rares tirés avec le flux rng_event
+## (infestation puis vaisseau mécanoïde), avant les entités ; tick() = déclenchement
+## du raid prévu, après les entités.
+func tick_hazards(t: int) -> void:
+	if t % 600 == 0 and Game.infestation != null:
+		Game.infestation.tick()
+		if t >= 12 * Defs.TICKS_PER_DAY:
+			var roll := Game.rng_event.randf()
+			if roll < 0.0007:
+				Game.infestation.spawn_infestation()
+			elif roll < 0.0011:
+				start_mech_ship()
+
+func tick(t: int) -> void:
+	if t >= next_raid_tick:
+		start_raid()
+
 func start_raid(force_size := -1, raid_type := "") -> void:
 	if Game.world == null:
 		return

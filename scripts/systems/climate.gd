@@ -7,6 +7,16 @@ func reset() -> void:
 	## Invalide les caches ventilation/chaleur (nouvelle partie, chargement).
 	reset_thermal_caches()
 
+## Phases du tick : tick() = passe climatique (2 min) ; tick_diseases() = contagion,
+## appelée plus tard dans la séquence (après le social).
+func tick(t: int) -> void:
+	if t % 120 == 0:
+		_climate_tick()
+
+func tick_diseases(t: int) -> void:
+	if t % 250 == 0:
+		_disease_tick()   # vague 14 : contagion des maladies
+
 # ---------------------------------------------------------------- climat (vague 4)
 
 ## Température ambiante : moyenne du biome pour la saison + courbe jour/nuit

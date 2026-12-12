@@ -41,6 +41,17 @@ func take_items_global(item_id: String, count: int) -> int:
 
 # ---------------------------------------------------------------- commerce
 
+## Phases du tick : tick() = caravane marchande ; tick_orbital() = pod du marchand
+## orbital (appelé après les quêtes, dans cet ordre).
+func tick(t: int) -> void:
+	if t >= next_caravan_tick:
+		spawn_caravan()
+
+func tick_orbital(t: int) -> void:
+	if orbital_drop_tick > 0 and t >= orbital_drop_tick:
+		orbital_drop_tick = -1
+		_orbital_drop()
+
 func spawn_caravan() -> void:
 	## Une caravane marchande se met en route vers la colonie.
 	if Game.world == null:

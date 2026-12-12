@@ -280,35 +280,22 @@ func sim_tick() -> void:
 		if power != null:
 			power.tick()
 		world.tick_items()
-		ecology._fires_tick()
+		ecology.tick_fires(tick)
 		DefenseSystem.popper_tick()   # vague 13 : éteigneurs à mousse
 		DefenseSystem.smoke_tick()
 		DefenseSystem.calls_tick()
 		if world.rooms_dirty:
 			world.recompute_rooms()   # vague 11 : salles (murs/portes changés)
-		if tick % 120 == 0:
-			ecology._plants_tick()   # cadence 2 min : croissance ×2 par passe (linéaire)
-	if tick % 120 == 0:
-		climate._climate_tick()
-		ecology._deep_tick()   # vague 12 : scanners, pompe à humidité, sites miniers
-	if tick % 600 == 0:
-		ecology._animals_slow_tick()
-	if tick % 1200 == 0:
-		ecology._breeding_tick()
+		ecology.tick_plants(tick)
+	climate.tick(tick)
+	ecology.tick(tick)   # scanners/pompes (%120), faune (%600), reproduction (%1200)
 	if tick % 500 == 0 and weather_sys != null:
 		weather_sys.tick()
 	if tick % 600 == 0 and world_map != null:
 		world_map.tick()
 	if tick % 600 == 0 and events != null:
 		events.tick()   # vague 14 : événements aléatoires du conteur
-	if tick % 600 == 0 and infestation != null:
-		infestation.tick()
-		if tick >= 12 * Defs.TICKS_PER_DAY:
-			var roll := rng_event.randf()
-			if roll < 0.0007:
-				infestation.spawn_infestation()
-			elif roll < 0.0011:
-				raid_dir.start_mech_ship()
+	raid_dir.tick_hazards(tick)   # infestation / vaisseau mécanoïde (flux rng_event)
 	# itération sur des copies : die()/_despawn() retirent l'entité de la liste
 	# pendant la boucle (sinon la suivante sauterait son tick)
 	for p in pawns.duplicate():
@@ -329,19 +316,15 @@ func sim_tick() -> void:
 	for v in visitors.duplicate():
 		if is_instance_valid(v) and not v.dead:
 			v.tick()
-	if tick >= raid_dir.next_raid_tick:
-		raid_dir.start_raid()
-	if tick >= trade.next_caravan_tick:
-		trade.spawn_caravan()
+	raid_dir.tick(tick)
+	trade.tick(tick)
 	if tick % 600 == 0 and quests != null:
 		quests.tick()
-	if trade.orbital_drop_tick > 0 and tick >= trade.orbital_drop_tick:
-		trade.orbital_drop_tick = -1
-		trade._orbital_drop()
+	trade.tick_orbital(tick)
 	if tick % 250 == 0:
 		if social != null:
 			social.tick()
-		climate._disease_tick()   # vague 14 : contagion des maladies
+		climate.tick_diseases(tick)   # contagion : après le social, même cadence 250
 		stats_changed.emit()
 	if tick % STATS_SAMPLE_TICKS == 0:
 		record_stats_point()
