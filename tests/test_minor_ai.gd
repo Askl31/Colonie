@@ -1,6 +1,7 @@
 extends Node
 ## Correctifs IA mineurs : nettoyage (candidats suivants), colon mobilisé touché
-## (pas de poursuite), jump pack (job annulé), médecin (médicament réservé).
+## (pas de poursuite), jump pack (job annulé), médecin (médicament réservé),
+## bâtisseur sans matériau (plan mis de côté au lieu d'être repris à chaque tick).
 
 var failures := 0
 
@@ -122,6 +123,27 @@ func _ready() -> void:
 	doc._tend_work_tick()
 	check(pat.tended_until > tu, "médecin : le patient est soigné")
 	check(doc.carrying.is_empty(), "médecin : médicament consommé")
+
+	# ------------------------------------------------------------ 5. bâtisseur sans matériaux
+	Game.new_game(15)
+	w = Game.world
+	for p in Game.pawns:
+		p.cancel_job()
+	w.items.clear()   # aucun matériau sur la carte
+	var bld := spawn_pawn("Bâtisseur")
+	var bpt := bld.tile() + Vector2i(3, 0)
+	if w.buildings.has(w.idx_of(bpt)):
+		w.remove_building(bpt)
+	w.add_building(bpt, Defs.B_WALL_WOOD, true)
+	var bj: Dictionary = Game.jobs._build_or_deconstruct(bld)
+	check(bj.get("kind", "") == "build" and bj.get("target", Vector2i(-1, -1)) == bpt,
+		"bâtisseur : le plan est proposé (%s)" % str(bj.get("target")))
+	bld.job = bj
+	bld._m_build._fetch_for(w.building_at(bpt))
+	check(bld.job.is_empty(), "bâtisseur : job annulé faute de matériau")
+	check(w.reserved(Game.jobs._rkey(bpt)), "bâtisseur : plan mis de côté (bloqué temporairement)")
+	var bj2: Dictionary = Game.jobs._build_or_deconstruct(bld)
+	check(bj2.get("target", Vector2i(-1, -1)) != bpt, "bâtisseur : le plan n'est pas repris au tick suivant")
 
 	print("---- %s ----" % ("SUCCÈS" if failures == 0 else "ÉCHEC (%d)" % failures))
 	get_tree().quit(1 if failures > 0 else 0)

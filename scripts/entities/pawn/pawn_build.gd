@@ -64,8 +64,14 @@ func _fetch_for(b: Building) -> void:
 	var item_id: String = missing.keys()[0]
 	var src: Dictionary = Game.jobs.nearest_stack(p, item_id)
 	if src.is_empty():
+		# aucun matériau accessible : chantier mis de côté comme une cible
+		# inaccessible, sinon le bâtisseur le reprend à chaque tick et ne fait
+		# plus aucun autre travail
+		var bt: Vector2i = p.job.get("target", Vector2i(-1, -1))
 		p.cancel_job()
 		p.idle_since = Game.tick - 600
+		if bt.x >= 0:
+			Game.jobs.mark_unreachable(p, {"kind": "build", "target": bt})
 		return
 	if not world.reserve(p._m_needs._rkey(src.target), p.id):
 		p.cancel_job()
@@ -161,8 +167,14 @@ func _floor_fetch(fp: Dictionary) -> void:
 	var item_id: String = missing.keys()[0]
 	var src: Dictionary = Game.jobs.nearest_stack(p, item_id)
 	if src.is_empty():
+		# aucun matériau accessible : chantier mis de côté comme une cible
+		# inaccessible, sinon le bâtisseur le reprend à chaque tick et ne fait
+		# plus aucun autre travail
+		var bt: Vector2i = p.job.get("target", Vector2i(-1, -1))
 		p.cancel_job()
 		p.idle_since = Game.tick - 600
+		if bt.x >= 0:
+			Game.jobs.mark_unreachable(p, {"kind": "build", "target": bt})
 		return
 	if not Game.world.reserve(p._m_needs._rkey(src.target), p.id):
 		p.cancel_job()
