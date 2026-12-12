@@ -11,6 +11,32 @@ func _init(h: HUD) -> void:
 	hud = h
 
 
+## Hauteur (en tuiles) dont le sprite d'une plante dépasse AU-DESSUS de sa tuile, par genre.
+## Arbres : texture 68x88 à l'échelle ≤ 0.36, tronc ancré à y+8-78*sc+5 → cime à ≈ 15 px
+## (< 1 tuile de 16 px) au-dessus de la tuile (world_view.gd `_sync_tile`). Les buissons et
+## plantes sauvages ne dépassent pas de leur tuile.
+const SPRITE_ROWS_ABOVE := {"tree": 1}
+
+## Tuile de la plante (d'un des genres `kinds`) dont le sprite recouvre la tuile `v`.
+## Priorité à la tuile elle-même, puis aux tuiles en dessous (la plus proche d'abord) dont
+## le sprite remonte jusqu'à `v`. Renvoie Vector2i(-1, -1) si aucune.
+func plant_covering(v: Vector2i, kinds: Array) -> Vector2i:
+	var w := Game.world
+	var max_rows := 0
+	for k in kinds:
+		max_rows = maxi(max_rows, int(SPRITE_ROWS_ABOVE.get(k, 0)))
+	for d in range(0, max_rows + 1):
+		var pv := v + Vector2i(0, d)
+		if not w.in_bounds(pv):
+			break
+		var p: Plant = w.plant_at(pv)
+		if p != null:
+			var kind: String = p.def().kind
+			if kind in kinds and d <= int(SPRITE_ROWS_ABOVE.get(kind, 0)):
+				return pv
+	return Vector2i(-1, -1)
+
+
 func _set_tool(t: Dictionary) -> void:
 	hud.tool = t
 	if hud.view != null:
@@ -114,6 +140,11 @@ func apply_tool_rect(a: Vector2i, b: Vector2i) -> void:
 					var p: Plant = w.plant_at(v)
 					if p != null and p.def().kind == "tree":
 						w.designate("chop", v)
+			# clic simple sur la cime : l'arbre dessiné au-dessus de sa tuile (2.5D)
+			if rect.size == Vector2i.ONE:
+				var covered := plant_covering(rect.position, ["tree"])
+				if covered.x >= 0:
+					w.designate("chop", covered)
 			if hud.view != null:
 				hud.view.desig_layer.queue_redraw()
 			_clear_tool()
