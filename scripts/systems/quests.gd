@@ -86,6 +86,8 @@ func _gen_hospitality() -> void:
 	var count: int = Game.rng_event.randi_range(2, 3)
 	var faction := "tribe" if Game.rng_event.randf() < 0.6 else "merchants"
 	var names: Array = []
+	var created: Array[Visitor] = []
+	var seq_before: int = Game.visitor_seq
 	for i in count:
 		var v := Visitor.new()
 		v.id = Game.visitor_seq
@@ -99,6 +101,12 @@ func _gen_hospitality() -> void:
 		v.hair_style = Game.rng_event.randi_range(0, 2)
 		var edge := Game.edge_spot(Game.rng_event)
 		if edge == Vector2i(-1, -1):
+			# annulation propre : aucun visiteur orphelin (sans quête) ne subsiste
+			v.free()
+			for done in created:
+				Game.visitors.erase(done)
+				done.free()
+			Game.visitor_seq = seq_before
 			return
 		v.pos = Vector2(edge.x + 0.5, edge.y + 0.5)
 		v.spawn_edge = edge
@@ -109,6 +117,7 @@ func _gen_hospitality() -> void:
 		v.despawned.connect(Game._on_visitor_despawned)
 		Game.add_child(v)
 		Game.visitors.append(v)
+		created.append(v)
 		names.append({"vid": v.id, "left": false, "starved": false})
 	var q := {
 		"id": seq, "type": "hospitality", "faction": faction,
@@ -132,6 +141,8 @@ func _gen_refugee() -> void:
 	p.needs = {"food": 65.0, "rest": 70.0, "joy": 60.0}
 	var edge := Game.edge_spot(Game.rng_event)
 	if edge == Vector2i(-1, -1):
+		p.free()   # jamais ajouté à l'arbre : on le libère (pas de fuite)
+		Game.pawn_seq -= 1
 		return
 	p.pos = Vector2(edge.x + 0.5, edge.y + 0.5)
 	# marche vers la colonie puis se soignera au lit (cerveau standard)

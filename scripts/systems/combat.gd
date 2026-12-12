@@ -117,21 +117,22 @@ static func explode(center: Vector2i, radius: float, dmg: float, by = null) -> v
 	var world := Game.world
 	var c := Vector2(center.x + 0.5, center.y + 0.5)
 	Game.spawn_explosion(c * Defs.TILE, radius * Defs.TILE)
-	for p in Game.pawns:
-		if p.dead:
+	# itération sur des copies : une mort retire l'entité de la liste en cours de boucle
+	for p in Game.pawns.duplicate():
+		if not is_instance_valid(p) or p.dead:
 			continue
 		var d: float = p.pos.distance_to(c)
 		if d <= radius:
 			# vague 15 : une explosion est contondante et très pénétrante
 			p.take_damage(dmg * (1.0 - d / radius * 0.6), by, "", "blunt", 0.5)
-	for r in Game.raiders:
-		if r.dead or r.surrendered or r == by:
+	for r in Game.raiders.duplicate():
+		if not is_instance_valid(r) or r.dead or r.surrendered or r == by:
 			continue
 		var d: float = r.pos.distance_to(c)
 		if d <= radius:
 			r.take_damage(dmg * (1.0 - d / radius * 0.6), by)
-	for a in Game.animals:
-		if a.dead:
+	for a in Game.animals.duplicate():
+		if not is_instance_valid(a) or a.dead:
 			continue
 		var d: float = a.pos.distance_to(c)
 		if d <= radius:

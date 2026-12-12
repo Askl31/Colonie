@@ -606,8 +606,17 @@ static func load_game(path := PATH) -> bool:
 	Game.raid_changed.emit()
 	return true
 
+## Récupération après un plantage en pleine écriture atomique : si la cible
+## manque mais que `<chemin>.bak` existe, on le renomme en place de la cible.
+static func _recover_bak(path: String) -> void:
+	if FileAccess.file_exists(path) or not FileAccess.file_exists(path + ".bak"):
+		return
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(path + ".bak"),
+			ProjectSettings.globalize_path(path))
+
 ## Lit le fichier entier ; null si absent, vide, tronqué ou illisible.
 static func _read_file(path: String):
+	_recover_bak(path)
 	if not FileAccess.file_exists(path):
 		return null
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -657,6 +666,7 @@ static func _validate(data: Dictionary) -> bool:
 	return true
 
 static func _read_meta(path: String, is_quick: bool) -> Dictionary:
+	_recover_bak(path)
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return {}
@@ -678,27 +688,36 @@ static func _read_meta(path: String, is_quick: bool) -> Dictionary:
 
 ## Métadonnées de la sauvegarde rapide ({} si aucune) — écran de démarrage.
 static func quick_meta() -> Dictionary:
+	_recover_bak(PATH)
 	if not FileAccess.file_exists(PATH):
 		return {}
 	return _read_meta(PATH, true)
 
 static func list_saves() -> Array:
 	var out := []
+	_recover_bak(PATH)
 	if FileAccess.file_exists(PATH):
 		var m := _read_meta(PATH, true)
 		if not m.is_empty():
 			out.append(m)
 	var dir := DirAccess.open(SAVES_DIR)
 	if dir != null:
+		# on collecte d'abord les noms de base (un .bak orphelin compte comme sa
+		# sauvegarde : _read_meta le restaure ; lister modifierait le dossier)
+		var names: Array[String] = []
 		dir.list_dir_begin()
 		var fname := dir.get_next()
 		while not fname.is_empty():
-			if not dir.current_is_dir() and fname.ends_with(".save"):
-				var m := _read_meta("%s/%s" % [SAVES_DIR, fname], false)
-				if not m.is_empty():
-					out.append(m)
+			if not dir.current_is_dir():
+				var base := fname.trim_suffix(".bak")
+				if base.ends_with(".save") and not names.has(base):
+					names.append(base)
 			fname = dir.get_next()
 		dir.list_dir_end()
+		for n in names:
+			var m := _read_meta("%s/%s" % [SAVES_DIR, n], false)
+			if not m.is_empty():
+				out.append(m)
 	out.sort_custom(func(a, b): return a.unix > b.unix)
 	return out
 

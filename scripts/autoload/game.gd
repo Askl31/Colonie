@@ -15,6 +15,7 @@ signal lesson_unlocked(lesson)
 
 const SPEED_MULT := [0.0, 1.0, 3.0, 6.0]
 const PAWN_COUNT := 4
+const RETRY_DELAY_TICKS := floori(float(Defs.TICKS_PER_DAY) / 6.0)   # nouvel essai d'un raid/caravane raté : ~4 h de jeu
 const STATS_SAMPLE_TICKS := floori(float(Defs.TICKS_PER_DAY) / 4.0)   # courbe stats : un point toutes les 6 h
 
 var world: GWorld = null
@@ -93,8 +94,11 @@ func new_game(seed_val := -1, biome_id := "", scenario_id := "", storyteller_id 
 	rng_event.seed = seed_val + 2
 	scenario = scenario_id if Defs.SCENARIOS.has(scenario_id) else "crashlanded"
 	storyteller = storyteller_id if Defs.STORYTELLERS.has(storyteller_id) else "equilibre"
-	if not biome_id.is_empty() and Defs.BIOMES.has(biome_id):
-		biome = biome_id
+	# biome demandé, sinon défaut (pas celui de la partie précédente)
+	biome = biome_id if (not biome_id.is_empty() and Defs.BIOMES.has(biome_id)) else Defs.BIOME_TEMPERATE
+	# compteurs d'identifiants remis à zéro : même graine => mêmes ids/RNG d'animaux
+	pawn_seq = 1
+	animal_seq = 1
 	for p in pawns:
 		p.queue_free()
 	for a in animals:
@@ -343,23 +347,25 @@ func sim_tick() -> void:
 				infestation.spawn_infestation()
 			elif roll < 0.0011:
 				start_mech_ship()
-	for p in pawns:
-		if not p.dead:
+	# itération sur des copies : die()/_despawn() retirent l'entité de la liste
+	# pendant la boucle (sinon la suivante sauterait son tick)
+	for p in pawns.duplicate():
+		if is_instance_valid(p) and not p.dead:
 			p.tick()
-	for a in animals:
-		if not a.dead:
+	for a in animals.duplicate():
+		if is_instance_valid(a) and not a.dead:
 			a.tick()
-	for r in raiders:
-		if not r.dead:
+	for r in raiders.duplicate():
+		if is_instance_valid(r) and not r.dead:
 			r.tick()
-	for al in allies:
-		if not al.dead:
+	for al in allies.duplicate():
+		if is_instance_valid(al) and not al.dead:
 			al.tick()
-	for c in caravans:
-		if not c.dead:
+	for c in caravans.duplicate():
+		if is_instance_valid(c) and not c.dead:
 			c.tick()
-	for v in visitors:
-		if not v.dead:
+	for v in visitors.duplicate():
+		if is_instance_valid(v) and not v.dead:
 			v.tick()
 	if tick >= next_raid_tick:
 		start_raid()
@@ -629,7 +635,6 @@ func start_raid(force_size := -1, raid_type := "") -> void:
 		else:
 			var pool := ["melee", "snipers", "sappers", "siege", "drop_pods"]
 			rtype = pool[rng_event.randi() % pool.size()]
-	raid_count += 1
 	# point d'entrée : près du camp si pods de largage, sinon un bord franchissable
 	var edge := Vector2i(-1, -1)
 	if rtype == "drop_pods":
@@ -657,7 +662,11 @@ func start_raid(force_size := -1, raid_type := "") -> void:
 				edge = v
 				break
 	if edge == Vector2i(-1, -1):
+		# aucun bord franchissable : on ne compte pas le raid et on retente
+		# dans quelques heures de jeu (sinon sim_tick le rappelle à chaque tick)
+		next_raid_tick = tick + RETRY_DELAY_TICKS
 		return
+	raid_count += 1
 	if rtype == "drop_pods":
 		spawn_explosion(Vector2(edge.x + 0.5, edge.y + 0.5) * Defs.TILE, 26.0)
 	# faction des attaquants : la première hostile (pirates par défaut)
@@ -875,6 +884,7 @@ func spawn_caravan() -> void:
 	var faction := "merchants" if rng.randf() < 0.5 else "tribe"
 	var edge := edge_spot(rng)
 	if edge == Vector2i(-1, -1):
+		next_caravan_tick = tick + RETRY_DELAY_TICKS   # nouvel essai plus tard
 		return
 	var c := Caravan.new()
 	c.id = caravan_seq

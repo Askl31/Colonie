@@ -318,6 +318,7 @@ func _belt_emergency(by) -> void:
 			if landed:
 				break
 		if landed:
+			cancel_job()  # le job (et ses réservations) n'a plus de sens après le bond
 			belt.cd_until = Game.tick + int(ad.get("jump_cd", 3600))
 			belt.hp = maxf(0.0, float(belt.get("hp", 0.0)) - 15.0)
 			if belt.hp <= 0.0:
@@ -695,7 +696,9 @@ func take_damage(dmg: float, by, part := "", dmg_type := "cut", ap := 0.0) -> vo
 			flee_hp = 45.0
 		if hp < flee_hp and by != null and not by.dead:
 			_start_flee(by)
-		elif by is Raider and not by.dead:
+		elif by is Raider and not by.dead and not drafted:
+			# mobilisé : on garde l'ordre du joueur, le tir auto sur place
+			# (_draft_auto_engage) s'occupe de riposter sans poursuite
 			_engage(by)
 
 func _engage(foe) -> void:
@@ -2482,12 +2485,9 @@ func _tend_arrive() -> void:
 	match job.get("mode", ""):
 		"fetch":
 			Game.world.unreserve(_rkey(job.get("src", tile())))
-			_pickup_items(job.get("src", tile()), Defs.MED, 1)
-			var have: int = carrying.get("n", 0) if carrying.get("id", "") == Defs.MED else 0
-			if have < 1:
-				job["mode"] = "go_patient"
-			else:
-				job["mode"] = "go_patient"
+			# ramasse le médicament réellement choisi par _doctor (MED2, bandage, herbale)
+			_pickup_items(job.get("src", tile()), str(job.get("med", Defs.MED)), 1)
+			job["mode"] = "go_patient"
 			if not _start_path_to(patient.tile(), true):
 				cancel_job()
 				return

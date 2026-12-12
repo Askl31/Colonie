@@ -45,7 +45,15 @@ func _ready() -> void:
 		p.drafted = true
 	var target_p: Pawn = Game.pawns[0]
 	target_p.pos = Vector2(start.x + 0.5, start.y + 0.5)
-	var hp0 := target_p.hp
+	# le tireur re-cible le colon le plus proche : on mesure les dégâts sur
+	# toute la colonie et on s'arrête au premier impact (les colons mobilisés
+	# tiennent leur poste au lieu de charger, ils ne doivent pas tous mourir ici)
+	var colony_hp := func() -> float:
+		var s := 0.0
+		for p: Pawn in Game.pawns:
+			s += p.hp
+		return s
+	var hp0: float = colony_hp.call()
 	Game.start_raid(2, "snipers")
 	var sniper: Raider = Game.raiders[0]
 	check(not sniper.weapon.is_empty(), "tireur équipé d'une arme à distance (%s)" % sniper.weapon)
@@ -54,11 +62,12 @@ func _ready() -> void:
 	sniper.shoot_cd = 1
 	sniper.target = target_p
 	for i in 25:
-		if target_p.hp < hp0:
+		if colony_hp.call() < hp0:
 			break
 		sniper.shoot_cd = 1
 		Game.sim_tick_for(30)
-	check(target_p.hp < hp0, "tireur d'élite inflige des dégâts à distance (%.1f → %.1f)" % [hp0, target_p.hp])
+	var hp1: float = colony_hp.call()
+	check(hp1 < hp0, "tireur d'élite inflige des dégâts à distance (%.1f → %.1f)" % [hp0, hp1])
 	for r: Raider in Game.raiders.duplicate():
 		r.die(false)
 

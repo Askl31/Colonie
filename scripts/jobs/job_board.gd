@@ -125,6 +125,8 @@ func mark_unreachable(_pawn: Pawn, j: Dictionary) -> void:
 		var t: Vector2i = j.get("target", j.get("source", j.get("stand", Vector2i(-1, -1))))
 		if t.x >= 0:
 			key = _rkey(t)
+			if kind == "clean":
+				key = "clean_%d" % world.idx_of(t)  # clé de réservation du nettoyage
 	if key.is_empty():
 		return
 	var cur = world.reservations.get(key)
@@ -590,25 +592,31 @@ func _clean(pawn: Pawn) -> Dictionary:
 		return {}
 	_clean_scan_cd = Game.tick
 	var pt := pawn.tile()
-	var best := Vector2i(-1, -1)
-	var best_d := 70.0 * 70.0
+	var cands: Array = []
 	for idx in world.filth:
 		var v := world.xy(idx)
 		if not _zone_ok(pawn, v):
 			continue
-		var d := float(v.distance_squared_to(pt))
-		if d < best_d:
-			best_d = d
-			best = v
-	if best == Vector2i(-1, -1):
-		return {}
-	var stand := _stand_near(pawn, best)
-	if stand == Vector2i(-1, -1):
-		return {}
-	if not world.reserve("clean_%d" % world.idx_of(best), pawn.id):
-		return {}
-	return {"kind": "clean", "stand": stand, "target": best,
-			"work_left": float(world.filth_at(best).get("amt", 15.0))}
+		if float(v.distance_squared_to(pt)) < 70.0 * 70.0:
+			cands.append(v)
+	# on essaie les 8 plus proches : réservées/bloquées ignorées, sans stand → bloquées
+	var tried := 0
+	for best: Vector2i in _sorted_candidates(pawn, cands):
+		if tried >= 8:
+			break
+		var key := "clean_%d" % world.idx_of(best)
+		if world.reserved(key):
+			continue
+		tried += 1
+		var stand := _stand_near(pawn, best)
+		if stand == Vector2i(-1, -1):
+			world.reservations[key] = -(Game.tick + 1800)
+			continue
+		if not world.reserve(key, pawn.id):
+			continue
+		return {"kind": "clean", "stand": stand, "target": best,
+				"work_left": float(world.filth_at(best).get("amt", 15.0))}
+	return {}
 
 ## ---------------------------------------------------------------- agriculture
 
@@ -854,14 +862,16 @@ func _doctor(pawn: Pawn) -> Dictionary:
 		return {}
 	# médicament à portée ? (le meilleur d'abord : propre, bandage, herbale)
 	var med: Dictionary = {}
+	var med_item := ""
 	for med_id in [Defs.MED2, Defs.BANDAGE, Defs.MED]:
 		med = nearest_stack(pawn, med_id, 1)
 		if not med.is_empty() and pawn.tile().distance_to(med.target) <= 30.0:
+			med_item = med_id
 			break
 		med = {}
 	if not med.is_empty() and pawn.tile().distance_to(med.target) <= 30.0 \
 			and world.reserve(_rkey(med.target), pawn.id):
-		return {"kind": "tend", "mode": "fetch", "stand": med.stand, "src": med.target,
+		return {"kind": "tend", "mode": "fetch", "stand": med.stand, "src": med.target, "med": med_item,
 				"patient": best, "work_left": 500.0}
 	return {"kind": "tend", "mode": "direct", "stand": pawn.tile(),
 			"patient": best, "work_left": 500.0}
