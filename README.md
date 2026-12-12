@@ -389,6 +389,9 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_qol.t
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_caravan2.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_audit_fixes.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_save_roundtrip.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_minor_ai.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_minor_systems.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/bench_sim.tscn
 ```
 
 - `test_gameplay.tscn` : ~9 jours in-game — stock, construction, agriculture, récolte,
@@ -489,15 +492,21 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_save_
   répit de soin 12 h, faim sans nourriture, sommeil au lit, mobilisation qui
   interrompt, défense collective et reddition, piège EMP, objet porté
   sauvegardé, sélection purgée, `list_saves`, caches thermiques.
+- `test_minor_ai.tscn` / `test_minor_systems.tscn` : non-régression des bugs
+  mineurs (nettoyage, mobilisé qui tient son poste, jump pack, médicament
+  réservé ; raids sans entrée, déterminisme de `new_game`, suppressions
+  pendant le tick, quêtes orphelines, récupération du `.bak`).
+- `bench_sim.tscn` : banc de performance (ms/tick) avec empreinte déterministe
+  de l'état final, pour vérifier qu'une optimisation ne change rien.
 - `test_save_roundtrip.tscn` : aller-retour save → load → save identique,
   fichiers tronqués/vides/invalides refusés sans toucher la partie en cours,
   écriture atomique (échec d'écriture sans perte de l'ancienne sauvegarde).
 
-## Architecture (GDScript, ~25 000 lignes)
+## Architecture (GDScript, ~26 000 lignes)
 
 ```
 scripts/
-  autoload/   defs.gd (définitions : traits, backstories, crises, pensées, recettes, recherche, factions) · game.gd (boucle de simulation, ticks, raids, draft, prisonniers, incendies, commerce, argent)
+  autoload/   defs.gd (définitions : traits, backstories, crises, pensées, recettes, recherche, factions) · game.gd (état de partie, boucle de simulation, signaux, historique ; délègue aux sous-systèmes ci-dessous)
   world/      world.gd (état de la carte, sols/saleté/salles, filons profonds, geysers, ponts, incendies) · room.gd (salle : rôle + stats) · worldgen.gd (génération) · pathfinding.gd (A*)
   things/     plant.gd · building.gd (bills) · item_stack.gd (piles qualité/péremption)
   entities/   pawn.gd (colons : cerveau, personnalité, planning, crises mentales, armes, fabrication) · health.gd (corps par membre) · hediff.gd (blessures/maladies)
@@ -508,10 +517,13 @@ scripts/
               weather.gd (météo saisonnière, foudre, pluie) · world_map.gd (sites, caravanes du joueur, avant-postes, provisions, animaux de bât, embuscades, routes & landmarks)
               power.gd (réseau électrique : composantes, batteries, blackout, tourelles, court-circuit, turbine géothermique, moulin à eau)
               defense.gd (vague 13 : pièges IED, mortier/obusiers, éteigneur à mousse, console de comms, fumée)
+              game_system.gd (contrat commun reset/tick) · climate.gd (températures, caches chaleur, maladies) · trade.gd (argent, caravanes, orbital)
+              raid_director.gd (menace, raids, mécanoïdes, alliés) · squad.gd (mobilisation, prisonniers, bioniques) · ecology.gd (faune, plantes, feux, forage)
+              selection.gd (sélection et escouade)
   jobs/       job_board.gd (recherche de tâches par métier : capture, nourrissage, armes, loisir, recherche, fabrication, ravitaillement élec, forage profond, filtrage des piles interdites)
   render/     texture_gen.gd (textures HD procédurales) · world_view.gd (shaders terrain/eau, vent, braises, lumières, aperçu élec) · camera_rig.gd
-  ui/         hud.gd (interface complète, barre draft, inventaire, Planning, Recherche/Factions/Quêtes, commerce, bills, allow/forbid) · system_menu.gd (menu Sauvegardes/Commandes/Aide/Options) · world_map_panel.gd (carte du monde plein écran)
-  util/       save_load.gd (v18, migrations v2→v17, emplacements nommés)
+  ui/         hud.gd (coordinateur : état partagé, menus, signaux) + hud/ (style, barres, overlay, architecte, panneaux Travail/Planning/Animaux/Tenues/Recherche/Factions/Quêtes/Historique/Stats, commerce, inspecteurs, outils) · system_menu.gd (menu Sauvegardes/Commandes/Aide/Options) · world_map_panel.gd (carte du monde plein écran)
+  util/       save_load.gd (v19, migrations v2→v18, emplacements nommés, écriture atomique, chargement validé)
   main.gd     (point d'entrée : entrées joueur, raccourcis, ordres de mobilisation, cycle jour/nuit)
 ```
 
@@ -530,13 +542,15 @@ meubles minifiables, étagères, salle d'hôpital (lit médical + moniteur),
 ventilation et caravane avancée (provisions, embuscades, animaux de bât,
 campement, routes & landmarks).
 
-### Audit, correctifs et sauvegarde sûre (sessions 23–24)
+### Audit, correctifs, performance et architecture (sessions 23–25)
 
 Un audit complet du code a corrigé une vingtaine de bugs (IA, combat,
 sauvegarde, interface). La sauvegarde est désormais atomique et le chargement
 transactionnel, couverts par `test_save_roundtrip` ; les correctifs sont
-protégés par `test_audit_fixes`. La dette restante (bugs de jeu mineurs,
-performance, découpage de `hud.gd`/`game.gd`) est listée dans
+protégés par `test_audit_fixes`. La session 25 a corrigé les bugs de jeu
+mineurs (`test_minor_ai`, `test_minor_systems`), indexé les bâtiments par
+catégorie, allégé le rendu et découpé `hud.gd` et `game.gd` en modules
+(`scripts/ui/hud/`, sous-systèmes `GameSystem`). Ce qui reste est listé dans
 [SUIVI.md](SUIVI.md#dette-technique-connue-issue-de-laudit-session-23).
 
 ### Au-delà

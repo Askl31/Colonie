@@ -30,14 +30,16 @@
 Sessions **hors plan d'origine** (ne comptent pas dans les vagues) : 5 — refonte
 graphique & HUD HD, 6 — menu système & polish HUD. Détails dans [SUIVI.md](SUIVI.md).
 
-État de référence : 44 tests automatisés au vert (`smoke` + 43 `tests/test_*.tscn`, dont `test_audit_fixes` et `test_save_roundtrip`) + `analyze` / `analyze_hud` / `analyze_v16`, save **v19**.
+État de référence : 46 tests automatisés au vert (`smoke` + 45 `tests/test_*.tscn`, dont `test_audit_fixes`, `test_save_roundtrip`, `test_minor_ai`, `test_minor_systems`) + banc `bench_sim` + `analyze` / `analyze_hud` / `analyze_v16`, save **v19**.
 Global SUIVI = **100 %** des vagues 0–16 (hors DLC).
 
 Sessions **de maintenance** après la vague 16 : 23 — audit complet et
 correctifs (IA, combat, sauvegarde, interface) ; 24 — sauvegarde sûre
-(écriture atomique, chargement transactionnel) et tests de non-régression.
-La suite (bugs de jeu mineurs, performance, découpage de `hud.gd`/`game.gd`)
-est listée dans la dette technique de [SUIVI.md](SUIVI.md).
+(écriture atomique, chargement transactionnel) et tests de non-régression ;
+25 — bugs de jeu mineurs, index des bâtiments par catégorie, rendu à la
+demande, découpage de `hud.gd` (modules `scripts/ui/hud/`) et de `game.gd`
+(sous-systèmes `GameSystem`). Les points restants sont listés dans la dette
+technique de [SUIVI.md](SUIVI.md).
 
 > **Vague 15 ✅ terminée** : armure fine, allow/forbid, QoL bâtiments et
 > caravane avancée sont livrés en save v18 avec leurs trois tests dédiés
