@@ -387,6 +387,8 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_wave1
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_armor.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_qol.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_caravan2.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_audit_fixes.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_save_roundtrip.tscn
 ```
 
 - `test_gameplay.tscn` : ~9 jours in-game — stock, construction, agriculture, récolte,
@@ -483,6 +485,13 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_carav
 - `test_caravan2.tscn` : routes & landmarks, provisions (déduction, consommation
   journalière), embuscades (victoire/blessés), campement du 3ᵉ jour, cheval de
   bât (portage, lenteur, retour), deux caravanes simultanées, save v18.
+- `test_audit_fixes.tscn` : non-régression des correctifs de la session 23 —
+  répit de soin 12 h, faim sans nourriture, sommeil au lit, mobilisation qui
+  interrompt, défense collective et reddition, piège EMP, objet porté
+  sauvegardé, sélection purgée, `list_saves`, caches thermiques.
+- `test_save_roundtrip.tscn` : aller-retour save → load → save identique,
+  fichiers tronqués/vides/invalides refusés sans toucher la partie en cours,
+  écriture atomique (échec d'écriture sans perte de l'ancienne sauvegarde).
 
 ## Architecture (GDScript, ~25 000 lignes)
 

@@ -47,9 +47,6 @@ static func save_game(path := PATH, label := "") -> bool:
 		return false
 	var dir_abs := ProjectSettings.globalize_path(path.get_base_dir())
 	DirAccess.make_dir_recursive_absolute(dir_abs)
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		return false
 	var w := Game.world
 	var plants := []
 	for idx in w.plants:
@@ -188,8 +185,8 @@ static func save_game(path := PATH, label := "") -> bool:
 		"history": Game.history.duplicate(true),
 		"stats_history": Game.stats_history.duplicate(true),
 		"outfits": Game.outfits.duplicate(true),
-		"default_speed": Game.default_speed,
-		"audio_volume": Game.audio_volume,
+		# NB : vitesse par défaut et volume sont des options globales
+		# (GameOptions, user://options.cfg), plus écrits dans les sauvegardes.
 		# --- vague 13 : défense active
 		"smoke_zones": Game.smoke_zones.duplicate(true),
 		"pending_shells": Game.pending_shells.duplicate(true),
@@ -204,7 +201,40 @@ static func save_game(path := PATH, label := "") -> bool:
 		# --- vague 16 : tutoriel guidé
 		"tutorial": (Game.tutorial.serialize() if Game.tutorial != null else {}),
 	}
+	return _write_atomic(path, data)
+
+## Écriture atomique : données dans `<chemin>.tmp`, puis remplacement du fichier
+## cible. L'ancienne sauvegarde n'est jamais détruite tant que la nouvelle n'est
+## pas en place (sous Windows, le rename vers un fichier existant échoue : on
+## met l'ancien de côté en `.bak`, restauré si la bascule échoue).
+static func _write_atomic(path: String, data: Dictionary) -> bool:
+	var tmp := path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return false
 	f.store_var(data)
+	var err := f.get_error()
+	f.close()
+	var abs_tmp := ProjectSettings.globalize_path(tmp)
+	if err != OK:
+		DirAccess.remove_absolute(abs_tmp)
+		return false
+	var abs_path := ProjectSettings.globalize_path(path)
+	var abs_bak := abs_path + ".bak"
+	var had_old := FileAccess.file_exists(path)
+	if had_old:
+		if FileAccess.file_exists(path + ".bak"):
+			DirAccess.remove_absolute(abs_bak)
+		if DirAccess.rename_absolute(abs_path, abs_bak) != OK:
+			DirAccess.remove_absolute(abs_tmp)
+			return false
+	if DirAccess.rename_absolute(abs_tmp, abs_path) != OK:
+		if had_old:
+			DirAccess.rename_absolute(abs_bak, abs_path)   # restaure l'ancienne
+		DirAccess.remove_absolute(abs_tmp)
+		return false
+	if had_old:
+		DirAccess.remove_absolute(abs_bak)
 	return true
 
 # ---------------------------------------------------------------- colons (partagé avec la carte du monde)
@@ -227,6 +257,8 @@ static func pawn_data(p: Pawn) -> Dictionary:
 		"addictions": p.addictions.duplicate(),
 		"tolerance": p.tolerance.duplicate(),
 		"drug_policy": p.drug_policy.duplicate(),
+		# crise mentale en cours (reprise cohérente au chargement)
+		"break_id": p.break_id, "break_until": p.break_until,
 	}
 
 ## Reconstruit un colon depuis ses données (chargement, retour de caravane).
@@ -293,21 +325,25 @@ static func restore_pawn(pd: Dictionary, ver := VERSION) -> Pawn:
 	var pol = pd.get("drug_policy", {})
 	if pol is Dictionary and not pol.is_empty():
 		p.drug_policy.assign(pol)
+	# crise mentale : id absent/inconnu → pas de crise ; sinon l'état ST_BREAK est
+	# ré-imposé (cible et délais de la crise sont recalculés par Pawn)
+	var brk := str(pd.get("break_id", ""))
+	if not brk.is_empty() and Defs.MENTAL_BREAKS.has(brk):
+		p.break_id = brk
+		p.break_until = int(pd.get("break_until", Game.tick))
+		p.state = Pawn.ST_BREAK
 	p._refresh_trait_cache()
 	p.pawn_died.connect(Game._on_pawn_died)
 	Game.add_child(p)
 	return p
 
 static func load_game(path := PATH) -> bool:
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		return false
-	var data = f.get_var()
-	if not (data is Dictionary):
+	# 1) lecture + validation complètes AVANT de toucher à la partie en cours
+	var data = _read_file(path)
+	if not (data is Dictionary) or not _validate(data):
 		return false
 	var ver: int = data.get("version", 0)
-	if ver < 2 or ver > VERSION:
-		return false
+	# 2) la partie en cours n'est purgée qu'une fois le fichier jugé sain
 	# purger l'existant
 	for p in Game.pawns:
 		p.queue_free()
@@ -334,7 +370,8 @@ static func load_game(path := PATH) -> bool:
 	var w := GWorld.new()
 	w.setup()
 	Game.world = w
-	w.next_id = data["next_id"]
+	var saved_next_id: int = int(data["next_id"])
+	w.next_id = 1   # les plantes/bâtiments restaurés reprennent des ids depuis 2 (leurs ids ne sont pas sauvegardés)
 	w.cam_start = data["cam_start"]
 	w.terrain = data["terrain"]
 	# sols, saleté, rôles de salle (v14 ; absents avant → sols nus)
@@ -407,6 +444,8 @@ static func load_game(path := PATH) -> bool:
 				s.rot = ItemStack.fresh_rot(s.id)
 				stacks.append(s)
 		w.items[e[0]] = stacks
+	# compteur d'ids : jamais en dessous de la valeur sauvegardée (stable d'un aller-retour à l'autre)
+	w.next_id = maxi(saved_next_id, w.next_id)
 	w.stock_zones.assign(data["stock_zones"])
 	w.grow_zones.assign(data["grow_zones"])
 	w.pen_zones.assign(data.get("pen_zones", []))
@@ -458,8 +497,7 @@ static func load_game(path := PATH) -> bool:
 	Game.history.assign(data.get("history", []))
 	Game.stats_history.assign(data.get("stats_history", []))
 	Game.outfits = data.get("outfits", Defs.OUTFITS.duplicate(true)).duplicate(true)
-	Game.default_speed = clampi(int(data.get("default_speed", 1)), 1, 3)
-	Game.set_audio_volume(float(data.get("audio_volume", 80.0)))
+	# vitesse par défaut et volume : options globales, non restaurés ici
 	# défense active (v16 ; absente avant → aucun nuage, obus ni appel en attente)
 	Game.smoke_zones.assign(data.get("smoke_zones", []))
 	Game.pending_shells.assign(data.get("pending_shells", []))
@@ -515,6 +553,8 @@ static func load_game(path := PATH) -> bool:
 		r.hp = rd["hp"]
 		r.facing = rd.get("facing", 1)
 		r.shirt = rd.get("shirt", Color(0.4, 0.15, 0.12))
+		r.skin = rd.get("skin", r.skin)
+		r.hair = rd.get("hair", r.hair)
 		r.hair_style = rd.get("hair_style", 0)
 		# v4 : captivité (v3 : pillard simple)
 		r.surrendered = rd.get("surrendered", false)
@@ -564,6 +604,56 @@ static func load_game(path := PATH) -> bool:
 	Game.selection_changed.emit()
 	Game.stats_changed.emit()
 	Game.raid_changed.emit()
+	return true
+
+## Lit le fichier entier ; null si absent, vide, tronqué ou illisible.
+static func _read_file(path: String):
+	if not FileAccess.file_exists(path):
+		return null
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or f.get_length() <= 0:
+		return null
+	var data = f.get_var()
+	var err := f.get_error()
+	if err != OK and err != ERR_FILE_EOF:
+		return null
+	return data
+
+## Contrôle les clés indispensables que load_game lit sans valeur par défaut.
+static func _validate(data: Dictionary) -> bool:
+	var ver: int = int(data.get("version", 0))
+	if ver < 2 or ver > VERSION:
+		return false
+	for k in ["next_id", "cam_start", "tick", "pawn_seq", "animal_seq"]:
+		if not data.has(k):
+			return false
+	for k in ["plants", "buildings", "items", "pawns", "animals", "stock_zones", "grow_zones"]:
+		if not (data.get(k) is Array):
+			return false
+	if not (data.get("designations") is Dictionary):
+		return false
+	var terr = data.get("terrain")
+	if not (terr is PackedInt32Array or terr is Array) or terr.size() != Defs.MAP_W * Defs.MAP_H:
+		return false
+	for pd in data["pawns"]:
+		if not (pd is Dictionary):
+			return false
+		for k in ["id", "name", "pos", "facing", "shirt", "skin", "hair", "speed",
+				"needs", "skills", "priorities", "thoughts"]:
+			if not pd.has(k):
+				return false
+	for ad in data["animals"]:
+		if not (ad is Dictionary):
+			return false
+		for k in ["id", "def_id", "pos", "hp"]:
+			if not ad.has(k):
+				return false
+	for rd in data.get("raiders", []):
+		if not (rd is Dictionary):
+			return false
+		for k in ["id", "pos", "hp"]:
+			if not rd.has(k):
+				return false
 	return true
 
 static func _read_meta(path: String, is_quick: bool) -> Dictionary:
