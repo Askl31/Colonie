@@ -1,0 +1,254 @@
+class_name HudOverlay
+extends RefCounted
+## Toast, indice d'outil, lecture survol, panneau temps/vitesse.
+## Module du HUD : le code est déplacé tel quel depuis hud.gd ; l'état partagé reste dans
+## le HUD (référence `hud`), qui garde des méthodes de délégation pour l'API publique.
+
+var hud: HUD
+
+
+func _init(h: HUD) -> void:
+	hud = h
+
+
+func _build_toast() -> void:
+	hud.toast_panel = PanelContainer.new()
+	hud.toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.toast_panel.add_theme_stylebox_override("panel",
+			HUD.style_panel(Color(0.11, 0.115, 0.13, 0.94), HUD.C_GOLD, 6, 8))
+	hud._anchored(hud.toast_panel, 0.5, 0.0, 0.5, 0.0, -240, 8, 240, 42)
+	hud.toast_label = hud._label("", 14, Color(1.0, 0.92, 0.62))
+	hud.toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud.toast_panel.add_child(hud.toast_label)
+	hud.toast_panel.visible = false
+	hud.ui_root.add_child(hud.toast_panel)
+
+func _build_tool_hint() -> void:
+	hud.hint_panel = PanelContainer.new()
+	hud.hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.hint_panel.add_theme_stylebox_override("panel",
+			HUD.style_panel(Color(0.09, 0.10, 0.115, 0.92), HUD.C_BORDER, 4, 5))
+	hud._anchored(hud.hint_panel, 0.5, 1.0, 0.5, 1.0, -300, -84, 300, -58)
+	hud.tool_hint = hud._label("", 12, Color(0.96, 0.86, 0.48))
+	hud.tool_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud.tool_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	hud.hint_panel.add_child(hud.tool_hint)
+	hud.hint_panel.visible = false
+	hud.ui_root.add_child(hud.hint_panel)
+
+func _refresh_tool_hint() -> void:
+	var panel_blocks_center := (hud.work_panel != null and hud.work_panel.visible) \
+			or (hud.schedule_panel != null and hud.schedule_panel.visible) \
+			or (hud.assign_panel != null and hud.assign_panel.visible) \
+			or (hud.animals_panel != null and hud.animals_panel.visible) \
+			or (hud.restrictions_panel != null and hud.restrictions_panel.visible) \
+			or (hud.research_panel != null and hud.research_panel.visible) \
+			or (hud.faction_panel != null and hud.faction_panel.visible) \
+			or (hud.quest_panel != null and hud.quest_panel.visible) \
+			or (hud.history_panel != null and hud.history_panel.visible) \
+			or (hud.stats_panel != null and hud.stats_panel.visible) \
+			or (hud.trade_panel != null and hud.trade_panel.visible)
+	if hud.tool.is_empty() or panel_blocks_center:
+		hud.hint_panel.visible = false
+		return
+	if hud.architect_panel != null and hud.architect_panel.visible:
+		hud._anchored(hud.hint_panel, 0.0, 1.0, 0.0, 1.0, 628, -84, 1188, -58)
+	else:
+		hud._anchored(hud.hint_panel, 0.5, 1.0, 0.5, 1.0, -300, -84, 300, -58)
+	hud.hint_panel.visible = true
+	match hud.tool.get("kind", ""):
+		"build":
+			var d: Dictionary = Defs.BUILDINGS[hud.tool.def_id]
+			var cost := ""
+			for item_id in d.get("cost", {}):
+				cost += ", %d %s" % [d.cost[item_id], Defs.ITEMS[item_id].name]
+			hud.tool_hint.text = "Construire : %s%s — clic ou glisser (murs) · Clic droit : annuler" % [d.name, cost]
+		"zone_stock":
+			hud.tool_hint.text = "Zone de stock — glisser un rectangle sur la carte · Clic droit : annuler"
+		"zone_grow":
+			hud.tool_hint.text = "Zone de culture — glisser un rectangle sur la carte · Clic droit : annuler"
+		"zone_pen":
+			hud.tool_hint.text = "Enclos à bétail — glisser un rectangle sur la carte · Clic droit : annuler"
+		"zone_restrict":
+			var rp: Pawn = hud.tool.get("pawn", null)
+			hud.tool_hint.text = "Zone autorisée (%s) — glisser un rectangle · Clic droit : annuler" % (rp.pname.split(" ")[0] if rp != null else "?")
+		"zone_erase":
+			hud.tool_hint.text = "Effacer / réduire une zone — glisser un rectangle sur la zone · Clic droit : annuler"
+		"chop":
+			hud.tool_hint.text = "Abattre — glisser sur des arbres · Clic droit : annuler"
+		"mine":
+			hud.tool_hint.text = "Miner — glisser sur la roche · Clic droit : annuler"
+		"harvest":
+			hud.tool_hint.text = "Récolter — glisser sur les buissons et plantes sauvages · Clic droit : annuler"
+		"deconstruct":
+			hud.tool_hint.text = "Démolir — glisser sur des bâtiments · Clic droit : annuler"
+		"hunt":
+			hud.tool_hint.text = "Chasser — clic sur un animal · Clic droit : annuler"
+		"tame":
+			hud.tool_hint.text = "Apprivoiser — clic sur un animal sauvage · Clic droit : annuler"
+		"slaughter":
+			hud.tool_hint.text = "Abattre (bétail) — clic sur un animal apprivoisé · Clic droit : annuler"
+		"loot":
+			hud.tool_hint.text = "Fouiller — clic sur un sarcophage ancien · Clic droit : annuler"
+		"cancel":
+			hud.tool_hint.text = "Annuler les désignations et plans — glisser un rectangle · Clic droit : quitter"
+		"bombard":   # vague 13 : tir indirect du mortier
+			hud.tool_hint.text = "Bombarder — clic sur la zone cible (portée 15–80, sans ligne de vue) · Clic droit : annuler"
+		_:
+			hud.hint_panel.visible = false
+
+func _build_hover_readout() -> void:
+	hud.hover_panel = PanelContainer.new()
+	hud.hover_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.hover_panel.add_theme_stylebox_override("panel", HUD.style_panel(Color(0.08, 0.09, 0.11, 0.90), HUD.C_BORDER, 4, 5))
+	hud.hover_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	hud.hover_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	hud._anchored(hud.hover_panel, 1.0, 1.0, 1.0, 1.0, -10, -84, -10, -58)
+	hud.hover_label = hud._label("", 11, HUD.C_TEXT)
+	hud.hover_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hud.hover_panel.add_child(hud.hover_label)
+	hud.hover_panel.visible = false
+	hud.ui_root.add_child(hud.hover_panel)
+
+func _refresh_hover_readout() -> void:
+	if hud.hover_panel == null or hud.view == null or Game.world == null or hud.is_menu_open():
+		if hud.hover_panel != null:
+			hud.hover_panel.visible = false
+		return
+	var vp := hud.ui_root.get_viewport()
+	if vp == null:
+		return
+	var mp := vp.get_mouse_position()
+	var vs := vp.get_visible_rect().size
+	if mp.y < 80 or mp.y > vs.y - 60:
+		hud.hover_panel.visible = false
+		return
+	var t := hud.view.mouse_tile()
+	var w := Game.world
+	if not w.in_bounds(t):
+		hud.hover_panel.visible = false
+		return
+	var td: Dictionary = Defs.T[w.t_at(t)]
+	var parts: Array[String] = ["%s (%d%%)" % [td.name, roundi(td.fert * 100.0)]]
+	for p: Pawn in Game.pawns:
+		if not p.dead and p.tile() == t:
+			parts.append(p.pname)
+			break
+	for a: Animal in Game.animals:
+		if not a.dead and a.tile() == t:
+			var tag := " (enragé)" if a.manhunter else (" (apprivoisé)" if a.tamed else "")
+			parts.append(a.display_name() + tag)
+			break
+	var b: Building = w.building_at(t)
+	if b != null:
+		parts.append(("Plan : " + b.def().name) if b.blueprint else b.def().name)
+	else:
+		var pl: Plant = w.plant_at(t)
+		if pl != null and pl.def().kind != "grass":
+			parts.append("%s (%d%%)" % [pl.def().name, roundi(pl.growth * 100.0)])
+	var stacks: Array = w.items_at(t)
+	if not stacks.is_empty():
+		parts.append("%d %s" % [stacks[0].n, Defs.ITEMS[stacks[0].id].name])
+	hud.hover_label.text = " · ".join(parts)
+	hud.hover_panel.visible = true
+
+# ---------------------------------------------------------------- temps & contrôles (bas-droite)
+
+func _build_time_panel() -> void:
+	hud.time_panel = PanelContainer.new()
+	hud.time_panel.add_theme_stylebox_override("panel", HUD.style_panel(HUD.C_BG, HUD.C_BORDER, 5, 5))
+	hud.time_panel.size_flags_vertical = Control.SIZE_FILL
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 4)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+
+	hud.day_icon = TextureRect.new()
+	hud.day_icon.texture = TexGen.ui_icon("sun")
+	hud.day_icon.custom_minimum_size = Vector2(18, 18)
+	hud.day_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hud.day_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hud.day_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hb.add_child(hud.day_icon)
+
+	var date_vb := VBoxContainer.new()
+	date_vb.add_theme_constant_override("separation", 0)
+	date_vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	date_vb.custom_minimum_size = Vector2(126, 0)
+	hud.date_label = hud._label("", 11, HUD.C_TEXT)
+	hud.date_label.clip_text = true
+	date_vb.add_child(hud.date_label)
+	hud.weather_label = hud._label("", 10, HUD.C_MUTED)
+	hud.weather_label.clip_text = true
+	date_vb.add_child(hud.weather_label)
+	hb.add_child(date_vb)
+
+	hb.add_child(VSeparator.new())
+
+	var speed_icons := ["pause", "play1", "play2", "play3"]
+	var speed_tips := ["Pause (Espace)", "Vitesse x1 (1)", "Vitesse x2 (2)", "Vitesse x3 (3)"]
+	for i in 4:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.icon = TexGen.ui_icon(speed_icons[i])
+		b.expand_icon = true
+		b.add_theme_constant_override("icon_max_width", 16)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.tooltip_text = speed_tips[i]
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(28, 28)
+		b.set_meta("pad_x", 4)
+		b.set_meta("pad_y", 4)
+		hud._apply_button_styles(b, false)
+		b.pressed.connect(func(): Game.set_speed(i))
+		hud.speed_buttons.append(b)
+		hb.add_child(b)
+
+	hb.add_child(VSeparator.new())
+
+	var b_help := Button.new()
+	b_help.focus_mode = Control.FOCUS_NONE
+	b_help.icon = TexGen.ui_icon("help")
+	b_help.expand_icon = true
+	b_help.add_theme_constant_override("icon_max_width", 16)
+	b_help.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b_help.tooltip_text = "Aide & Commandes (F1 / H)"
+	b_help.custom_minimum_size = Vector2(28, 28)
+	b_help.set_meta("pad_x", 4)
+	b_help.set_meta("pad_y", 4)
+	hud._apply_button_styles(b_help, false)
+	b_help.pressed.connect(func(): hud.open_menu("help"))
+	hb.add_child(b_help)
+
+	var b_menu := Button.new()
+	b_menu.focus_mode = Control.FOCUS_NONE
+	b_menu.text = "Menu"
+	b_menu.icon = TexGen.ui_icon("menu")
+	b_menu.expand_icon = true
+	b_menu.add_theme_constant_override("icon_max_width", 16)
+	b_menu.tooltip_text = "Sauvegardes, Commandes, Aide et Options (Échap)"
+	b_menu.custom_minimum_size = Vector2(64, 28)
+	b_menu.add_theme_font_size_override("font_size", 11)
+	b_menu.add_theme_constant_override("h_separation", 4)
+	b_menu.add_theme_color_override("font_color", HUD.C_TEXT)
+	b_menu.add_theme_color_override("font_hover_color", Color.WHITE)
+	b_menu.add_theme_stylebox_override("normal", HUD.style_button(HUD.C_CARD, HUD.C_BORDER, 6, 4))
+	b_menu.add_theme_stylebox_override("hover", HUD.style_button(HUD.C_CARD_HOVER, HUD.C_GOLD, 6, 4))
+	b_menu.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	b_menu.pressed.connect(func(): hud.open_menu("saves"))
+	hb.add_child(b_menu)
+
+	hud.time_panel.add_child(hb)
+	hud.bottom_bar.add_child(hud.time_panel)
+
+func _refresh_speed() -> void:
+	for i in hud.speed_buttons.size():
+		var active: bool = Game.speed == i
+		hud.speed_buttons[i].button_pressed = active
+		hud._apply_button_styles(hud.speed_buttons[i], active)
+	var h := Game.hour()
+	hud.date_label.text = "J%d, %02dh%02d · %s" % [Game.day(), int(h), int(fmod(h, 1.0) * 60.0), Game.season_name()]
+	var wname := Game.weather_sys.name() if Game.weather_sys != null else "Clair"
+	hud.weather_label.text = "%.0f°C · %s" % [Game.ambient_temp(), wname]
+	hud.time_panel.tooltip_text = "%s\nTempérature extérieure : %.1f°C" % [Game.date_string(), Game.ambient_temp()]
+
+# ---------------------------------------------------------------- onglets du bas
