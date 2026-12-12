@@ -37,8 +37,10 @@ static func trigger_trap(v: Vector2i, _victim = null) -> bool:
 			Combat.explode(v, 2.5, 18.0, null)
 			_ignite_near(v, 2, 6)
 		"emp":
+			# le piège n'est pas un nœud du réseau : on coupe les réseaux dont
+			# un nœud est dans un rayon de 3 tuiles autour de lui
 			if Game.power != null:
-				Game.power.emp_component_at(w.idx_of(v), EMP_DURATION)
+				Game.power.emp_area(v, 3.0, EMP_DURATION)
 			Combat.explode(v, 1.5, 6.0, null)
 		"firefoam":
 			_extinguish_near(v, 3)

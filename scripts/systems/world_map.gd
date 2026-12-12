@@ -189,6 +189,8 @@ func send_caravan(sid: int, members: Array, pack_animals: Array = []) -> bool:
 		capacity += int(Defs.ANIMALS[a.def_id].get("carry", 40))
 		slow += 0.05   # chaque bête de somme ralentit un peu la caravane
 		Game.animals.erase(a)
+		if Game.is_selected(a):
+			Game.deselect()
 		if a.master != null and is_instance_valid(a.master) and not a.master.dead:
 			a.master = null
 		a.queue_free()
@@ -199,6 +201,10 @@ func send_caravan(sid: int, members: Array, pack_animals: Array = []) -> bool:
 		Game.pawns.erase(p)
 		if Game.is_selected(p):
 			Game.deselect()
+		elif Game.selected_pawns.has(p):
+			# membre de la multi-sélection sans être `selected` : retirer sans effacer le reste
+			Game.selected_pawns.erase(p)
+			Game.selection_changed.emit()
 		p.queue_free()
 	# la charge ralentit la route : arrivée décalée au prorata
 	var arrive := Game.tick + int(roundi(days * Defs.TICKS_PER_DAY * (1.0 + slow)))

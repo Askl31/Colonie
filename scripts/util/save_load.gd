@@ -68,6 +68,25 @@ static func save_game(path := PATH, label := "") -> bool:
 		for s: ItemStack in w.items[idx]:
 			ser.append(s.serialize())
 		items.append([idx, ser])
+	# objets portés (retirés du monde) : sérialisés comme posés sous le colon,
+	# sans toucher à l'état vivant (les jobs ne sont pas sauvegardés)
+	for p in Game.pawns:
+		if p.carrying.is_empty() or int(p.carrying.get("n", 0)) <= 0:
+			continue
+		var cs := ItemStack.new()
+		cs.id = p.carrying.get("id", Defs.WOOD)
+		cs.n = int(p.carrying.get("n", 0))
+		cs.quality = int(p.carrying.get("quality", -1))
+		cs.rot = ItemStack.fresh_rot(cs.id)
+		var cidx: int = w.idx_of(p.tile())
+		var merged := false
+		for e in items:
+			if e[0] == cidx:
+				e[1].append(cs.serialize())
+				merged = true
+				break
+		if not merged:
+			items.append([cidx, [cs.serialize()]])
 	var desig := {}
 	for type in w.designations:
 		var arr := []
@@ -309,6 +328,9 @@ static func load_game(path := PATH) -> bool:
 	Game.visitors.clear()
 	Game.allies.clear()
 	Game.selected = null
+	Game.selected_pawns.clear()
+	Game.selection_changed.emit()
+	Game.reset_thermal_caches()
 	var w := GWorld.new()
 	w.setup()
 	Game.world = w
@@ -585,7 +607,7 @@ static func list_saves() -> Array:
 				var m := _read_meta("%s/%s" % [SAVES_DIR, fname], false)
 				if not m.is_empty():
 					out.append(m)
-				fname = dir.get_next()
+			fname = dir.get_next()
 		dir.list_dir_end()
 	out.sort_custom(func(a, b): return a.unix > b.unix)
 	return out

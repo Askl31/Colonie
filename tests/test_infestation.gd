@@ -42,13 +42,21 @@ func _ready() -> void:
 		"les insectes ont pillé la nourriture (%d → %d)" % [meals0, w.total_item(Defs.MEAL)])
 
 	# --- 3. La ruche engendre de nouveaux insectes tant qu'elle survit
-	Game.infestation.spawn_cd = Game.tick + 10
-	Game.sim_tick_for(700)
-	var insects2 := 0
+	# On compte les naissances et non les survivants : les colons mobilisés
+	# abattent désormais les insectes à portée (tir auto, b962cd9).
+	var seen := {}
 	for a: Animal in Game.animals:
-		if not a.dead and a.is_insect():
-			insects2 += 1
-	check(insects2 >= 5, "la ruche engendre des renforts (%d insectes)" % insects2)
+		if a.is_insect():
+			seen[a.get_instance_id()] = true
+	Game.infestation.spawn_cd = Game.tick + 10
+	var births := 0
+	for i in 14:
+		Game.sim_tick_for(50)
+		for a: Animal in Game.animals:
+			if a.is_insect() and not seen.has(a.get_instance_id()):
+				seen[a.get_instance_id()] = true
+				births += 1
+	check(births >= 1, "la ruche engendre des renforts (%d nouveaux insectes)" % births)
 
 	# --- 4. Danger ancien sur sarcophage
 	var sarc_v := start + Vector2i(-5, 0)

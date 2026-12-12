@@ -313,15 +313,41 @@ func is_on(idx: int) -> bool:
 
 ## Coupure EMP (vague 13) : la composante contenant `idx` est hors tension
 ## pendant `ticks` ticks de simulation (les accumulateurs ne sont pas vidés).
-func emp_component_at(idx: int, ticks: int) -> void:
+func emp_component_at(idx: int, ticks: int) -> bool:
+	## Renvoie true si une composante a été coupée.
 	if dirty:
 		recompute()
 	var cid: int = node_comp.get(idx, -1)
 	if cid < 0:
-		return
-	emp_until[cid] = maxi(int(emp_until.get(cid, 0)), Game.tick + ticks)
-	tick()   # applique immédiatement la coupure
+		return false
+	_apply_emp(cid, ticks)
 	Game.log_event("Coupure EMP sur un réseau électrique.", "Colonie")
+	return true
+
+## Coupure EMP de toutes les composantes ayant un nœud à ≤ `radius` tuiles de
+## `center` (piège IED : le piège lui-même n'est pas un nœud du réseau).
+## Renvoie le nombre de composantes coupées.
+func emp_area(center: Vector2i, radius: float, ticks: int) -> int:
+	if dirty:
+		recompute()
+	var hit := {}
+	for idx in node_comp:
+		if Vector2(Game.world.xy(idx)).distance_to(Vector2(center)) <= radius:
+			hit[node_comp[idx]] = true
+	for cid in hit:
+		_apply_emp(cid, ticks)
+	if not hit.is_empty():
+		Game.log_event("Coupure EMP sur un réseau électrique.", "Colonie")
+	return hit.size()
+
+func _apply_emp(cid: int, ticks: int) -> void:
+	## Programme la coupure et l'applique tout de suite aux états alimentés
+	## (sans repasser par tick() : pas de double consommation de combustible).
+	emp_until[cid] = maxi(int(emp_until.get(cid, 0)), Game.tick + ticks)
+	for idx in node_comp:
+		if node_comp[idx] == cid:
+			powered[idx] = false
+	_refresh_refrigerated()
 
 ## Passe tourelle (15 ticks) : les tourelles alimentées avec munitions tirent
 ## sur le pillard le plus proche à portée et en ligne de vue.

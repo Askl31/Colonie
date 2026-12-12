@@ -819,8 +819,8 @@ func _defense(pawn: Pawn) -> Dictionary:
 				best_d = d
 				best = a
 	if best != null and sqrt(best_d) <= 60.0:
-		if world.reserve(best.res_key(), pawn.id):
-			return {"kind": "fight", "foe": best, "work_left": 1.0}
+		# pas de réservation exclusive : plusieurs colons peuvent cibler le même ennemi
+		return {"kind": "fight", "foe": best, "work_left": 1.0}
 	# détruire les ruches d'insectes proches
 	for idx in world.buildings:
 		var b: Building = world.buildings[idx]

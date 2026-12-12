@@ -106,6 +106,7 @@ func new_game(seed_val := -1, biome_id := "", scenario_id := "", storyteller_id 
 	raiders.clear()
 	selected = null
 	selected_pawns.clear()
+	reset_thermal_caches()
 	tick = 0
 	speed = clampi(default_speed, 1, 3)
 	acc = 0.0
@@ -1060,7 +1061,9 @@ func toggle_draft(p: Pawn) -> void:
 	if p == null or p.dead:
 		return
 	p.drafted = not p.drafted
-	if not p.drafted and p.job.get("manual", false):
+	if p.drafted:
+		_interrupt_for_draft(p)
+	elif p.job.get("manual", false):
 		p.cancel_job()
 	draft_changed.emit()
 	stats_changed.emit()
@@ -1080,10 +1083,20 @@ func draft_squad(enable := true) -> void:
 			continue
 		if p.drafted != enable:
 			p.drafted = enable
-			if not p.drafted and p.job.get("manual", false):
+			if p.drafted:
+				_interrupt_for_draft(p)
+			elif p.job.get("manual", false):
 				p.cancel_job()
 	draft_changed.emit()
 	stats_changed.emit()
+
+func _interrupt_for_draft(p: Pawn) -> void:
+	## À la mobilisation : coupe le job en cours (sommeil, loisir, transport…)
+	## pour que le colon soit idle et puisse tirer (_draft_auto_engage). On
+	## laisse tranquilles la crise mentale et le repas en cours.
+	if p.state == Pawn.ST_BREAK or p.state == Pawn.ST_EAT or not p.break_id.is_empty():
+		return
+	p.cancel_job()
 
 func draft_squad_order(tile: Vector2i) -> Pawn:
 	## Donne un ordre de mobilisation (attaque/soin/déplacement en formation) à
@@ -1359,6 +1372,13 @@ func felt_temp(p: Pawn) -> float:
 
 var _vent_cache: Array[int] = []
 var _vent_cache_tick := -1000000
+
+func reset_thermal_caches() -> void:
+	## Invalide les caches ventilation/chaleur (nouvelle partie, chargement).
+	_vent_cache.clear()
+	_vent_cache_tick = -1000000
+	_warm_cache.clear()
+	_warm_cache_tick = -1
 
 func _vent_indices() -> Array[int]:
 	## Bâtiments de ventilation alimentés (cache 300 ticks).

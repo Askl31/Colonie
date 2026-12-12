@@ -79,7 +79,8 @@ var carrying := {}            # {id, n}
 var eat_timer := 0
 var wander_cd := 0
 var idle_since := 0
-var think_cd := 0             # délai avant le prochain scan de tâches
+var eat_retry_cd := 0          # délai avant de retenter l'interruption pour manger
+var think_cd := 0            # délai avant le prochain scan de tâches
 var last_cancel := {}         # debug : dernière annulation {tick, kind, target, stand, reason}
 var last_think := ""          # debug : dernière décision du cerveau
 
@@ -958,10 +959,19 @@ func tick() -> void:
 	# interruption pour besoins vitaux (jamais au milieu d'un repas en cours :
 	# annuler un job eat chaque tick gèlerait le colon sur place)
 	if state != ST_EAT and state != ST_SLEEP:
-		if needs.food < 12.0 and job.get("kind", "") != "eat":
+		# faim : n'interrompre que si de la nourriture est atteignable ; sinon
+		# on continue le travail et on ne rescanne pas avant eat_retry_cd
+		var starving: bool = needs.food < 12.0 and job.get("kind", "") != "eat" \
+				and Game.tick >= eat_retry_cd
+		if starving and Game.jobs.nearest_food(self).is_empty():
+			eat_retry_cd = Game.tick + 120
+			starving = false
+		if starving:
 			if not break_id.is_empty():
 				_end_break()
 			cancel_job()
+			if not _try_start_eat():
+				eat_retry_cd = Game.tick + 120
 		elif needs.rest < 6.0:
 			if not break_id.is_empty():
 				_end_break()
@@ -1093,7 +1103,12 @@ func take_job(j: Dictionary) -> void:
 	idle_since = 0
 	var kind: String = j.get("kind", "")
 	if kind == "sleep":
-		state = ST_MOVE
+		if _start_path_to(j.get("stand", tile())):
+			state = ST_MOVE
+		else:
+			# lit inaccessible : libérer la réservation et dormir sur place
+			_release_reservations()
+			_fall_asleep_ground()
 		return
 	if kind == "fight":
 		_fight_begin()
@@ -2379,8 +2394,11 @@ func _fight_begin() -> void:
 
 func _fight_step() -> void:
 	var foe = job.get("foe", null)
-	if foe == null or foe.dead:
+	if foe == null or not is_instance_valid(foe) or foe.dead:
 		finish_job()
+		return
+	if foe is Raider and (foe.surrendered or foe.prisoner):
+		finish_job()   # reddition : on ne frappe plus un ennemi qui se rend
 		return
 	if foe is Animal:
 		var an := foe as Animal
@@ -2458,7 +2476,7 @@ func _fight_step() -> void:
 func _tend_arrive() -> void:
 	## Arrivée d'une phase du soin d'un patient.
 	var patient: Pawn = job.get("patient", null)
-	if patient == null or patient.dead:
+	if patient == null or not is_instance_valid(patient) or patient.dead:
 		cancel_job()
 		return
 	match job.get("mode", ""):
@@ -2487,7 +2505,7 @@ func _tend_arrive() -> void:
 
 func _tend_work_tick() -> void:
 	var patient: Pawn = job.get("patient", null)
-	if patient == null or patient.dead or Game.tick < patient.tended_until:
+	if patient == null or not is_instance_valid(patient) or patient.dead or Game.tick < patient.tended_until:
 		cancel_job()
 		return
 	job.work_left -= work_speed(Defs.SK_MED)
@@ -2507,7 +2525,7 @@ func _tend_work_tick() -> void:
 			patient.health.tend(h, healed)
 		else:
 			patient.health.heal_most_damaged(healed)
-		patient.tended_until = Game.tick + 720000  # répit de 12 h
+		patient.tended_until = Game.tick + Defs.TICKS_PER_HOUR * 12  # répit de 12 h
 		patient.add_thought("tended", 1.0)
 		Game.spawn_float_text(patient.pos * Defs.TILE + Vector2(0, -22),
 				"+%d" % roundi(healed), Color(0.45, 0.95, 0.5))
