@@ -367,9 +367,9 @@ func _breach(world: GWorld) -> void:
 func _nearest_blocking(world: GWorld) -> Vector2i:
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
-	for idx in world.buildings:
-		var b: Building = world.buildings[idx]
-		if b.blueprint or b.natural or not b.def().blocks:
+	for idx in world.bcat("block"):
+		var b: Building = world.buildings.get(idx)
+		if b == null or b.blueprint or b.natural or not b.def().blocks:
 			continue
 		var v := world.xy(idx)
 		var d: float = v.distance_squared_to(tile())

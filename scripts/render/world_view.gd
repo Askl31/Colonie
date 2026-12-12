@@ -49,6 +49,17 @@ var weather_fx: WeatherFX
 
 var tool := {}                   # outil courant (mis par le HUD)
 var drag_start := Vector2i(-1, -1)
+# Suivi de redessin (perf) : on ne redessine que lorsque quelque chose change
+var _last_periodic_tick := -1       # dernier tick ayant déclenché le redraw périodique
+var _tool_was_drawn := false        # tool_layer contient un dessin à effacer
+var _fx_was_drawn := false          # fx_layer contient un dessin à effacer
+var _lbl_sig: Array = []            # signature des étiquettes (caméra, tick, options…)
+var _lbl_sel: Variant = null
+var _stack_cache: Array = []        # [[idx, total], …] piles à étiqueter
+var _stack_cache_tick := -999999
+var _ovl_cache: Array = []          # idx des bâtiments non naturels (barres PV / chantier)
+var _ovl_cache_tick := -999999
+var _ovl_cache_size := -1
 
 const TERRAIN_SHADER := """
 shader_type canvas_item;
@@ -391,7 +402,9 @@ func _process(d: float) -> void:
 		_sync_tile(idx)
 
 	# Couches & lumières
-	var periodic := Game.tick % 15 == 0
+	var periodic := Game.tick % 15 == 0 and Game.tick != _last_periodic_tick
+	if periodic:
+		_last_periodic_tick = Game.tick
 	if w.zones_dirty or periodic:
 		w.zones_dirty = false
 		zones_layer.queue_redraw()
@@ -440,11 +453,29 @@ func _process(d: float) -> void:
 		else:
 			e.pos += e.vel * d
 			e.vel.x += sin(t_sec * 5.0 + float(i)) * 8.0 * d
-	fx_layer.queue_redraw()
+	# Effets : seulement si des braises existent (+ un dernier passage pour effacer)
+	if not embers.is_empty() or _fx_was_drawn:
+		fx_layer.queue_redraw()
+		_fx_was_drawn = not embers.is_empty()
+	# Outil : seulement si un outil est actif ou un glisser en cours (+ effacement)
 	if tool_layer != null:
-		tool_layer.queue_redraw()
+		var tool_on := not tool.is_empty() or drag_start != Vector2i(-1, -1)
+		if tool_on or _tool_was_drawn:
+			tool_layer.queue_redraw()
+		_tool_was_drawn = tool_on
+	# Étiquettes : seulement si caméra, tick, sélection ou options ont changé
 	if labels_ctrl != null:
-		labels_ctrl.queue_redraw()
+		var vp := get_viewport()
+		var cam := vp.get_camera_2d() if vp != null else null
+		var sig: Array = [
+			cam.get_screen_center_position() if cam != null else Vector2.ZERO,
+			cam.zoom if cam != null else Vector2.ONE,
+			vp.get_visible_rect().size if vp != null else Vector2.ZERO,
+			Game.tick, Game.show_names, Game.selected_pawns.size()]
+		if sig != _lbl_sig or not is_same(Game.selected, _lbl_sel):
+			_lbl_sig = sig
+			_lbl_sel = Game.selected
+			labels_ctrl.queue_redraw()
 
 static func day_factor() -> float:
 	## 1.0 = plein jour, 0.0 = nuit profonde.
@@ -798,9 +829,20 @@ func _draw_desig_badge(c: Node2D, idx: int, icon_name: String, col: Color) -> vo
 
 func _draw_items_overlay(c: Node2D) -> void:
 	var w := Game.world
-	# Barres de PV pour bâtiments endommagés / progression de chantier
-	for idx in w.buildings:
-		var b: Building = w.buildings[idx]
+	# Barres de PV pour bâtiments endommagés / progression de chantier.
+	# Les roches naturelles (des milliers) n'ont jamais de barre : cache local
+	# des bâtiments non naturels, reconstruit si leur nombre change ou tous les 30 ticks.
+	if _ovl_cache_size != w.buildings.size() or absi(Game.tick - _ovl_cache_tick) >= 30:
+		_ovl_cache_size = w.buildings.size()
+		_ovl_cache_tick = Game.tick
+		_ovl_cache.clear()
+		for k in w.buildings:
+			if not (w.buildings[k] as Building).natural:
+				_ovl_cache.append(k)
+	for idx: int in _ovl_cache:
+		var b: Building = w.buildings.get(idx)
+		if b == null or b.natural:
+			continue
 		var vc := w.xy(idx)
 		var px := Vector2(vc.x * Defs.TILE, vc.y * Defs.TILE)
 		if b.blueprint:
@@ -1004,20 +1046,22 @@ func _draw_screen_labels(c: Control) -> void:
 	# Quantités des piles au sol (masquées si très dézoomé)
 	if zoom_x >= 0.85:
 		var item_fsize := clampi(roundi(10.0 + zoom_x * 0.7), 10, 13)
-		for idx in w.items:
-			var stacks: Array = w.items[idx]
-			if stacks.is_empty():
-				continue
-			var total := 0
-			for s in stacks:
-				total += s.n
-			if total <= 1:
-				continue
-			var vc2 := w.xy(idx)
+		# Liste (idx, total) en cache : reconstruite toutes les 5 ticks
+		if absi(Game.tick - _stack_cache_tick) >= 5:
+			_stack_cache_tick = Game.tick
+			_stack_cache.clear()
+			for idx in w.items:
+				var total := 0
+				for s in w.items[idx]:
+					total += s.n
+				if total > 1:
+					_stack_cache.append([idx, total])
+		for e: Array in _stack_cache:
+			var vc2 := w.xy(e[0])
 			var sp := xform * Vector2(vc2.x * Defs.TILE + 14.5, vc2.y * Defs.TILE + 15.0)
 			if not cull.has_point(sp):
 				continue
-			var txt := str(total)
+			var txt := str(e[1])
 			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, item_fsize).x
 			var pos := Vector2(roundf(sp.x - tw), roundf(sp.y))
 			c.draw_string_outline(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, item_fsize, 3, Color(0.03, 0.025, 0.02, 0.95))

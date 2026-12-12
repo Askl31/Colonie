@@ -14,6 +14,30 @@ const BREAKUP_AT := 5.0           # opinion <= (amoureux) : rupture
 
 var relations: Dictionary[String, Dictionary] = {}   # "idA_idB" (idA < idB) -> {opinion: float, tags: Dictionary}
 
+# Index dérivé (perf) : id colon -> clés de ses relations ; reconstruit quand le
+# nombre de relations change (elles ne font que croître). _ids : clé -> [idA, idB].
+var _keys_of: Dictionary = {}
+var _ids: Dictionary = {}
+var _indexed_n := -1
+
+func _ensure_index() -> void:
+	if _indexed_n == relations.size():
+		return
+	_indexed_n = relations.size()
+	_keys_of.clear()
+	for k in relations:
+		var ids: PackedStringArray = k.split("_")
+		var ia := int(ids[0])
+		var ib := int(ids[1])
+		_ids[k] = Vector2i(ia, ib)
+		if not _keys_of.has(ia):
+			_keys_of[ia] = []
+		_keys_of[ia].append(k)
+		if ib != ia:
+			if not _keys_of.has(ib):
+				_keys_of[ib] = []
+			_keys_of[ib].append(k)
+
 func _key(a_id: int, b_id: int) -> String:
 	var lo := mini(a_id, b_id)
 	var hi := maxi(a_id, b_id)
@@ -87,23 +111,27 @@ func _interact(a: Pawn, b: Pawn) -> void:
 
 func _engaged(p: Pawn) -> bool:
 	## Déjà amoureux/marié avec quelqu'un ?
-	for k in relations:
-		var ids: PackedStringArray = k.split("_")
-		if int(ids[0]) == p.id or int(ids[1]) == p.id:
-			var t: Dictionary = relations[k].tags
-			if t.get("lover", false) or t.get("married", false):
-				return true
+	_ensure_index()
+	for k in _keys_of.get(p.id, []):
+		var t: Dictionary = relations[k].tags
+		if t.get("lover", false) or t.get("married", false):
+			return true
 	return false
 
 func _update_tags() -> void:
 	## Transitions d'état des relations : amitié, rivalité, amour, mariage,
 	## rupture. Chaque transition ajoute une pensée aux deux colons.
+	_ensure_index()
+	var by_id := {}   # id -> premier colon portant cet id (même résultat que _pawn_by_id)
+	for p in Game.pawns:
+		if not by_id.has(p.id):
+			by_id[p.id] = p
 	for k in relations:
 		var rel: Dictionary = relations[k]
 		var rel_tags: Dictionary = rel.tags
-		var ids: PackedStringArray = k.split("_")
-		var a := _pawn_by_id(int(ids[0]))
-		var b := _pawn_by_id(int(ids[1]))
+		var ids: Vector2i = _ids[k]
+		var a: Pawn = by_id.get(ids.x)
+		var b: Pawn = by_id.get(ids.y)
 		if a == null or b == null or a.dead or b.dead:
 			continue
 		# amitié

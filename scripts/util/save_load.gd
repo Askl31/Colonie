@@ -428,6 +428,7 @@ static func load_game(path := PATH) -> bool:
 			b.minified = e[16]        # v18 : installation d'un meuble démonté
 			b.minified_quality = e[17]
 		w.buildings[e[0]] = b
+		w._index_building(e[0], b)   # index de catégories (même ordre que `buildings`)
 	for e in data["items"]:
 		var stacks := []
 		if ver >= 3:

@@ -13,6 +13,7 @@ var shortcircuit_chance := 0.03
 var dirty := true                 # topologie à recalculer
 var node_comp: Dictionary[int, int] = {}       # idx bâtiment élec -> id de composante
 var comps: Dictionary[int, Dictionary] = {}    # id composante -> {produce, consume, charge, capacity}
+var comp_nodes: Dictionary[int, Array] = {}   # id composante -> idx de ses bâtiments (ordre de node_comp)
 var powered: Dictionary[int, bool] = {}       # idx -> true : bâtiment alimenté ce tick
 var hydro: Dictionary[int, bool] = {}          # idx des bassins hydroponiques alimentés
 var charges: Dictionary[int, float] = {}      # idx batterie -> charge (persiste entre recalculs)
@@ -35,12 +36,13 @@ func recompute() -> void:
 	dirty = false
 	node_comp.clear()
 	comps.clear()
+	comp_nodes.clear()
 	var world := Game.world
 	if world == null:
 		return
 	var to_visit: Array = []
-	for idx in world.buildings:
-		if is_elec(world.buildings[idx]):
+	for idx in world.bcat("elec"):
+		if is_elec(world.buildings.get(idx)):
 			to_visit.append(idx)
 	var comp_id := 0
 	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -52,6 +54,8 @@ func recompute() -> void:
 		var stats := {"produce": 0.0, "consume": 0.0, "charge": 0.0, "capacity": 0.0}
 		var stack: Array = [start]
 		node_comp[start] = comp_id
+		var members: Array = [start]
+		comp_nodes[comp_id] = members
 		while not stack.is_empty():
 			var idx: int = stack.pop_back()
 			var b: Building = world.buildings[idx]
@@ -72,6 +76,7 @@ func recompute() -> void:
 				var nb: Building = world.buildings.get(nidx)
 				if nb != null and is_elec(nb) and not node_comp.has(nidx):
 					node_comp[nidx] = comp_id
+					members.append(nidx)
 					stack.append(nidx)
 		comps[comp_id] = stats
 	# les charges des batteries disparues ne traînent pas
@@ -135,9 +140,7 @@ func tick() -> void:
 		var consume: float = stats.consume
 		var produce := 0.0
 		var batteries: Array = []
-		for idx in node_comp:
-			if node_comp[idx] != comp_id:
-				continue
+		for idx in comp_nodes[comp_id]:
 			var b: Building = world.buildings[idx]
 			var pw: Dictionary = b.def()["power"]
 			if pw.has("produce"):
@@ -180,8 +183,8 @@ func tick() -> void:
 		stats["_black"] = black
 		if black:
 			# premier consommateur éteint pour l'alerte cliquable
-			for idx in node_comp:
-				if node_comp[idx] == comp_id and world.buildings[idx].def()["power"].has("consume"):
+			for idx in comp_nodes[comp_id]:
+				if world.buildings[idx].def()["power"].has("consume"):
 					blackout_tile = world.xy(idx)
 					break
 	# états alimentés : producteurs, batteries et câbles toujours actifs ;
@@ -247,9 +250,7 @@ func prime() -> void:
 	for comp_id in comps:
 		var stats: Dictionary = comps[comp_id]
 		var produce := 0.0
-		for idx in node_comp:
-			if node_comp[idx] != comp_id:
-				continue
+		for idx in comp_nodes[comp_id]:
 			var b: Building = world.buildings[idx]
 			var pw: Dictionary = b.def()["power"]
 			if pw.has("produce"):
@@ -259,8 +260,8 @@ func prime() -> void:
 		var black := deficit > float(stats.charge) + 0.01
 		stats["_black"] = black
 		if black:
-			for idx in node_comp:
-				if node_comp[idx] == comp_id and world.buildings[idx].def()["power"].has("consume"):
+			for idx in comp_nodes[comp_id]:
+				if world.buildings[idx].def()["power"].has("consume"):
 					blackout_tile = world.xy(idx)
 					break
 	for idx in node_comp:

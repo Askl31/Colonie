@@ -29,9 +29,9 @@ func _bench_list() -> Array:
 	if Game.tick - _bench_cache_tick > 60 or _bench_cache_tick < 0:
 		_bench_cache_tick = Game.tick
 		_bench_cache.clear()
-		for idx in world.buildings:
-			var b: Building = world.buildings[idx]
-			if b.blueprint or b.natural:
+		for idx in world.bcat("bench"):
+			var b: Building = world.buildings.get(idx)
+			if b == null or b.blueprint or b.natural:
 				continue
 			if not b.bills.is_empty() or b.def().get("research", false) \
 					or b.def().get("cook", false) or b.def().get("joy", false) \
@@ -281,9 +281,9 @@ func _free_prison_bed() -> Vector2i:
 			occupied[r.bed_tile] = true
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
-	for idx in world.buildings:
-		var b: Building = world.buildings[idx]
-		if b.blueprint or not b.def().get("prison", false):
+	for idx in world.bcat("prison"):
+		var b: Building = world.buildings.get(idx)
+		if b == null or b.blueprint or not b.def().get("prison", false):
 			continue
 		var v := world.xy(idx)
 		if occupied.has(v) or world.reserved(_rkey(v)):
@@ -553,12 +553,10 @@ func _build_or_deconstruct(pawn: Pawn) -> Dictionary:
 		return {"kind": "deconstruct", "stand": stand, "target": t, "work_left": 300.0}
 	# plans de construction
 	var bps: Array = []
-	for idx in world.buildings:
-		var b: Building = world.buildings[idx]
-		if b.blueprint:
-			var bt := world.xy(idx)
-			if _zone_ok(pawn, bt):
-				bps.append(bt)
+	for idx in world.blueprint_tiles():
+		var bt := world.xy(idx)
+		if _zone_ok(pawn, bt):
+			bps.append(bt)
 	for t: Vector2i in _sorted_candidates(pawn, bps):
 		var stand := _stand_near(pawn, t, false)
 		if stand == Vector2i(-1, -1):
@@ -715,9 +713,9 @@ func _deep_drill(pawn: Pawn) -> Dictionary:
 	## l'actionner et extrait un minerai du filon. Réservation de la tuile.
 	if Game.power == null:
 		return {}
-	for idx in world.buildings:
-		var b: Building = world.buildings[idx]
-		if b.blueprint or b.def_id != Defs.B_DEEP_DRILL:
+	for idx in world.bcat("drill"):
+		var b: Building = world.buildings.get(idx)
+		if b == null or b.blueprint or b.def_id != Defs.B_DEEP_DRILL:
 			continue
 		if not Game.power.is_on(idx):
 			continue
@@ -752,9 +750,9 @@ func _cook_fire_tiles() -> Array[Vector2i]:
 	if Game.tick - _cook_fires_tick > 30 or _cook_fires_tick < 0:
 		_cook_fires_tick = Game.tick
 		_cook_fires.clear()
-		for idx in world.buildings:
-			var b: Building = world.buildings[idx]
-			if not b.blueprint and b.def().get("cook", false):
+		for idx in world.bcat("cook"):
+			var b: Building = world.buildings.get(idx)
+			if b != null and not b.blueprint and b.def().get("cook", false):
 				_cook_fires.append(world.xy(idx))
 	return _cook_fires
 
@@ -830,9 +828,9 @@ func _defense(pawn: Pawn) -> Dictionary:
 		# pas de réservation exclusive : plusieurs colons peuvent cibler le même ennemi
 		return {"kind": "fight", "foe": best, "work_left": 1.0}
 	# détruire les ruches d'insectes proches
-	for idx in world.buildings:
-		var b: Building = world.buildings[idx]
-		if not b.blueprint and b.def().get("hive", false):
+	for idx in world.bcat("hive"):
+		var b: Building = world.buildings.get(idx)
+		if b != null and not b.blueprint and b.def().get("hive", false):
 			var ht := world.xy(idx)
 			if ht.distance_to(pawn.tile()) <= 60.0 and not world.reserved(_rkey(ht)):
 				var stand := _stand_near(pawn, ht, false)
@@ -994,9 +992,9 @@ func _sorted_by_dict(arr: Array, pawn: Pawn) -> Array:
 
 func nearest_bed(pawn: Pawn) -> Dictionary:
 	var cands: Array = []
-	for idx in world.buildings:
-		var b: Building = world.buildings[idx]
-		if not b.blueprint and b.def().get("bed", false):
+	for idx in world.bcat("bed"):
+		var b: Building = world.buildings.get(idx)
+		if b != null and not b.blueprint and b.def().get("bed", false):
 			cands.append(world.xy(idx))
 	for t: Vector2i in _sorted_candidates(pawn, cands):
 		if not world.reserved(_rkey(t)):
@@ -1008,9 +1006,9 @@ func nearest_bed(pawn: Pawn) -> Dictionary:
 func find_joy(pawn: Pawn) -> Dictionary:
 	## Le bâtiment de loisir libre le plus proche (billard, échiquier, TV…).
 	var cands: Array = []
-	for idx in world.buildings:
-		var b: Building = world.buildings[idx]
-		if not b.blueprint and b.def().get("joy", false):
+	for idx in world.bcat("joy"):
+		var b: Building = world.buildings.get(idx)
+		if b != null and not b.blueprint and b.def().get("joy", false):
 			cands.append(world.xy(idx))
 	for t: Vector2i in _sorted_candidates(pawn, cands):
 		if world.reserved(_rkey(t)):

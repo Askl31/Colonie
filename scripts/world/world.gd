@@ -7,6 +7,17 @@ var h := Defs.MAP_H
 var terrain := PackedInt32Array()
 var plants: Dictionary[int, Plant] = {}    # tile_idx -> Plant
 var buildings: Dictionary[int, Building] = {}   # tile_idx -> Building
+## Index par catégorie (perf) : catégorie -> {tile_idx: true}, rempli dans l'ordre
+## d'insertion de `buildings` (même ordre de parcours que le scan complet).
+## Les catégories sont statiques (selon la définition) ; les index peuvent
+## contenir des entrées périmées (plan terminé, bâtiment retiré par un accès
+## direct) : les appelants re-vérifient l'état du Building.
+## bp = plans ; bed/prison/joy/hive/cook/drill = drapeaux de définition ;
+## block = bloquant non naturel ; elec = réseau électrique ; bench = non naturel.
+const BCATS: Array[String] = ["bp", "bed", "prison", "joy", "hive", "cook", "drill",
+		"block", "elec", "bench"]
+var _bcat: Dictionary = {"bp": {}, "bed": {}, "prison": {}, "joy": {}, "hive": {},
+		"cook": {}, "drill": {}, "block": {}, "elec": {}, "bench": {}}
 var items: Dictionary[int, Array] = {}     # tile_idx -> Array[ItemStack]
 var designations: Dictionary[String, Dictionary] = {}  # type -> Dictionary(tile_idx -> true)
 var stock_zones: Array[Rect2i] = []   # Array[Rect2i]
@@ -49,6 +60,54 @@ func setup() -> void:
 	for i in w * h:
 		terrain[i] = Defs.SOIL
 		floors[i] = Defs.FLOOR_NONE
+
+func _index_building(tile_idx: int, b: Building) -> void:
+	## Range un bâtiment dans les index de catégories.
+	var d: Dictionary = b.def()
+	if not b.natural:
+		_bcat["bench"][tile_idx] = true
+		if d.blocks:
+			_bcat["block"][tile_idx] = true
+		if b.blueprint:
+			_bcat["bp"][tile_idx] = true
+	if d.has("bed") and d.get("bed", false):
+		_bcat["bed"][tile_idx] = true
+	if d.get("prison", false):
+		_bcat["prison"][tile_idx] = true
+	if d.get("joy", false):
+		_bcat["joy"][tile_idx] = true
+	if d.get("hive", false):
+		_bcat["hive"][tile_idx] = true
+	if d.get("cook", false):
+		_bcat["cook"][tile_idx] = true
+	if b.def_id == Defs.B_DEEP_DRILL:
+		_bcat["drill"][tile_idx] = true
+	if d.get("power", {}).size() > 0:
+		_bcat["elec"][tile_idx] = true
+
+func rebuild_bcat() -> void:
+	## Reconstruit tous les index depuis `buildings` (chargement, écrasement).
+	for c in BCATS:
+		_bcat[c] = {}
+	for tile_idx in buildings:
+		_index_building(tile_idx, buildings[tile_idx])
+
+## Index d'une catégorie (clés = tuiles, ordre = ordre de `buildings`). Peut
+## contenir des entrées périmées : toujours re-vérifier le Building.
+func bcat(cat: String) -> Dictionary:
+	return _bcat[cat]
+
+## Plans de construction en attente ; purge les entrées terminées/disparues.
+func blueprint_tiles() -> Dictionary:
+	var d: Dictionary = _bcat["bp"]
+	var stale: Array = []
+	for tile_idx in d:
+		var b: Building = buildings.get(tile_idx)
+		if b == null or not b.blueprint:
+			stale.append(tile_idx)
+	for tile_idx in stale:
+		d.erase(tile_idx)
+	return d
 
 func idx(x: int, y: int) -> int:
 	return y * w + x
@@ -128,7 +187,12 @@ func add_building(v: Vector2i, def_id: String, blueprint := false, natural := fa
 	if b.def().has("foam_max"):
 		b.foam_max = int(b.def().foam_max)
 		b.foam_charges = b.foam_max
+	var overwrite := buildings.has(idx_of(v))
 	buildings[idx_of(v)] = b
+	if overwrite:
+		rebuild_bcat()   # l'entrée garde sa place dans `buildings` : on resynchronise l'ordre
+	else:
+		_index_building(idx_of(v), b)
 	dirty[idx_of(v)] = true
 	shelter_dirty = true
 	regions_dirty = true
@@ -144,6 +208,8 @@ func add_building(v: Vector2i, def_id: String, blueprint := false, natural := fa
 func remove_building(v: Vector2i) -> void:
 	var old: Building = buildings.get(idx_of(v))
 	if buildings.erase(idx_of(v)):
+		for c in BCATS:
+			_bcat[c].erase(idx_of(v))
 		undesignate("mine", v)
 		undesignate("deconstruct", v)
 		undesignate("loot", v)
