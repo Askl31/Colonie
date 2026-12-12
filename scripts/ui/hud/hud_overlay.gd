@@ -5,6 +5,9 @@ extends RefCounted
 ## le HUD (référence `hud`), qui garde des méthodes de délégation pour l'API publique.
 
 var hud: HUD
+# lecture de survol : recalculée si la tuile ou le tick change, sinon au plus toutes les 100 ms
+var _hover_sig := Vector3i(-1, -1, -1)
+var _hover_next_ms := 0
 
 
 func _init(h: HUD) -> void:
@@ -127,7 +130,14 @@ func _refresh_hover_readout() -> void:
 	var w := Game.world
 	if not w.in_bounds(t):
 		hud.hover_panel.visible = false
+		_hover_sig = Vector3i(-1, -1, -1)
 		return
+	var sig := Vector3i(t.x, t.y, Game.tick)
+	var now_ms := Time.get_ticks_msec()
+	if sig == _hover_sig and now_ms < _hover_next_ms and hud.hover_panel.visible:
+		return
+	_hover_sig = sig
+	_hover_next_ms = now_ms + 100
 	var td: Dictionary = Defs.T[w.t_at(t)]
 	var parts: Array[String] = ["%s (%d%%)" % [td.name, roundi(td.fert * 100.0)]]
 	for p: Pawn in Game.pawns:

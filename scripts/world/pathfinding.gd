@@ -5,6 +5,16 @@ const DIRS := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 		Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
 const SQRT2 := 1.41421
 
+## Tampons réutilisés d une recherche à l autre (évite d allouer et remplir
+## 3 tableaux de w*h à chaque appel : la plupart des chemins sont très courts).
+## Une case n est « connue » dans la recherche courante si _seen[n] == _gen ;
+## sinon g = INF, came_from = -2 (non découvert) et non fermée.
+static var _seen := PackedInt32Array()
+static var _closed_gen := PackedInt32Array()
+static var _g_cost := PackedFloat32Array()
+static var _came := PackedInt32Array()
+static var _gen := 0
+
 ## start : tuile de départ (le pion s'y trouve), goal : tuile à atteindre.
 ## adjacent_goal : true si s'arrêter à côté de la cible suffit (abattre, miner...).
 static func find_path(world: GWorld, start: Vector2i, goal: Vector2i,
@@ -29,18 +39,27 @@ static func find_path(world: GWorld, start: Vector2i, goal: Vector2i,
 			return empty
 	var w := world.w
 	var size := w * world.h
-	var came_from := PackedInt32Array()
-	came_from.resize(size)
-	came_from.fill(-2)  # -2 non découvert
-	var g_cost := PackedFloat32Array()
-	g_cost.resize(size)
-	g_cost.fill(INF)
-	var closed := PackedByteArray()
-	closed.resize(size)
+	if _seen.size() != size:
+		_seen.resize(size)
+		_seen.fill(0)
+		_closed_gen.resize(size)
+		_closed_gen.fill(0)
+		_g_cost.resize(size)
+		_came.resize(size)
+		_gen = 0
+	_gen += 1
+	var gen := _gen
+	# NB : pas d alias locaux des tableaux (copie à l écriture sur un alias)
+	var hgt := world.h
+	var terrain := world.terrain   # lecture seule : pas de copie
+	var floors := world.floors
+	var blds := world.buildings
+	var tcost := GWorld.terrain_costs()
 	var start_i := start.y * w + start.x
 	var heap: Array = [0.0, start_i]
-	g_cost[start_i] = 0.0
-	came_from[start_i] = -1
+	_seen[start_i] = gen
+	_g_cost[start_i] = 0.0
+	_came[start_i] = -1
 	var expanded := 0
 	while heap.size() >= 2:
 		var node: int = heap[1]
@@ -48,35 +67,72 @@ static func find_path(world: GWorld, start: Vector2i, goal: Vector2i,
 		heap[1] = heap[heap.size() - 1]
 		heap.resize(heap.size() - 2)
 		_sift_down(heap)
-		if closed[node] == 1:
+		if _closed_gen[node] == gen:
 			continue
-		closed[node] = 1
+		_closed_gen[node] = gen
 		var cur := GWorld.xy_of(node, w)
 		if cur == goal or (adjacent_goal and _adjacent(cur, goal)):
-			return _reconstruct(came_from, node, w)
+			return _reconstruct(_came, node, w)
 		expanded += 1
 		if expanded > max_nodes:
 			break
-		for d: Vector2i in DIRS:
-			var n: Vector2i = cur + d
-			if not world.in_bounds(n):
+		# Voisins : chemin rapide en ligne pour une tuile sans bâtiment sur un
+		# terrain terrestre (équivalent exact de world.walkable / move_cost) ;
+		# toute tuile bâtie ou aquatique passe par les fonctions du monde.
+		# walk_x / walk_y : franchissabilité des 4 voisins orthogonaux (les
+		# 4 premières directions), réutilisée pour la coupe de coin.
+		var cx := cur.x
+		var cy := cur.y
+		var walk_e := false
+		var walk_w := false
+		var walk_s := false
+		var walk_n := false
+		for di in 8:
+			var d: Vector2i = DIRS[di]
+			var nx := cx + d.x
+			var ny := cy + d.y
+			if nx < 0 or ny < 0 or nx >= w or ny >= hgt:
 				continue
-			if not world.walkable(n):
+			var ni := ny * w + nx
+			var tcst: float = tcost[terrain[ni]]
+			var bld = blds.get(ni)
+			var fast: bool = bld == null and tcst > 0.0
+			var walk: bool = fast or world.walkable(Vector2i(nx, ny))
+			if di < 4:
+				if di == 0:
+					walk_e = walk
+				elif di == 1:
+					walk_w = walk
+				elif di == 2:
+					walk_s = walk
+				else:
+					walk_n = walk
+			if not walk:
 				continue
-			var ni := n.y * w + n.x
-			if closed[ni] == 1:
+			if _closed_gen[ni] == gen:
 				continue
-			if d.x != 0 and d.y != 0:
+			var diag := di >= 4
+			if diag:
 				# pas de coupe de coin
-				if not world.walkable(Vector2i(cur.x + d.x, cur.y)) \
-						or not world.walkable(Vector2i(cur.x, cur.y + d.y)):
+				if not (walk_e if d.x > 0 else walk_w) or not (walk_s if d.y > 0 else walk_n):
 					continue
-			var step: float = (SQRT2 if d.x != 0 and d.y != 0 else 1.0) * world.move_cost(n)
-			var ng := g_cost[node] + step
-			if ng < g_cost[ni]:
-				g_cost[ni] = ng
-				came_from[ni] = node
-				_push_heap(heap, ng + _heuristic(n, goal), ni)
+			var mcost: float
+			if fast:
+				mcost = tcst
+				var fl: int = floors[ni]
+				if fl >= 0:
+					mcost *= float(Defs.FLOORS[fl].move_mult)
+			else:
+				mcost = world.move_cost(Vector2i(nx, ny))
+			var step: float = (SQRT2 if diag else 1.0) * mcost
+			var ng := _g_cost[node] + step
+			if _seen[ni] != gen:
+				_seen[ni] = gen
+				_g_cost[ni] = INF
+			if ng < _g_cost[ni]:
+				_g_cost[ni] = ng
+				_came[ni] = node
+				_push_heap(heap, ng + _heuristic(Vector2i(nx, ny), goal), ni)
 	return empty
 
 static func _adjacent(a: Vector2i, b: Vector2i) -> bool:
@@ -98,39 +154,46 @@ static func _reconstruct(came_from: PackedInt32Array, node: int, w: int) -> Pack
 
 ## Le tas est une suite de paires [f, idx] : la paire k occupe heap[2k] et heap[2k+1].
 
-static func _pair_swap(heap: Array, a: int, b: int) -> void:
-	if a == b:
-		return
-	var af: float = heap[2 * a]
-	var ai: int = heap[2 * a + 1]
-	heap[2 * a] = heap[2 * b]
-	heap[2 * a + 1] = heap[2 * b + 1]
-	heap[2 * b] = af
-	heap[2 * b + 1] = ai
-
+## Tas binaire de paires [f, idx]. Montée/descente par « trou » (déplacement
+## au lieu d échanges) : mêmes positions finales que la version à échanges,
+## donc même ordre d expansion (départage des égalités inclus).
 static func _push_heap(heap: Array, f: float, idx: int) -> void:
 	heap.append(f)
 	heap.append(idx)
-	var p := floori(float(heap.size()) / 2.0) - 1
+	var p := (heap.size() >> 1) - 1
 	while p > 0:
-		var parent := floori(float(p - 1) / 2.0)
-		if heap[2 * parent] <= heap[2 * p]:
+		var parent := (p - 1) >> 1
+		if heap[2 * parent] <= f:
 			break
-		_pair_swap(heap, p, parent)
+		heap[2 * p] = heap[2 * parent]
+		heap[2 * p + 1] = heap[2 * parent + 1]
 		p = parent
+	heap[2 * p] = f
+	heap[2 * p + 1] = idx
 
 static func _sift_down(heap: Array) -> void:
-	var pairs := floori(float(heap.size()) / 2.0)
+	var pairs := heap.size() >> 1
+	if pairs == 0:
+		return
+	var f: float = heap[0]
+	var ix: int = heap[1]
 	var p := 0
 	while true:
 		var l := 2 * p + 1
-		var r := 2 * p + 2
-		var smallest := p
-		if l < pairs and heap[2 * l] < heap[2 * smallest]:
-			smallest = l
-		if r < pairs and heap[2 * r] < heap[2 * smallest]:
-			smallest = r
-		if smallest == p:
-			return
-		_pair_swap(heap, p, smallest)
-		p = smallest
+		if l >= pairs:
+			break
+		var sm := -1
+		var best := f
+		if heap[2 * l] < best:
+			sm = l
+			best = heap[2 * l]
+		var r := l + 1
+		if r < pairs and heap[2 * r] < best:
+			sm = r
+		if sm < 0:
+			break
+		heap[2 * p] = heap[2 * sm]
+		heap[2 * p + 1] = heap[2 * sm + 1]
+		p = sm
+	heap[2 * p] = f
+	heap[2 * p + 1] = ix

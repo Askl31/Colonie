@@ -30,7 +30,11 @@ var tree_sway_mat: ShaderMaterial
 var tile_sprites := {}           # tile_idx -> Array[Sprite2D]
 var fires := {}                  # tile_idx -> {"flame": Sprite2D, "light": PointLight2D, "pos": Vector2}
 var vapors := {}                 # tile_idx -> Sprite2D (panaches de geyser, vague 12)
-var embers := []                 # Array[Dictionary {pos, vel, age, life}]
+# Braises : tableaux parallèles (bien plus rapides que des Dictionary par particule)
+var _e_pos := PackedVector2Array()
+var _e_vel := PackedVector2Array()
+var _e_age := PackedFloat32Array()
+var _e_life := PackedFloat32Array()
 var lamp_lights := {}            # tile_idx -> PointLight2D (lampes branchées, vague 5)
 var show_power := false          # aperçu du réseau électrique (touche P)
 
@@ -57,9 +61,25 @@ var _lbl_sig: Array = []            # signature des étiquettes (caméra, tick, 
 var _lbl_sel: Variant = null
 var _stack_cache: Array = []        # [[idx, total], …] piles à étiqueter
 var _stack_cache_tick := -999999
-var _ovl_cache: Array = []          # idx des bâtiments non naturels (barres PV / chantier)
-var _ovl_cache_tick := -999999
-var _ovl_cache_size := -1
+var _tw_cache := {}                 # (quantité, taille) -> largeur du texte des piles
+var _vis := Rect2()                 # zone monde visible par la caméra (px), recalculée à chaque frame
+# Zone dessinée par calque d'overlay (0 zones, 1 désignations, 3 objets) : seuls les
+# éléments de cette zone (écran + marge) sont dessinés ; taille nulle = pas de culling.
+var _cull: Array[Rect2] = [Rect2(), Rect2(), Rect2(), Rect2()]
+var _ring_tex: Texture2D = null
+var _ember_tex: Texture2D = null    # disque lissé des braises (draw_circle est coûteux)
+var _last_lamp_tick := -1             # dernier tick ayant resynchronisé les halos de lampes
+var _last_elec_n := -1
+const CULL_MARGIN := 0.35           # marge de redessin autour de l'écran (fraction de la taille visible)
+
+## Instrumentation (banc --bench-render) : microsecondes cumulées par fonction.
+var prof_enabled := false
+var prof_us := {}
+var prof_calls := {}
+
+func _prof(key: String, t0: int) -> void:
+	prof_us[key] = int(prof_us.get(key, 0)) + Time.get_ticks_usec() - t0
+	prof_calls[key] = int(prof_calls.get(key, 0)) + 1
 
 const TERRAIN_SHADER := """
 shader_type canvas_item;
@@ -337,7 +357,10 @@ func _rebuild_all() -> void:
 	fires.clear()
 	vapors.clear()
 	lamp_lights.clear()
-	embers.clear()
+	_e_pos.clear()
+	_e_vel.clear()
+	_e_age.clear()
+	_e_life.clear()
 	for c in get_children():
 		if c is Sprite2D or c is PointLight2D:
 			c.queue_free()
@@ -366,6 +389,8 @@ func _rebuild_all() -> void:
 	terrain_sprite.z_index = 0
 	add_child(terrain_sprite)
 
+	_cull = [Rect2(), Rect2(), Rect2(), Rect2()]
+	_last_lamp_tick = -1
 	for i in w.w * w.h:
 		w.dirty[i] = true
 	w.dirty_terrain.clear()
@@ -374,6 +399,12 @@ func _rebuild_all() -> void:
 	items_layer.queue_redraw()
 
 func _process(d: float) -> void:
+	var t0 := Time.get_ticks_usec() if prof_enabled else 0
+	_process_body(d)
+	if prof_enabled:
+		_prof("_process", t0)
+
+func _process_body(d: float) -> void:
 	if vignette_layer != null:
 		vignette_layer.visible = Game.show_vignette
 	if Game.world == null:
@@ -399,20 +430,34 @@ func _process(d: float) -> void:
 		done_tiles.append(idx)
 		budget -= 1
 	for idx in done_tiles:
+		var ts := Time.get_ticks_usec() if prof_enabled else 0
 		_sync_tile(idx)
+		if prof_enabled:
+			_prof("_sync_tile", ts)
+
+	# Zone visible (px monde) : sert au culling des calques et des animations
+	var vp0 := get_viewport()
+	if vp0 != null:
+		_vis = vp0.get_canvas_transform().affine_inverse() * vp0.get_visible_rect()
 
 	# Couches & lumières
 	var periodic := Game.tick % 15 == 0 and Game.tick != _last_periodic_tick
 	if periodic:
 		_last_periodic_tick = Game.tick
-	if w.zones_dirty or periodic:
+	# zones / désignations / objets : redessinés sur changement, périodiquement, ou
+	# quand l'écran sort de la zone déjà dessinée (caméra déplacée / dézoomée)
+	if w.zones_dirty or periodic or not _cull[0].encloses(_vis):
 		w.zones_dirty = false
+		_cull[0] = _cull_rect()
 		zones_layer.queue_redraw()
-	if w.desig_dirty or periodic:
+	if w.desig_dirty or periodic or not _cull[1].encloses(_vis):
 		w.desig_dirty = false
+		_cull[1] = _cull_rect()
 		desig_layer.queue_redraw()
-	if periodic:
+	if periodic or not _cull[3].encloses(_vis):
+		_cull[3] = _cull_rect()
 		items_layer.queue_redraw()
+	if periodic:
 		if show_power and power_layer != null:
 			power_layer.queue_redraw()
 		if smoke_layer != null and (not Game.smoke_zones.is_empty() or Game.smoke_dirty):
@@ -420,43 +465,68 @@ func _process(d: float) -> void:
 			Game.smoke_dirty = false
 
 	var darkness := 1.0 - day_factor()
-	if Game.tick % 30 == 0:
+	if Game.tick % 30 == 0 and (Game.tick != _last_lamp_tick or w.bcat("elec").size() != _last_elec_n):
+		_last_lamp_tick = Game.tick
+		_last_elec_n = w.bcat("elec").size()
+		var tl := Time.get_ticks_usec() if prof_enabled else 0
 		_sync_lamp_lights(darkness)
+		if prof_enabled:
+			_prof("_sync_lamp_lights", tl)
 	var t_sec := Time.get_ticks_msec() * 0.001
 	var fi := floori(float(Game.tick) / 5.0) % 8
+	# feux : animation seulement près de l'écran (rayon des halos <= 384 px)
+	var near := _vis.grow(420.0)
+	var ember_zone := _vis.grow(32.0)
 	for idx in fires:
 		var f: Dictionary = fires[idx]
-		f.flame.texture = TexGen.flame_frame(fi)
+		var fpos: Vector2 = f.pos
+		var spawn := Game.speed > 0 and randf() < 0.16
+		if not near.has_point(fpos):
+			continue
+		if f.get("fi", -1) != fi:
+			f["fi"] = fi
+			f.flame.texture = TexGen.flame_frame(fi)
 		var flicker := 0.90 + sin(t_sec * 11.0 + float(idx)) * 0.07 + cos(t_sec * 17.0) * 0.04
 		f.light.energy = (0.35 + darkness * 1.25) * flicker
-		if Game.speed > 0 and randf() < 0.16:
-			embers.append({
-				"pos": f.pos + Vector2(randf_range(-3.0, 3.0), -4.0),
-				"vel": Vector2(randf_range(-4.0, 4.0), randf_range(-16.0, -9.0)),
-				"age": 0.0,
-				"life": randf_range(0.55, 1.05),
-			})
+		if spawn and ember_zone.has_point(fpos):
+			_e_pos.append(fpos + Vector2(randf_range(-3.0, 3.0), -4.0))
+			_e_vel.append(Vector2(randf_range(-4.0, 4.0), randf_range(-16.0, -9.0)))
+			_e_age.append(0.0)
+			_e_life.append(randf_range(0.55, 1.05))
 
 	# Panaches des geysers (vague 12) : léger flottement et pulsation
 	for idx in vapors:
 		var vs: Sprite2D = vapors[idx]
+		if not near.has_point(vs.position):
+			continue
 		var ph := t_sec * 1.4 + float(idx) * 0.7
 		vs.offset = Vector2(sin(ph * 0.6) * 1.5, sin(ph) * 2.2 - 1.0)
 		vs.modulate.a = 0.55 + 0.18 * sin(ph * 0.8)
 
 	# Braises montantes des feux de camp
-	for i in range(embers.size() - 1, -1, -1):
-		var e: Dictionary = embers[i]
-		e.age += d
-		if e.age >= e.life:
-			embers.remove_at(i)
+	var t5 := t_sec * 5.0
+	for i in range(_e_pos.size() - 1, -1, -1):
+		var age: float = _e_age[i] + d
+		if age >= _e_life[i]:
+			var last := _e_pos.size() - 1   # retrait par échange avec le dernier (déjà traité)
+			_e_pos[i] = _e_pos[last]
+			_e_vel[i] = _e_vel[last]
+			_e_age[i] = _e_age[last]
+			_e_life[i] = _e_life[last]
+			_e_pos.resize(last)
+			_e_vel.resize(last)
+			_e_age.resize(last)
+			_e_life.resize(last)
 		else:
-			e.pos += e.vel * d
-			e.vel.x += sin(t_sec * 5.0 + float(i)) * 8.0 * d
+			_e_age[i] = age
+			var vel := _e_vel[i]
+			_e_pos[i] += vel * d
+			vel.x += sin(t5 + float(i)) * 8.0 * d
+			_e_vel[i] = vel
 	# Effets : seulement si des braises existent (+ un dernier passage pour effacer)
-	if not embers.is_empty() or _fx_was_drawn:
+	if not _e_pos.is_empty() or _fx_was_drawn:
 		fx_layer.queue_redraw()
-		_fx_was_drawn = not embers.is_empty()
+		_fx_was_drawn = not _e_pos.is_empty()
 	# Outil : seulement si un outil est actif ou un glisser en cours (+ effacement)
 	if tool_layer != null:
 		var tool_on := not tool.is_empty() or drag_start != Vector2i(-1, -1)
@@ -476,6 +546,15 @@ func _process(d: float) -> void:
 			_lbl_sig = sig
 			_lbl_sel = Game.selected
 			labels_ctrl.queue_redraw()
+
+## Zone à dessiner pour un calque : écran visible + marge (hystérésis de redessin).
+func _cull_rect() -> Rect2:
+	return _vis.grow(maxf(_vis.size.x, _vis.size.y) * CULL_MARGIN)
+
+## Le rectangle (px monde) touche-t-il la zone dessinée du calque `mode` ?
+func _in_cull(mode: int, r: Rect2) -> bool:
+	var c: Rect2 = _cull[mode]
+	return c.size == Vector2.ZERO or c.intersects(r)
 
 static func day_factor() -> float:
 	## 1.0 = plein jour, 0.0 = nuit profonde.
@@ -766,14 +845,24 @@ func _draw_zones(c: Node2D) -> void:
 	var w := Game.world
 	for r: Rect2i in w.stock_zones:
 		var rect := Rect2(r.position * Defs.TILE, r.size * Defs.TILE)
+		if not _in_cull(0, rect):
+			continue
 		c.draw_rect(rect, Color(0.95, 0.70, 0.25, 0.13))
 		c.draw_rect(rect, Color(1.0, 0.76, 0.32, 0.75), false, 1.2)
 		_draw_corners(c, rect, Color(1.0, 0.88, 0.50, 0.95), 4.0)
 	for z: Dictionary in w.grow_zones:
 		var rect := Rect2(z.rect.position * Defs.TILE, z.rect.size * Defs.TILE)
+		if not _in_cull(0, rect):
+			continue
 		c.draw_rect(rect, Color(0.28, 0.78, 0.34, 0.14))
-		# Sillons subtils dans la zone de culture
-		for x in range(z.rect.position.x, z.rect.position.x + z.rect.size.x):
+		# Sillons subtils dans la zone de culture (seulement ceux de la zone dessinée)
+		var x0: int = z.rect.position.x
+		var x1: int = z.rect.position.x + z.rect.size.x
+		var cz: Rect2 = _cull[0]
+		if cz.size != Vector2.ZERO:
+			x0 = maxi(x0, floori(cz.position.x / float(Defs.TILE)) - 1)
+			x1 = mini(x1, ceili(cz.end.x / float(Defs.TILE)) + 1)
+		for x in range(x0, x1):
 			var px := x * Defs.TILE + 8.0
 			c.draw_line(Vector2(px, rect.position.y + 2), Vector2(px, rect.end.y - 2),
 					Color(0.22, 0.16, 0.10, 0.22), 2.0)
@@ -781,6 +870,8 @@ func _draw_zones(c: Node2D) -> void:
 		_draw_corners(c, rect, Color(0.65, 0.98, 0.65, 0.95), 4.0)
 	for r: Rect2i in w.pen_zones:
 		var rect := Rect2(r.position * Defs.TILE, r.size * Defs.TILE)
+		if not _in_cull(0, rect):
+			continue
 		c.draw_rect(rect, Color(0.75, 0.56, 0.28, 0.11))
 		c.draw_rect(rect, Color(0.88, 0.68, 0.34, 0.72), false, 1.2)
 		_draw_corners(c, rect, Color(0.95, 0.80, 0.46, 0.95), 4.0)
@@ -790,6 +881,8 @@ func _draw_zones(c: Node2D) -> void:
 	if rpawn != null and not rpawn.allowed_zones.is_empty():
 		for r: Rect2i in rpawn.allowed_zones:
 			var rect := Rect2(r.position * Defs.TILE, r.size * Defs.TILE)
+			if not _in_cull(0, rect):
+				continue
 			c.draw_rect(rect, Color(0.32, 0.78, 0.95, 0.10))
 			c.draw_rect(rect, Color(0.42, 0.84, 1.0, 0.75), false, 1.2)
 			_draw_corners(c, rect, Color(0.65, 0.92, 1.0, 0.95), 4.0)
@@ -822,29 +915,31 @@ func _draw_desig_badge(c: Node2D, idx: int, icon_name: String, col: Color) -> vo
 	var w := Game.world
 	var v := w.xy(idx)
 	var center := Vector2(v.x * Defs.TILE + 8.0, v.y * Defs.TILE + 8.0)
-	c.draw_circle(center, 5.8, Color(0.08, 0.07, 0.06, 0.62))
-	c.draw_arc(center, 5.8, 0, TAU, 16, col, 1.0)
+	var cz: Rect2 = _cull[1]
+	if cz.size != Vector2.ZERO and not cz.has_point(center):
+		return
+	# disque + anneau : quads texturés (draw_circle / draw_arc génèrent de gros polygones)
+	c.draw_texture_rect(_disc_texture(), Rect2(center - Vector2(5.8, 5.8), Vector2(11.6, 11.6)), false,
+			Color(0.08, 0.07, 0.06, 0.62))
+	c.draw_texture_rect(_ring_texture(), Rect2(center - Vector2(6.3, 6.3), Vector2(12.6, 12.6)), false, col)
 	var tex := TexGen.ui_icon(icon_name)
 	c.draw_texture_rect(tex, Rect2(center - Vector2(4.5, 4.5), Vector2(9.0, 9.0)), false)
 
 func _draw_items_overlay(c: Node2D) -> void:
 	var w := Game.world
 	# Barres de PV pour bâtiments endommagés / progression de chantier.
-	# Les roches naturelles (des milliers) n'ont jamais de barre : cache local
-	# des bâtiments non naturels, reconstruit si leur nombre change ou tous les 30 ticks.
-	if _ovl_cache_size != w.buildings.size() or absi(Game.tick - _ovl_cache_tick) >= 30:
-		_ovl_cache_size = w.buildings.size()
-		_ovl_cache_tick = Game.tick
-		_ovl_cache.clear()
-		for k in w.buildings:
-			if not (w.buildings[k] as Building).natural:
-				_ovl_cache.append(k)
-	for idx: int in _ovl_cache:
+	# Les roches naturelles (des milliers) n'ont jamais de barre : on parcourt l'index
+	# des bâtiments non naturels (peut contenir des entrées périmées : re-vérifiées).
+	var cz: Rect2 = _cull[3]
+	var culling := cz.size != Vector2.ZERO
+	for idx: int in w.bcat("bench"):
+		var vc := w.xy(idx)
+		var px := Vector2(vc.x * Defs.TILE, vc.y * Defs.TILE)
+		if culling and not cz.has_point(px):
+			continue
 		var b: Building = w.buildings.get(idx)
 		if b == null or b.natural:
 			continue
-		var vc := w.xy(idx)
-		var px := Vector2(vc.x * Defs.TILE, vc.y * Defs.TILE)
 		if b.blueprint:
 			var cost := b.cost_total()
 			var delivered := 0
@@ -922,9 +1017,9 @@ func _draw_smoke(c: Node2D) -> void:
 func _sync_lamp_lights(darkness: float) -> void:
 	var w := Game.world
 	var want := {}
-	for idx in w.buildings:
-		var b: Building = w.buildings[idx]
-		if b.def_id == Defs.B_LAMP and not b.blueprint \
+	for idx in w.bcat("elec"):   # index des bâtiments électriques (entrées périmées possibles)
+		var b: Building = w.buildings.get(idx)
+		if b != null and b.def_id == Defs.B_LAMP and not b.blueprint \
 				and Game.power != null and Game.power.is_on(idx):
 			want[idx] = true
 	for idx in lamp_lights.keys():
@@ -945,11 +1040,49 @@ func _sync_lamp_lights(darkness: float) -> void:
 		add_child(light)
 		lamp_lights[idx] = light
 
+## Disque blanc lissé (32 px) teinté par couleur : une braise = un quad texturé,
+## bien moins cher qu'un draw_circle (polygone de 64 segments).
+func _ember_texture() -> Texture2D:
+	return _disc_texture()
+
+## Disque blanc lissé (rayon = demi-texture) pour braises et pastilles.
+func _disc_texture() -> Texture2D:
+	if _ember_tex == null:
+		_ember_tex = _make_ring_tex(0.0)
+	return _ember_tex
+
+## Anneau lissé : épaisseur 1 px pour un rayon extérieur de 6.3 px (anneau de désignation).
+func _ring_texture() -> Texture2D:
+	if _ring_tex == null:
+		_ring_tex = _make_ring_tex(5.3 / 6.3)
+	return _ring_tex
+
+func _make_ring_tex(inner_frac: float) -> Texture2D:
+	var n := 64
+	var im := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var ctr := Vector2(n * 0.5 - 0.5, n * 0.5 - 0.5)
+	var ro := n * 0.5 - 0.5
+	var ri := ro * inner_frac
+	for y in n:
+		for x in n:
+			var dd := Vector2(x, y).distance_to(ctr)
+			var a := clampf(ro - dd + 0.5, 0.0, 1.0)
+			if inner_frac > 0.0:
+				a = minf(a, clampf(dd - ri + 0.5, 0.0, 1.0))
+			im.set_pixel(x, y, Color(1, 1, 1, a))
+	return ImageTexture.create_from_image(im)
+
 func _draw_fx(c: Node2D) -> void:
-	for e in embers:
-		var t: float = e.age / e.life
+	var tex := _ember_texture()
+	var zone := _vis.grow(32.0)
+	for i in _e_pos.size():
+		var ep: Vector2 = _e_pos[i]
+		if not zone.has_point(ep):
+			continue
+		var t: float = _e_age[i] / _e_life[i]
 		var col := Color(1.0, 0.82 - t * 0.45, 0.25, (1.0 - t) * 0.85)
-		c.draw_circle(e.pos, 1.1 * (1.0 - t * 0.5), col)
+		var r: float = 1.1 * (1.0 - t * 0.5)
+		c.draw_texture_rect(tex, Rect2(ep.x - r, ep.y - r, r * 2.0, r * 2.0), false, col)
 
 func _draw_tool(c: Node2D) -> void:
 	if tool.is_empty() or Game.world == null:
@@ -1014,6 +1147,7 @@ class Overlay:
 	func _draw() -> void:
 		if view == null or Game.world == null:
 			return
+		var t0 := Time.get_ticks_usec() if view.prof_enabled else 0
 		match mode:
 			0:
 				view._draw_zones(self)
@@ -1029,6 +1163,8 @@ class Overlay:
 				view._draw_smoke(self)
 			6:
 				view._draw_tool(self)
+		if view.prof_enabled:
+			view._prof("draw_mode_%d" % mode, t0)
 
 func _draw_screen_labels(c: Control) -> void:
 	## Dessine prénoms des colons et quantités d'objets en pixels écran 1:1 (netteté parfaite à tout zoom).
@@ -1062,7 +1198,13 @@ func _draw_screen_labels(c: Control) -> void:
 			if not cull.has_point(sp):
 				continue
 			var txt := str(e[1])
-			var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, item_fsize).x
+			var twk: int = int(e[1]) * 32 + item_fsize
+			var tw: float = _tw_cache.get(twk, -1.0)
+			if tw < 0.0:
+				tw = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, item_fsize).x
+				if _tw_cache.size() > 4096:
+					_tw_cache.clear()
+				_tw_cache[twk] = tw
 			var pos := Vector2(roundf(sp.x - tw), roundf(sp.y))
 			c.draw_string_outline(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, item_fsize, 3, Color(0.03, 0.025, 0.02, 0.95))
 			c.draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, item_fsize, Color(0.98, 0.95, 0.86))
@@ -1126,7 +1268,10 @@ class LabelsOverlay:
 
 	func _draw() -> void:
 		if view != null and Game.world != null:
+			var t0 := Time.get_ticks_usec() if view.prof_enabled else 0
 			view._draw_screen_labels(self)
+			if view.prof_enabled:
+				view._prof("labels", t0)
 
 ## ---------------------------------------------------------------- météo (vague 4)
 ## Particules pluie/neige, voiles de brouillard et teintes de température,

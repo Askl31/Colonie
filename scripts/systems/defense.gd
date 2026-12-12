@@ -116,8 +116,8 @@ static func mortar_supply_needs() -> Array:
 	var w := Game.world
 	if w == null:
 		return _mortar_needs
-	for idx in w.buildings:
-		var b: Building = w.buildings[idx]
+	for idx in w.bcat("mortar"):
+		var b: Building = w.buildings.get(idx)
 		if b == null or b.blueprint or not b.def().get("mortar", false):
 			continue
 		var item_id: String = b.def().get("shell_item", Defs.SHELL_HE)

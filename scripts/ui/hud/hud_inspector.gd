@@ -174,9 +174,9 @@ func _refresh_inspect() -> void:
 		elif r.surrendered:
 			hud.inspect_content.add_child(hud._label("S'est rendu — capturable.", 12, Color(0.9, 0.88, 0.8)))
 			var has_bed := false
-			for idx in Game.world.buildings:
-				var b: Building = Game.world.buildings[idx]
-				if not b.blueprint and b.def().get("prison", false):
+			for idx in Game.world.bcat("prison"):   # index des lits de prison (entrées périmées possibles)
+				var b: Building = Game.world.buildings.get(idx)
+				if b != null and not b.blueprint and b.def().get("prison", false):
 					has_bed = true
 					break
 			if has_bed:

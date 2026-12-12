@@ -13,11 +13,18 @@ var buildings: Dictionary[int, Building] = {}   # tile_idx -> Building
 ## contenir des entrées périmées (plan terminé, bâtiment retiré par un accès
 ## direct) : les appelants re-vérifient l'état du Building.
 ## bp = plans ; bed/prison/joy/hive/cook/drill = drapeaux de définition ;
-## block = bloquant non naturel ; elec = réseau électrique ; bench = non naturel.
+## block = bloquant non naturel ; elec = réseau électrique ; bench = non naturel ;
+## fire = source de feu (feu de camp) ; heat = feu, chauffage ou climatiseur ;
+## vent = ventilation ; mortar = mortier.
 const BCATS: Array[String] = ["bp", "bed", "prison", "joy", "hive", "cook", "drill",
-		"block", "elec", "bench"]
+		"block", "elec", "bench", "fire", "heat", "vent", "mortar"]
 var _bcat: Dictionary = {"bp": {}, "bed": {}, "prison": {}, "joy": {}, "hive": {},
-		"cook": {}, "drill": {}, "block": {}, "elec": {}, "bench": {}}
+		"cook": {}, "drill": {}, "block": {}, "elec": {}, "bench": {}, "fire": {},
+		"heat": {}, "vent": {}, "mortar": {}}
+## Version de l index des plans (`bp`) : incrémentée à chaque insertion/retrait
+## (pose, fin de chantier, démolition, rechargement) — sert à invalider les
+## caches qui dépendent de la liste des plans (tri par distance des bâtisseurs).
+var bp_ver := 0
 var items: Dictionary[int, Array] = {}     # tile_idx -> Array[ItemStack]
 var designations: Dictionary[String, Dictionary] = {}  # type -> Dictionary(tile_idx -> true)
 var stock_zones: Array[Rect2i] = []   # Array[Rect2i]
@@ -70,6 +77,7 @@ func _index_building(tile_idx: int, b: Building) -> void:
 			_bcat["block"][tile_idx] = true
 		if b.blueprint:
 			_bcat["bp"][tile_idx] = true
+			bp_ver += 1
 	if d.has("bed") and d.get("bed", false):
 		_bcat["bed"][tile_idx] = true
 	if d.get("prison", false):
@@ -84,9 +92,18 @@ func _index_building(tile_idx: int, b: Building) -> void:
 		_bcat["drill"][tile_idx] = true
 	if d.get("power", {}).size() > 0:
 		_bcat["elec"][tile_idx] = true
+	if d.get("fire", false):
+		_bcat["fire"][tile_idx] = true
+	if d.get("fire", false) or b.def_id == Defs.B_HEATER or b.def_id == Defs.B_COOLER:
+		_bcat["heat"][tile_idx] = true
+	if d.get("vent", false):
+		_bcat["vent"][tile_idx] = true
+	if d.get("mortar", false):
+		_bcat["mortar"][tile_idx] = true
 
 func rebuild_bcat() -> void:
 	## Reconstruit tous les index depuis `buildings` (chargement, écrasement).
+	bp_ver += 1
 	for c in BCATS:
 		_bcat[c] = {}
 	for tile_idx in buildings:
@@ -97,17 +114,16 @@ func rebuild_bcat() -> void:
 func bcat(cat: String) -> Dictionary:
 	return _bcat[cat]
 
-## Plans de construction en attente ; purge les entrées terminées/disparues.
+## Plans de construction en attente. L index est exact : la pose passe par
+## add_building / chargement, la fin de chantier par blueprint_done(), la
+## démolition par remove_building().
 func blueprint_tiles() -> Dictionary:
-	var d: Dictionary = _bcat["bp"]
-	var stale: Array = []
-	for tile_idx in d:
-		var b: Building = buildings.get(tile_idx)
-		if b == null or not b.blueprint:
-			stale.append(tile_idx)
-	for tile_idx in stale:
-		d.erase(tile_idx)
-	return d
+	return _bcat["bp"]
+
+## Un plan vient d etre achevé (blueprint -> construit) : sort de l index.
+func blueprint_done(tile_idx: int) -> void:
+	if _bcat["bp"].erase(tile_idx):
+		bp_ver += 1
 
 func idx(x: int, y: int) -> int:
 	return y * w + x
@@ -209,7 +225,8 @@ func remove_building(v: Vector2i) -> void:
 	var old: Building = buildings.get(idx_of(v))
 	if buildings.erase(idx_of(v)):
 		for c in BCATS:
-			_bcat[c].erase(idx_of(v))
+			if _bcat[c].erase(idx_of(v)) and c == "bp":
+				bp_ver += 1
 		undesignate("mine", v)
 		undesignate("deconstruct", v)
 		undesignate("loot", v)
@@ -402,19 +419,36 @@ func tick_items() -> void:
 
 # ------------------------------------------------------------- circulation
 
+## Coût de déplacement par id de terrain (Defs.T[id].cost), indexé par id :
+## évite deux lookups de dictionnaires par appel de walkable (chemin chaud).
+static var _tcost: Array[float] = []
+
+static func terrain_costs() -> Array[float]:
+	if _tcost.is_empty():
+		var top := 0
+		for tid: int in Defs.T:
+			top = maxi(top, tid)
+		_tcost.resize(top + 1)
+		_tcost.fill(0.0)
+		for tid: int in Defs.T:
+			_tcost[tid] = float(Defs.T[tid].cost)
+	return _tcost
+
 func walkable(v: Vector2i) -> bool:
-	if not in_bounds(v):
+	if v.x < 0 or v.y < 0 or v.x >= w or v.y >= h:
 		return false
+	var i := v.y * w + v.x
+	var b: Building = buildings.get(i)
 	# vague 12 : un pont rend franchissable une tuile d'eau (lookup seulement
 	# sur les tuiles au coût nul — le chemin chaud terrestre reste inchangé)
-	if Defs.T[terrain[idx_of(v)]].cost <= 0.0:
-		var pb: Building = buildings.get(idx_of(v))
-		return pb != null and not pb.blueprint and pb.def_id == Defs.B_BRIDGE
-	var b: Building = buildings.get(idx_of(v))
+	if terrain_costs()[terrain[i]] <= 0.0:
+		return b != null and not b.blueprint and b.def_id == Defs.B_BRIDGE
 	if b != null and not b.blueprint:
-		if b.def().get("door", false) and (b.locked or b.forbidden):
-			return false
-		if b.def().blocks and not b.def().get("door", false):
+		var d: Dictionary = b.def()
+		if d.get("door", false):
+			if b.locked or b.forbidden:
+				return false
+		elif d.blocks:
 			return false
 	return true
 

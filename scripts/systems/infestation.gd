@@ -44,9 +44,9 @@ func tick() -> void:
 		return
 	spawn_cd = Game.tick + Defs.TICKS_PER_HOUR
 	var hives: Array = []
-	for idx in w.buildings:
-		var b: Building = w.buildings[idx]
-		if not b.blueprint and b.def().get("hive", false):
+	for idx in w.bcat("hive"):
+		var b: Building = w.buildings.get(idx)
+		if b != null and not b.blueprint and b.def().get("hive", false):
 			hives.append(w.xy(idx))
 	if hives.is_empty():
 		return

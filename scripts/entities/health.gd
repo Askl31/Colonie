@@ -272,6 +272,10 @@ func install_bionic(part := "") -> String:
 
 # ================================================================ facteurs
 
+const LEGS: Array[String] = ["leg_l", "leg_r"]
+const ARMS: Array[String] = ["arm_l", "arm_r"]
+const EYES: Array[String] = ["eye_l", "eye_r"]
+
 func _parts_frac(list: Array) -> float:
 	var sum := 0.0
 	for part in list:
@@ -287,14 +291,14 @@ func _bionic_bonus(list: Array) -> float:
 
 func mobility_factor() -> float:
 	## Jambes abîmées = déplacement ralenti (0.5 si détruites ; +0.15 par jambe bionique).
-	return 0.5 + 0.5 * _parts_frac(["leg_l", "leg_r"]) + _bionic_bonus(["leg_l", "leg_r"])
+	return 0.5 + 0.5 * _parts_frac(LEGS) + _bionic_bonus(LEGS)
 
 func manipulation_factor() -> float:
 	## Bras abîmés = travail ralenti (+0.15 par bras bionique).
-	return 0.6 + 0.4 * _parts_frac(["arm_l", "arm_r"]) + _bionic_bonus(["arm_l", "arm_r"])
+	return 0.6 + 0.4 * _parts_frac(ARMS) + _bionic_bonus(ARMS)
 
 func sight_factor() -> float:
-	return _parts_frac(["eye_l", "eye_r"]) + _bionic_bonus(["eye_l", "eye_r"])
+	return _parts_frac(EYES) + _bionic_bonus(EYES)
 
 # ================================================================ tick
 

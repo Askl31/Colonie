@@ -369,9 +369,9 @@ func _build_colony_tab() -> void:
 	sv.add_child(_lbl("ÉTAT DE LA COLONIE", 12, C_GOLD))
 	var built := 0
 	if Game.world != null:
-		for idx in Game.world.buildings:
-			var b: Building = Game.world.buildings[idx]
-			if not b.natural and not b.blueprint:
+		for idx in Game.world.bcat("bench"):   # index des bâtiments non naturels (entrées périmées possibles)
+			var b: Building = Game.world.buildings.get(idx)
+			if b != null and not b.natural and not b.blueprint:
 				built += 1
 	sv.add_child(_lbl("Date : %s · Colons vivants : %d · Bâtiments : %d · Raids subis : %d" % [
 		Game.date_string(), Game.pawns.size(), built, Game.raid_count], 12, C_TEXT))

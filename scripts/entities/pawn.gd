@@ -622,9 +622,9 @@ func _near_fire() -> bool:
 		return _near_fire_cache_result
 	_near_fire_cache = Game.tick
 	_near_fire_cache_result = false
-	for idx in Game.world.buildings:
-		var b: Building = Game.world.buildings[idx]
-		if not b.blueprint and b.def().get("fire", false) \
+	for idx in Game.world.bcat("fire"):
+		var b: Building = Game.world.buildings.get(idx)
+		if b != null and not b.blueprint and b.def().get("fire", false) \
 				and Game.world.xy(idx).distance_to(tile()) <= 5:
 			_near_fire_cache_result = true
 			return true
@@ -890,9 +890,12 @@ func _nearest_building_tile(required: Dictionary) -> Vector2i:
 	## La tuile du bâtiment remplissant les conditions, la plus proche.
 	var best := Vector2i(-1, -1)
 	var best_d := 1e9
-	for idx in Game.world.buildings:
-		var b: Building = Game.world.buildings[idx]
-		if b.blueprint:
+	# index de catégorie quand la recherche porte sur les sources de feu
+	var scan: Dictionary = Game.world.bcat("fire") if required.size() == 1 \
+			and required.has("fire") and required["fire"] == true else Game.world.buildings
+	for idx in scan:
+		var b: Building = Game.world.buildings.get(idx)
+		if b == null or b.blueprint:
 			continue
 		var ok := true
 		for k in required:
@@ -2139,6 +2142,7 @@ func _build_work_tick() -> void:
 	Game.world.mark_dirty(job.target)
 	if b.work_left <= 0.0:
 		b.blueprint = false
+		Game.world.blueprint_done(job.target.y * Game.world.w + job.target.x)
 		b.hp = b.def().hp
 		if b.minified and b.minified_quality >= 0:
 			# vague 15 : réinstallation d'un meuble démonté — la qualité

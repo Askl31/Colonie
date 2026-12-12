@@ -524,6 +524,28 @@ func _shelf_at(v: Vector2i) -> bool:
 
 ## ---------------------------------------------------------------- construction / démolition
 
+## Plans triés par distance au pion. Le tri (instable) ne dépend que de la liste
+## des plans et de la tuile du pion : mis en cache par pion tant que ni l un ni
+## l autre ne changent (les pions à zones restreintes ne sont pas cachés).
+var _bp_sorted: Dictionary = {}   # pawn.id -> {ver, tile, world, list}
+
+func _sorted_blueprints(pawn: Pawn) -> Array:
+	var pt := pawn.tile()
+	var cacheable: bool = pawn.allowed_zones.is_empty()
+	if cacheable:
+		var c: Dictionary = _bp_sorted.get(pawn.id, {})
+		if not c.is_empty() and c.ver == world.bp_ver and c.tile == pt and c.world == world:
+			return c.list
+	var bps: Array = []
+	for idx in world.blueprint_tiles():
+		var bt := world.xy(idx)
+		if _zone_ok(pawn, bt):
+			bps.append(bt)
+	var sorted := _sorted_candidates(pawn, bps)
+	if cacheable:
+		_bp_sorted[pawn.id] = {"ver": world.bp_ver, "tile": pt, "world": world, "list": sorted}
+	return sorted
+
 func _build_or_deconstruct(pawn: Pawn) -> Dictionary:
 	# démolitions désignées en priorité (bâtiments, puis sols — vague 11)
 	var tiles: Array = _desig_tiles("deconstruct")
@@ -552,12 +574,12 @@ func _build_or_deconstruct(pawn: Pawn) -> Dictionary:
 			continue
 		return {"kind": "deconstruct", "stand": stand, "target": t, "work_left": 300.0}
 	# plans de construction
-	var bps: Array = []
-	for idx in world.blueprint_tiles():
-		var bt := world.xy(idx)
-		if _zone_ok(pawn, bt):
-			bps.append(bt)
-	for t: Vector2i in _sorted_candidates(pawn, bps):
+	for t: Vector2i in _sorted_blueprints(pawn):
+		# déjà réservé par un colon actif : ni poste ni blocage à calculer
+		# (ni _block_candidate ni reserve n auraient d effet)
+		var held = world.reservations.get(_rkey(t))
+		if held is int and held > 0:
+			continue
 		var stand := _stand_near(pawn, t, false)
 		if stand == Vector2i(-1, -1):
 			_block_candidate(t)

@@ -64,9 +64,9 @@ func _vent_indices() -> Array[int]:
 		_vent_cache_tick = Game.tick
 		_vent_cache.clear()
 		if Game.power != null:
-			for idx in Game.world.buildings:
-				var b: Building = Game.world.buildings[idx]
-				if not b.blueprint and b.def().get("vent", false) and Game.power.is_on(idx):
+			for idx in Game.world.bcat("vent"):
+				var b: Building = Game.world.buildings.get(idx)
+				if b != null and not b.blueprint and b.def().get("vent", false) and Game.power.is_on(idx):
 					_vent_cache.append(idx)
 	return _vent_cache
 
@@ -88,9 +88,9 @@ func _temp_spots() -> Array[Dictionary]:
 	if Game.tick - _warm_cache_tick > 300 or _warm_cache_tick < 0:
 		_warm_cache_tick = Game.tick
 		_warm_cache.clear()
-		for idx in Game.world.buildings:
-			var b: Building = Game.world.buildings[idx]
-			if b.blueprint:
+		for idx in Game.world.bcat("heat"):
+			var b: Building = Game.world.buildings.get(idx)
+			if b == null or b.blueprint:
 				continue
 			if b.def().get("fire", false):
 				_warm_cache.append({"idx": idx, "delta": 12.0})

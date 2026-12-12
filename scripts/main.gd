@@ -47,6 +47,9 @@ func _ready() -> void:
 	# modes de capture automatisés (tests/screenshot) : partie libre immédiate,
 	# sans passer par l'écran de démarrage
 	var args := OS.get_cmdline_user_args()
+	if "--bench-render" in args:
+		_bench_render_setup()
+		return
 	if "--screenshot" in args or "--screenshot-menu" in args or "--screenshot-zoom" in args:
 		Game.new_game()
 	if "--screenshot" in args:
@@ -143,6 +146,176 @@ func _screenshot_setup() -> void:
 	await _capture("user://screenshot_assign.png")
 	get_tree().quit(0)
 
+## ---------------------------------------------------------------- banc de rendu
+## `-- --bench-render [--bench-seconds=N]` : grosse base sur graine fixe, vitesse x2,
+## caméra sur un trajet fixe (pan + zoom). Imprime ms/frame moyen et p95, draw calls.
+var _bench_on := false
+var _bench_t := 0.0
+var _bench_dur := 20.0
+var _bench_warm := 2.0
+var _bench_frames: Array = []     # delta (ms)
+var _bench_proc: Array = []       # Performance.TIME_PROCESS (ms)
+var _bench_calls: Array = []
+var _bench_cpu: Array = []      # temps CPU de rendu (ms)
+var _bench_gpu: Array = []
+var _bench_center := Vector2.ZERO
+var _bench_stats := 0
+
+func _bench_render_setup() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--bench-seconds="):
+			_bench_dur = float(a.substr(16))
+	Game.new_game(4242)
+	var w := Game.world
+	var s := w.cam_start
+	var kinds: Array = [Defs.B_BED, Defs.B_TABLE, Defs.B_STOOL, Defs.B_CHESS, Defs.B_TV,
+			Defs.B_WALL_WOOD, Defs.B_FIRE, Defs.B_WALL_STONE, Defs.B_SHELF]
+	var n := 0
+	for dy in range(-22, 23):
+		for dx in range(-22, 23):
+			var v := s + Vector2i(dx, dy)
+			if not w.in_bounds(v) or w.buildings.has(w.idx_of(v)) or w.t_at(v) == Defs.WATER:
+				continue
+			var m := (dx * 7 + dy * 3 + 1000) % 5
+			if m == 0:
+				w.add_building(v, kinds[n % kinds.size()], n % 11 == 0)
+				n += 1
+			elif m == 2 and (dx + dy) % 3 == 0:
+				w.add_item(v, Defs.WOOD if n % 2 == 0 else Defs.STEEL, 5 + n % 40)
+				n += 1
+	# réseau électrique : câbles, éoliennes, lampes (halos)
+	for dx in range(-20, 21):
+		var v := s + Vector2i(dx, 24)
+		if w.in_bounds(v) and not w.buildings.has(w.idx_of(v)):
+			w.add_building(v, Defs.B_CABLE, false)
+			if dx % 4 == 0:
+				var vl := v + Vector2i(0, -1)
+				if not w.buildings.has(w.idx_of(vl)):
+					w.add_building(vl, Defs.B_LAMP, false)
+				var vw := v + Vector2i(0, 1)
+				if not w.buildings.has(w.idx_of(vw)):
+					w.add_building(vw, Defs.B_WIND, false)
+	w.add_stock_zone(Rect2i(s + Vector2i(-3, 5), Vector2i(8, 6)))
+	w.add_stock_zone(Rect2i(s + Vector2i(-30, -30), Vector2i(10, 8)))
+	w.add_grow_zone(Rect2i(s + Vector2i(8, -10), Vector2i(10, 8)), "rice")
+	w.add_pen_zone(Rect2i(s + Vector2i(-18, 8), Vector2i(8, 6)))
+	var d := 0
+	for idx in w.plants:
+		var p: Plant = w.plants[idx]
+		if p.def().kind == "tree" and d < 200 and w.xy(idx).distance_to(s) < 45:
+			w.designate("chop" if d % 2 == 0 else "harvest", w.xy(idx))
+			d += 1
+	for idx in w.buildings:
+		var b: Building = w.buildings[idx]
+		if b.natural and d < 400 and w.xy(idx).distance_to(s) < 40 and idx % 3 == 0:
+			w.designate("mine", w.xy(idx))
+			d += 1
+	view.prof_enabled = true
+	Game.stats_changed.connect(func(): _bench_stats += 1)
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	Game.set_speed(0 if "--bench-pause" in OS.get_cmdline_user_args() else 2)
+	_bench_center = Vector2(s) * float(Defs.TILE)
+	cam.center_on(_bench_center)
+	cam.zoom_target = 1.75
+	cam.zoom = Vector2(1.75, 1.75)
+	hud.ui_root.visible = true
+	main_menu.hide()
+	print("BENCH-RENDER base : bâtiments=%d zones=%d désignations=%d piles=%d" % [
+			w.buildings.size(), w.stock_zones.size() + w.grow_zones.size() + w.pen_zones.size(), d, w.items.size()])
+	if "--bench-shot" in OS.get_cmdline_user_args():
+		_bench_shots()
+		return
+	_bench_on = true
+
+## `--bench-shot` : captures déterministes (graine fixe) jour/nuit, pour comparer deux versions du rendu.
+func _bench_shots() -> void:
+	Game.set_speed(0)
+	var s := Vector2(Game.world.cam_start) * float(Defs.TILE)
+	Game.select(Game.pawns[0])
+	var views: Array = [
+		[15000, Vector2.ZERO, 1.75], [15000, Vector2(0, 20), 3.5],
+		[42500, Vector2.ZERO, 1.75], [42500, Vector2(0, 22), 2.5], [42500, Vector2(-8, -4), 3.0],
+		[15000, Vector2(10, 5), 0.6], [15000, Vector2(-20, -15), 1.2]]
+	var i := 0
+	for v in views:
+		Game.tick = int(v[0])
+		cam.center_on(s + v[1] * float(Defs.TILE))
+		cam.zoom_target = v[2]
+		cam.zoom = Vector2(v[2], v[2])
+		await get_tree().create_timer(1.0).timeout
+		await _capture("user://bench_shot_%d.png" % i)
+		i += 1
+	get_tree().quit(0)
+
+func _bench_step(delta: float) -> void:
+	_bench_t += delta
+	var u := maxf(0.0, _bench_t - _bench_warm) / _bench_dur
+	# trajet fixe : cercle large + oscillation de zoom
+	var ang := u * TAU * 1.5
+	var rad := 14.0 * float(Defs.TILE) * (0.5 + 0.5 * sin(u * TAU))
+	cam.position = _bench_center + Vector2(cos(ang), sin(ang)) * (rad + 6.0 * float(Defs.TILE))
+	var z := 1.9 + 1.1 * sin(u * TAU * 2.0)
+	cam.zoom_target = z
+	cam.zoom = Vector2(z, z)
+	if _bench_t < _bench_warm:
+		return
+	if _bench_frames.is_empty():
+		view.prof_us.clear()
+		view.prof_calls.clear()
+	_bench_frames.append(delta * 1000.0)
+	_bench_proc.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+	_bench_cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu())
+	_bench_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
+	_bench_calls.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	if u >= 1.0:
+		_bench_on = false
+		_bench_report()
+		get_tree().quit(0)
+
+func _bench_report() -> void:
+	var fr := _bench_frames.duplicate()
+	fr.sort()
+	var pr := _bench_proc.duplicate()
+	pr.sort()
+	var cl := _bench_calls.duplicate()
+	cl.sort()
+	var cpu := _bench_cpu.duplicate()
+	cpu.sort()
+	var gpu := _bench_gpu.duplicate()
+	gpu.sort()
+	var sc := 0.0
+	var sg := 0.0
+	for i in cpu.size():
+		sc += cpu[i]
+		sg += gpu[i]
+	var n := fr.size()
+	print("BENCH-RENDER rendu CPU ms moy=%.2f p95=%.2f | GPU ms moy=%.2f p95=%.2f" % [sc / n, cpu[mini(n - 1, int(float(n) * 0.95))], sg / n, gpu[mini(n - 1, int(float(n) * 0.95))]])
+	var sum := 0.0
+	var sump := 0.0
+	var sumc := 0.0
+	for i in n:
+		sum += fr[i]
+		sump += pr[i]
+		sumc += cl[i]
+	var i95 := mini(n - 1, int(float(n) * 0.95))
+	print("BENCH-RENDER frames=%d  frame ms moy=%.2f p95=%.2f | process ms moy=%.2f p95=%.2f | draw calls moy=%.0f p95=%.0f max=%.0f" % [
+			n, sum / n, fr[i95], sump / n, pr[i95], sumc / n, cl[i95], cl[n - 1]])
+	print("BENCH-RENDER stats_changed émis : %d fois" % _bench_stats)
+	var h0 := Time.get_ticks_usec()
+	for i in 30:
+		hud._on_stats()
+	var h1 := Time.get_ticks_usec()
+	for i in 30:
+		hud._refresh_colony_alerts()
+	var h2 := Time.get_ticks_usec()
+	print("BENCH-RENDER HUD _on_stats=%.3f ms  _refresh_colony_alerts=%.3f ms" % [float(h1 - h0) / 30000.0, float(h2 - h1) / 30000.0])
+	print("BENCH-RENDER noeuds=%d" % [get_tree().get_node_count()])
+	for k in view.prof_us:
+		print("BENCH-RENDER prof %s : %.3f ms/frame (%d appels)" % [k,
+				float(view.prof_us[k]) / 1000.0 / maxf(1.0, float(n)), view.prof_calls.get(k, 0)])
+
 func _screenshot_menu_setup() -> void:
 	await get_tree().create_timer(1.0).timeout
 	SaveLoad.save_game(SaveLoad.PATH, "Sauvegarde rapide")
@@ -187,6 +360,8 @@ func _capture(path: String) -> void:
 func _process(_d: float) -> void:
 	if Game.world == null:
 		return
+	if _bench_on:
+		_bench_step(_d)
 	# vague 16 : la caméra a bougé → action « explorer » du tutoriel guidé
 	if Game.tutorial != null and Game.tutorial.is_active() \
 			and (cam.position != _last_cam_pos or cam.zoom != _last_cam_zoom):

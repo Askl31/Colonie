@@ -173,9 +173,9 @@ func _has_blueprint(def_id: String) -> bool:
 	var w := Game.world
 	if w == null:
 		return false
-	for idx in w.buildings:
-		var b: Building = w.buildings[idx]
-		if b.blueprint and b.def_id == def_id:
+	for idx in w.blueprint_tiles():
+		var b: Building = w.buildings.get(idx)
+		if b != null and b.blueprint and b.def_id == def_id:
 			return true
 	return false
 

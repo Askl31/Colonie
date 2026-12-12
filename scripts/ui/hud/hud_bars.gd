@@ -421,9 +421,9 @@ func _refresh_colony_alerts() -> void:
 				manhunter_a.tile()])
 	var hive_tile := Vector2i(-1, -1)
 	var hive_n := 0
-	for idx in Game.world.buildings:
-		var b: Building = Game.world.buildings[idx]
-		if not b.blueprint and b.def().get("hive", false):
+	for idx in Game.world.bcat("hive"):   # index des ruches (entrées périmées possibles)
+		var b: Building = Game.world.buildings.get(idx)
+		if b != null and not b.blueprint and b.def().get("hive", false):
 			hive_n += 1
 			if hive_tile == Vector2i(-1, -1):
 				hive_tile = Game.world.xy(idx)

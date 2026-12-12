@@ -474,7 +474,7 @@ développement.
 > un bouton de vitesse, scroll conservé des panneaux, inspecteur rafraîchi.
 
 - ~~**Gameplay**, **Performance**, **Robustesse**, **Architecture** (audit session 23)~~ ✅ traités en sessions 24–25.
-- **Performance (reste)** : pas de culling écran des calques zones/désignations/overlay (volontaire : ils ne sont redessinés que périodiquement) ; scans complets de `world.buildings` encore présents dans `climate.gd`/`ecology.gd`, `combat.gd`, `defense.gd`, `infestation.gd`, `tutorial.gd` ; l'index `bp` des plans est purgé paresseusement (la fin de chantier dans `pawn.gd` n'est pas interceptée).
+- **Performance (reste)** : pas de culling écran des calques zones/désignations/overlay (volontaire : ils ne sont redessinés que périodiquement) ; `combat.explode` parcourt encore tous les `world.buildings` (événement rare) ; `JobBoard.nearest_stack`/`nearest_food` rescannent `world.items` à chaque appel. Session 26 : index `bp` exact (`blueprint_done`), nouvelles catégories `fire`/`heat`/`vent`/`mortar`, tri des plans mis en cache par bâtisseur, A* à tampons réutilisés et voisins inlinés, `walkable` allégé ; banc `bench_big` (18 colons, ~2 500 bâtiments).
 - **Architecture (reste)** : `GameSystem.tick()` n'est pas encore utilisé par `sim_tick` (cadences gardées dans Game) ; la sérialisation reste centralisée dans `save_load.gd` (pas de `serialize/deserialize` par système) ; `pawn.gd` (~2 800 lignes) et `job_board.gd` (~1 200 lignes) restent volumineux.
 
 ## Feuille de route vagues 0–16 terminée ✅
