@@ -30,8 +30,14 @@
 Sessions **hors plan d'origine** (ne comptent pas dans les vagues) : 5 — refonte
 graphique & HUD HD, 6 — menu système & polish HUD. Détails dans [SUIVI.md](SUIVI.md).
 
-État de référence : 39 tests automatisés au vert (`smoke` + 38 `tests/test_*.tscn` dont `test_armor`, `test_qol` et `test_caravan2`) + `analyze` / `analyze_hud`, save **v18**.
-Global SUIVI = **100 %** des vagues 0–15 (hors DLC).
+État de référence : 44 tests automatisés au vert (`smoke` + 43 `tests/test_*.tscn`, dont `test_audit_fixes` et `test_save_roundtrip`) + `analyze` / `analyze_hud` / `analyze_v16`, save **v19**.
+Global SUIVI = **100 %** des vagues 0–16 (hors DLC).
+
+Sessions **de maintenance** après la vague 16 : 23 — audit complet et
+correctifs (IA, combat, sauvegarde, interface) ; 24 — sauvegarde sûre
+(écriture atomique, chargement transactionnel) et tests de non-régression.
+La suite (bugs de jeu mineurs, performance, découpage de `hud.gd`/`game.gd`)
+est listée dans la dette technique de [SUIVI.md](SUIVI.md).
 
 > **Vague 15 ✅ terminée** : armure fine, allow/forbid, QoL bâtiments et
 > caravane avancée sont livrés en save v18 avec leurs trois tests dédiés

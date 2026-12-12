@@ -28,6 +28,7 @@ développement.
 | **Vagues 0–14 (hors DLC)** | **100 %** | vagues 0 à 14 complètes — implémentées et testées (save v17) |
 | **Vague 15** | **100 %** | armure fine & types de dégâts, allow/forbid, minifiables, étagères, hôpital & ventilation, caravane avancée (provisions, animaux de bât, embuscades, campement, routes & landmarks) — implémentées et testées (save v18) |
 | **Vague 16** | **100 %** | écran de démarrage (6 actions), tutoriel guidé 14 étapes (pause, verrouillage, détection d'actions, reprise save), options globales `user://options.cfg` — implémentées et testées (save v19) |
+| **Qualité & robustesse** | 🟡 en cours | sessions 23–24 : audit, ~20 bugs corrigés, sauvegarde atomique + chargement transactionnel, tests `test_audit_fixes` / `test_save_roundtrip` ; reste : bugs mineurs, performance, architecture (voir « Dette technique connue ») |
 
 ---
 
@@ -464,6 +465,10 @@ développement.
 
 ### Dette technique connue (issue de l'audit, session 23)
 
+> À vérifier manuellement en jeu (non couvert par les tests headless) : pan
+> caméra pendant la saisie, M sur la carte du monde, Espace après un clic sur
+> un bouton de vitesse, scroll conservé des panneaux, inspecteur rafraîchi.
+
 - **Gameplay** : nettoyage bloqué sur une saleté inaccessible/réservée ; colon mobilisé touché qui quitte son poste pour le corps à corps ; jump pack sans annulation du job ; médecin qui ramasse toujours `MED` ; `start_raid`/`spawn_caravan` sans point d'entrée retentés à chaque tick ; `pawn_seq`/`animal_seq` non remis à zéro (déterminisme) ; suppressions d'entités pendant l'itération de `sim_tick` ; visiteurs orphelins de `_gen_hospitality`.
 - **Performance** : scans complets de `world.buildings` (chantiers, lits, loisirs, ruches, sapeurs) à indexer par catégorie ; calques `fx`/`tool`/labels redessinés à chaque frame sans culling.
 - **Robustesse** : ~~écriture atomique, chargement transactionnel, test d'aller-retour, tests des correctifs~~ ✅ session 24 ; reste : récupération automatique du `.bak` si le jeu plante entre les deux renommages de `_write_atomic`.
@@ -471,6 +476,6 @@ développement.
 
 ## Feuille de route vagues 0–16 terminée ✅
 
-Toutes les vagues 0 à 16 définies dans [PLAN.md](PLAN.md) sont implémentées et couvertes par les 41 tests automatisés (`smoke`, `test_*` dont `test_tutorial`, `test_main_menu`, `test_armor`, `test_qol`, `test_caravan2`, `test_wave14`), `analyze`/`analyze_hud`/`analyze_v16` et l'audit zéro-fuite (**save v19**).
+Toutes les vagues 0 à 16 définies dans [PLAN.md](PLAN.md) sont implémentées et couvertes par les 44 tests automatisés (`smoke` + 43 `test_*` dont `test_tutorial`, `test_main_menu`, `test_audit_fixes`, `test_save_roundtrip`), `analyze`/`analyze_hud`/`analyze_v16` et l'audit zéro-fuite (**save v19**). Les sessions 23–24 (maintenance) ont corrigé les bugs relevés par l'audit et sécurisé la sauvegarde ; la dette restante est listée ci-dessus.
 
 La **vague 16** (écran de démarrage et tutoriel guidé) est **livrée en save v19** avec ses deux tests dédiés. La **vague 15** (armure fine, allow/forbid, minifiables, étagères, hôpital, ventilation et caravane avancée) est livrée en save v18. Les seuls éléments volontairement exclus restent les extensions DLC (🚫) et, au-delà : brouillard de guerre temps réel, cartes multiples simultanées et contenus inspirés des DLC (idéologies, royauté, génétique, anomalies).

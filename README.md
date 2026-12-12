@@ -520,20 +520,23 @@ Boucle de simulation : 60 ticks/s × multiplicateur de vitesse (x1/x2/x3),
 
 ## Pistes d'extension
 
-### Vague 15 livrée — vagues 0 à 15 terminées (save v18)
+### Vagues 0 à 16 terminées (save v19)
 
-Écarts restants face au RimWorld Wiki pour le jeu de base (hors DLC), documentés
-en décembre 2026. **Vagues 0 à 15 terminées (save v18)** : armure fine
-(tranchant/contondant/AP, ceintures bouclier/jump pack/fumigène), allow/forbid
-sur objets et portes, meubles minifiables, étagères, salle d'hôpital (lit
-médical + moniteur), ventilation et caravane avancée (provisions, embuscades,
-animaux de bât, campement, routes & landmarks).
+Écarts face au RimWorld Wiki pour le jeu de base (hors DLC), documentés
+en décembre 2026, tous comblés. La **vague 16** a ajouté l'écran de démarrage
+et le tutoriel guidé ; la **vague 15** l'armure fine (tranchant/contondant/AP,
+ceintures bouclier/jump pack/fumigène), allow/forbid sur objets et portes,
+meubles minifiables, étagères, salle d'hôpital (lit médical + moniteur),
+ventilation et caravane avancée (provisions, embuscades, animaux de bât,
+campement, routes & landmarks).
 
-### Audit & correctifs (session 23)
+### Audit, correctifs et sauvegarde sûre (sessions 23–24)
 
 Un audit complet du code a corrigé une vingtaine de bugs (IA, combat,
-sauvegarde, interface) ; la dette restante (gameplay, performance, robustesse
-des sauvegardes, découpage de `hud.gd`/`game.gd`) est listée dans
+sauvegarde, interface). La sauvegarde est désormais atomique et le chargement
+transactionnel, couverts par `test_save_roundtrip` ; les correctifs sont
+protégés par `test_audit_fixes`. La dette restante (bugs de jeu mineurs,
+performance, découpage de `hud.gd`/`game.gd`) est listée dans
 [SUIVI.md](SUIVI.md#dette-technique-connue-issue-de-laudit-session-23).
 
 ### Au-delà
