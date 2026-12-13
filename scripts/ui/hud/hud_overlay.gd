@@ -8,6 +8,11 @@ var hud: HUD
 # lecture de survol : recalculée si la tuile ou le tick change, sinon au plus toutes les 100 ms
 var _hover_sig := Vector3i(-1, -1, -1)
 var _hover_next_ms := 0
+var _speed_label: Label = null
+var _banner: PanelContainer = null
+var _banner_label: Label = null
+var _flash_until_ms := 0
+var _last_speed := -1
 
 
 func _init(h: HUD) -> void:
@@ -30,11 +35,12 @@ func _build_tool_hint() -> void:
 	hud.hint_panel = PanelContainer.new()
 	hud.hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.hint_panel.add_theme_stylebox_override("panel",
-			HUD.style_panel(Color(0.09, 0.10, 0.115, 0.92), HUD.C_BORDER, 4, 5))
-	hud._anchored(hud.hint_panel, 0.5, 1.0, 0.5, 1.0, -300, -84, 300, -58)
+			HudStyle.pill_style(Color(0.09, 0.10, 0.115, 0.94), HUD.C_GOLD))
+	hud._anchored(hud.hint_panel, 0.5, 1.0, 0.5, 1.0, 0, -118, 0, -90)
+	hud.hint_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hud.hint_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	hud.tool_hint = hud._label("", 12, Color(0.96, 0.86, 0.48))
 	hud.tool_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hud.tool_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	hud.hint_panel.add_child(hud.tool_hint)
 	hud.hint_panel.visible = false
 	hud.ui_root.add_child(hud.hint_panel)
@@ -55,9 +61,12 @@ func _refresh_tool_hint() -> void:
 		hud.hint_panel.visible = false
 		return
 	if hud.architect_panel != null and hud.architect_panel.visible:
-		hud._anchored(hud.hint_panel, 0.0, 1.0, 0.0, 1.0, 628, -84, 1188, -58)
+		hud._anchored(hud.hint_panel, 0.0, 1.0, 0.0, 1.0, 636, -118, 636, -90)
+		hud.hint_panel.grow_horizontal = Control.GROW_DIRECTION_END
 	else:
-		hud._anchored(hud.hint_panel, 0.5, 1.0, 0.5, 1.0, -300, -84, 300, -58)
+		hud._anchored(hud.hint_panel, 0.5, 1.0, 0.5, 1.0, 0, -118, 0, -90)
+		hud.hint_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hud.hint_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	hud.hint_panel.visible = true
 	match hud.tool.get("kind", ""):
 		"build":
@@ -99,6 +108,12 @@ func _refresh_tool_hint() -> void:
 			hud.tool_hint.text = "Bombarder — clic sur la zone cible (portée 15–80, sans ligne de vue) · Clic droit : annuler"
 		_:
 			hud.hint_panel.visible = false
+	if hud.hint_panel.visible:
+		# bandeau de mode : préfixe explicite + sortie par Clic droit ET Échap
+		var t: String = hud.tool_hint.text.replace("Clic droit : annuler", "Clic droit / Échap : annuler") \
+				.replace("Clic droit : quitter", "Clic droit / Échap : quitter")
+		hud.tool_hint.text = "MODE  ▸  " + t
+		hud.hint_panel.reset_size()
 
 func _build_hover_readout() -> void:
 	hud.hover_panel = PanelContainer.new()
@@ -213,6 +228,14 @@ func _build_time_panel() -> void:
 		hud.speed_buttons.append(b)
 		hb.add_child(b)
 
+	# libellé de vitesse courant (lisible d'un coup d'œil)
+	_speed_label = hud._label("PAUSE", 11, HudStyle.C_PAUSE)
+	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_speed_label.custom_minimum_size = Vector2(42, 0)
+	_speed_label.tooltip_text = "Vitesse de jeu : Espace = pause · 1 / 2 / 3 = ×1 / ×2 / ×3"
+	_speed_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	hb.add_child(_speed_label)
+
 	hb.add_child(VSeparator.new())
 
 	var b_help := Button.new()
@@ -235,7 +258,7 @@ func _build_time_panel() -> void:
 	b_menu.icon = TexGen.ui_icon("menu")
 	b_menu.expand_icon = true
 	b_menu.add_theme_constant_override("icon_max_width", 16)
-	b_menu.tooltip_text = "Sauvegardes, Commandes, Aide et Options (Échap)"
+	b_menu.tooltip_text = "Sauvegardes (F5 / F9), Commandes, Aide (F1) et Options — Échap"
 	b_menu.custom_minimum_size = Vector2(64, 28)
 	b_menu.add_theme_font_size_override("font_size", 11)
 	b_menu.add_theme_constant_override("h_separation", 4)
@@ -248,6 +271,7 @@ func _build_time_panel() -> void:
 	hb.add_child(b_menu)
 
 	hud.time_panel.add_child(hb)
+	_build_speed_banner()
 	hud.bottom_bar.add_child(hud.time_panel)
 
 func _refresh_speed() -> void:
@@ -256,9 +280,61 @@ func _refresh_speed() -> void:
 		hud.speed_buttons[i].button_pressed = active
 		hud._apply_button_styles(hud.speed_buttons[i], active)
 	var h := Game.hour()
+	if _speed_label != null:
+		_speed_label.text = "PAUSE" if Game.speed == 0 else "×%d" % Game.speed
+		_speed_label.add_theme_color_override("font_color",
+				HudStyle.C_PAUSE if Game.speed == 0 else HUD.C_TEXT)
+	_update_banner(Game.speed != _last_speed and _last_speed != -1)
+	_last_speed = Game.speed
 	hud.date_label.text = "J%d, %02dh%02d · %s" % [Game.day(), int(h), int(fmod(h, 1.0) * 60.0), Game.season_name()]
 	var wname := Game.weather_sys.name() if Game.weather_sys != null else "Clair"
 	hud.weather_label.text = "%.0f°C · %s" % [Game.ambient_temp(), wname]
 	hud.time_panel.tooltip_text = "%s\nTempérature extérieure : %.1f°C" % [Game.date_string(), Game.ambient_temp()]
 
 # ---------------------------------------------------------------- onglets du bas
+
+# ---------------------------------------------------------------- bannière pause / vitesse
+
+func _build_speed_banner() -> void:
+	_banner = PanelContainer.new()
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner_label = hud._label("", 14, HudStyle.C_PAUSE)
+	_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.add_child(_banner_label)
+	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hud._anchored(_banner, 0.5, 0.0, 0.5, 0.0, 0, 52, 0, 52)
+	_banner.visible = false
+	hud.ui_root.add_child(_banner)
+
+## Met à jour la bannière : « PAUSE » permanente, ou rappel bref du changement de vitesse.
+func _update_banner(changed: bool) -> void:
+	if _banner == null:
+		return
+	var tutorial_on: bool = Game.tutorial != null and Game.tutorial.is_active()
+	if changed and Game.speed > 0:
+		_flash_until_ms = Time.get_ticks_msec() + 1300
+	if tutorial_on or Game.world == null:
+		_banner.visible = false
+		return
+	_banner.offset_top = 124 if Game.pawns.size() >= 8 else 52
+	if Game.speed == 0:
+		_banner.add_theme_stylebox_override("panel",
+				HudStyle.pill_style(Color(0.16, 0.12, 0.05, 0.93), HudStyle.C_PAUSE))
+		_banner_label.add_theme_color_override("font_color", HudStyle.C_PAUSE)
+		_banner_label.text = "PAUSE  ·  Espace pour reprendre"
+		_banner.visible = true
+	elif Time.get_ticks_msec() < _flash_until_ms:
+		_banner.add_theme_stylebox_override("panel",
+				HudStyle.pill_style(Color(0.08, 0.12, 0.17, 0.90), HudStyle.C_INFO))
+		_banner_label.add_theme_color_override("font_color", HudStyle.C_INFO)
+		_banner_label.text = "Vitesse ×%d" % Game.speed
+		_banner.visible = true
+	else:
+		_banner.visible = false
+	_banner.reset_size()
+
+## Appelé chaque frame par le HUD : fait expirer le rappel de vitesse.
+func _tick_banner() -> void:
+	if _banner != null and _banner.visible and Game.speed > 0 \
+			and Time.get_ticks_msec() >= _flash_until_ms:
+		_banner.visible = false

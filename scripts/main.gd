@@ -42,6 +42,7 @@ func _ready() -> void:
 	add_child(tutorial_marker)
 	main_menu = MainMenu.new()
 	add_child(main_menu)
+	add_child(FpsOverlay.new())   # compteur FPS autonome (option « show_fps »)
 	# pas encore de monde : HUD invisible, l'écran de démarrage prend la main
 	hud.ui_root.visible = false
 	hud.system_menu.home_requested.connect(show_start_screen)
@@ -62,6 +63,11 @@ func _ready() -> void:
 		_screenshot_menu_setup()
 	elif "--screenshot-zoom" in args:
 		_screenshot_zoom_setup()
+	elif "--screenshot-graphics" in args:
+		_screenshot_graphics_setup(false)
+	elif "--screenshot-graphics-game" in args:
+		Game.new_game()
+		_screenshot_graphics_setup(true)
 	elif "--screenshot-start" in args:
 		# vague 16 : capture de l'écran de démarrage (aucune partie lancée)
 		_screenshot_start_setup()
@@ -361,6 +367,21 @@ func _screenshot_start_setup() -> void:
 	## Vague 16 : écran de démarrage seul (le monde n'existe pas encore).
 	await get_tree().create_timer(0.8).timeout
 	await _capture("user://screenshot_start.png")
+	get_tree().quit(0)
+
+func _screenshot_graphics_setup(in_game: bool) -> void:
+	## Capture du panneau Graphismes : écran de démarrage (options) ou menu système en jeu.
+	var fps_before: bool = bool(GameOptions.get_value("show_fps"))
+	GameOptions.set_value("show_fps", true)
+	if in_game:
+		hud.open_menu("graphics")
+		await get_tree().create_timer(0.6).timeout
+		await _capture("user://screenshot_graphics_game.png")
+	else:
+		main_menu.show_view("graphics")
+		await get_tree().create_timer(0.8).timeout
+		await _capture("user://screenshot_graphics.png")
+	GameOptions.set_value("show_fps", fps_before)   # ne pas laisser la capture modifier les options du joueur
 	get_tree().quit(0)
 
 func _screenshot_tutorial_setup() -> void:

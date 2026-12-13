@@ -50,6 +50,9 @@ var labels_layer: CanvasLayer
 var labels_ctrl: LabelsOverlay
 var weather_layer: CanvasLayer
 var weather_fx: WeatherFX
+var _lights_on := true            # option dynamic_lights (PointLight2D visibles)
+var _sway_on := true              # option plant_sway
+var _embers_on := true            # option fire_embers
 
 var tool := {}                   # outil courant (mis par le HUD)
 var drag_start := Vector2i(-1, -1)
@@ -348,11 +351,12 @@ void fragment() {
 
 const SWAY_SHADER := """
 shader_type canvas_item;
+uniform float strength = 1.0;   // 0 = feuillage immobile (option plant_sway)
 
 void vertex() {
 	vec2 world_origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xy;
 	float phase = world_origin.x * 0.09 + world_origin.y * 0.07;
-	float sway = sin(TIME * 1.65 + phase) * 2.4 + cos(TIME * 2.9 + phase * 1.7) * 0.8;
+	float sway = (sin(TIME * 1.65 + phase) * 2.4 + cos(TIME * 2.9 + phase * 1.7) * 0.8) * strength;
 	float h = clamp((0.88 - UV.y) / 0.88, 0.0, 1.0);
 	VERTEX.x += sway * pow(h, 1.35);
 }
@@ -369,6 +373,10 @@ func _ready() -> void:
 	sway_sh.code = SWAY_SHADER
 	tree_sway_mat = ShaderMaterial.new()
 	tree_sway_mat.shader = sway_sh
+	_sway_on = bool(GameOptions.get_value("plant_sway"))
+	tree_sway_mat.set_shader_parameter("strength", 1.0 if _sway_on else 0.0)
+	_lights_on = bool(GameOptions.get_value("dynamic_lights"))
+	_embers_on = bool(GameOptions.get_value("fire_embers"))
 
 	zones_layer = Overlay.new()
 	zones_layer.mode = 0
@@ -526,9 +534,29 @@ func _update_snow_cover(d := 0.0) -> void:
 		_snow_cover = move_toward(_snow_cover, tgt, d * 0.05)
 	terrain_mat.set_shader_parameter("snow", _snow_cover)
 
+## Réglages graphiques (GameOptions) lus par le rendu : lumières dynamiques,
+## balancement des plantes et braises. Appliqués au changement seulement.
+func _sync_graphics_options() -> void:
+	var lights := bool(GameOptions.get_value("dynamic_lights"))
+	if lights != _lights_on:
+		_lights_on = lights
+		for idx in fires:
+			var fl = fires[idx].get("light")
+			if is_instance_valid(fl):
+				fl.visible = lights
+		for idx in lamp_lights:
+			if is_instance_valid(lamp_lights[idx]):
+				lamp_lights[idx].visible = lights
+	var sway := bool(GameOptions.get_value("plant_sway"))
+	if sway != _sway_on and tree_sway_mat != null:
+		_sway_on = sway
+		tree_sway_mat.set_shader_parameter("strength", 1.0 if sway else 0.0)
+	_embers_on = bool(GameOptions.get_value("fire_embers"))
+
 func _process_body(d: float) -> void:
 	if vignette_layer != null:
 		vignette_layer.visible = Game.show_vignette
+	_sync_graphics_options()
 	if Game.world == null:
 		return
 	if terrain_mat != null and absf(_snow_cover - _snow_target()) > 0.001:
@@ -604,7 +632,7 @@ func _process_body(d: float) -> void:
 	for idx in fires:
 		var f: Dictionary = fires[idx]
 		var fpos: Vector2 = f.pos
-		var spawn := Game.speed > 0 and randf() < 0.16
+		var spawn := _embers_on and Game.speed > 0 and randf() < 0.16
 		if not near.has_point(fpos):
 			continue
 		if f.get("fi", -1) != fi:
@@ -864,6 +892,7 @@ func _sync_tile(idx: int) -> void:
 			light.color = Color(1.0, 0.76, 0.44)
 			light.energy = 0.35
 			light.scale = Vector2(3.8, 3.8)
+			light.visible = _lights_on
 			add_child(light)
 			fires[idx] = {"flame": flame, "light": light, "pos": center}
 
@@ -907,6 +936,7 @@ func _sync_tile(idx: int) -> void:
 		light.color = Color(1.0, 0.62, 0.36)
 		light.energy = 0.45
 		light.scale = Vector2(6.0, 6.0)
+		light.visible = _lights_on
 		add_child(light)
 		fires[idx] = {"flame": flame, "light": light, "pos": center}
 
@@ -1161,6 +1191,7 @@ func _sync_lamp_lights(darkness: float) -> void:
 		light.color = Color(1.0, 0.92, 0.68)
 		light.energy = 0.4 + darkness * 1.1
 		light.scale = Vector2(4.6, 4.6)
+		light.visible = _lights_on
 		add_child(light)
 		lamp_lights[idx] = light
 
@@ -1425,18 +1456,26 @@ class WeatherFX:
 		var want_rain := w == "rain" or w == "storm"
 		var want_snow := w == "snow" or (ambient_snow and not want_rain)
 		var vs := size
-		if want_rain and drops.size() < 130:
-			while drops.size() < 130:
+		# densité réglable (option weather_density : 0 aucune … 3 dense)
+		var mult := GameOptions.weather_mult()
+		var n_rain := int(130.0 * mult)
+		var n_snow := int(170.0 * mult)
+		if want_rain and n_rain > 0:
+			if drops.size() > n_rain:
+				drops.resize(n_rain)
+			while drops.size() < n_rain:
 				drops.append({"p": Vector2(randf() * vs.x, randf() * vs.y),
 					"v": Vector2(-70.0, randf_range(620.0, 780.0))})
-		elif not want_rain and not drops.is_empty():
+		elif not drops.is_empty():
 			drops.resize(maxi(0, drops.size() - 4))
-		if want_snow and flakes.size() < 170:
-			while flakes.size() < 170:
+		if want_snow and n_snow > 0:
+			if flakes.size() > n_snow:
+				flakes.resize(n_snow)
+			while flakes.size() < n_snow:
 				flakes.append({"p": Vector2(randf() * vs.x, randf() * vs.y),
 					"v": Vector2(0.0, randf_range(24.0, 60.0)),
 					"r": randf_range(0.8, 2.0), "ph": randf() * TAU})
-		elif not want_snow and not flakes.is_empty():
+		elif not flakes.is_empty():
 			flakes.resize(maxi(0, flakes.size() - 3))
 		var speed: float = 1.0
 		if Game.speed > 0:

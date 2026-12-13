@@ -5,6 +5,15 @@ extends RefCounted
 ## le HUD (référence `hud`), qui garde des méthodes de délégation pour l'API publique.
 
 var hud: HUD
+# tendance des ressources : un échantillon toutes les ~30 min de jeu, fenêtre ~3 h
+const MAX_ALERTS := 5
+const RES_SAMPLE_TICKS := 1250
+const RES_WINDOW_TICKS := 7500
+var _res_history: Array = []
+var _last_sample_tick := 0
+var _res_trend_labels := {}
+var _res_rows_box := {}
+var _res_names := {}
 
 
 func _init(h: HUD) -> void:
@@ -96,12 +105,13 @@ func _refresh_colonist_bar() -> void:
 		var btn := Button.new()
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.custom_minimum_size = Vector2(68, 68)
-		btn.tooltip_text = "%s\nSanté : %d%% · Humeur : %d%%\nClic : sélectionner · Maj+Clic : multi-sélection (escouade)." % [
-			p.pname, roundi(p.hp), roundi(p.mood)]
+		var state := _pawn_state(p)   # [texte, couleur de bord] — ordre de gravité
+		btn.tooltip_text = "%s%s\nSanté : %d%% · Humeur : %d%%\nClic : sélectionner et centrer · Maj+Clic : multi-sélection · Tab : colon suivant" % [
+			p.pname, (" — " + state[0]) if not String(state[0]).is_empty() else "", roundi(p.hp), roundi(p.mood)]
 		var mood_bg := Color(0.17, 0.19, 0.24, 0.96) if is_sel else (
 				Color(0.22, 0.11, 0.11, 0.95) if p.mood < 30.0 else Color(0.115, 0.125, 0.145, 0.94))
-		btn.add_theme_stylebox_override("normal", HUD.style_button(
-				mood_bg, HUD.C_GOLD if is_sel else HUD.C_BORDER, 4, 3))
+		var edge: Color = HUD.C_GOLD if is_sel else (state[1] if state[1] != null else HUD.C_BORDER)
+		btn.add_theme_stylebox_override("normal", HUD.style_button(mood_bg, edge, 4, 3))
 		btn.add_theme_stylebox_override("hover", HUD.style_button(HUD.C_CARD_HOVER, HUD.C_BORDER_HOVER, 4, 3))
 		btn.add_theme_stylebox_override("pressed", HUD.style_button(HUD.C_CARD_ACT, HUD.C_GOLD, 4, 3))
 		btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -212,7 +222,7 @@ func _mini_bar(width: float, height: float, frac: float, col: Color) -> Panel:
 func _build_right_column() -> void:
 	hud.right_column = VBoxContainer.new()
 	hud.right_column.add_theme_constant_override("separation", 4)
-	hud._anchored(hud.right_column, 1.0, 0.0, 1.0, 0.0, -170, 6, -10, 0)
+	hud._anchored(hud.right_column, 1.0, 0.0, 1.0, 0.0, -196, 6, -10, 0)
 	hud.ui_root.add_child(hud.right_column)
 
 	hud.resource_panel = PanelContainer.new()
@@ -234,11 +244,18 @@ func _build_right_column() -> void:
 		var name_l := hud._label(res[1], 11, HUD.C_MUTED)
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(name_l)
+		var trend_l := hud._label("", 9, HUD.C_MUTED)
+		trend_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		trend_l.custom_minimum_size = Vector2(14, 0)
+		hb.add_child(trend_l)
 		var val_l := hud._label("0", 12, HUD.C_TEXT)
 		val_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		val_l.custom_minimum_size = Vector2(30, 0)
+		val_l.custom_minimum_size = Vector2(34, 0)
 		hb.add_child(val_l)
 		hud.resource_rows[res[0]] = val_l
+		_res_trend_labels[res[0]] = trend_l
+		_res_rows_box[res[0]] = hb
+		_res_names[res[0]] = res[1]
 		rows.add_child(hb)
 	hud.resource_panel.add_child(rows)
 	hud.right_column.add_child(hud.resource_panel)
@@ -247,7 +264,7 @@ func _build_right_column() -> void:
 	hud.alert_panel = Button.new()
 	hud.alert_panel.focus_mode = Control.FOCUS_NONE
 	hud.alert_panel.tooltip_text = "Cliquez pour centrer la caméra sur les pillards"
-	hud.alert_panel.custom_minimum_size = Vector2(160, 36)
+	hud.alert_panel.custom_minimum_size = Vector2(186, 36)
 	var alert_sb := HUD.style_button(Color(0.48, 0.08, 0.06, 0.98), Color(0.92, 0.28, 0.22), 8, 5)
 	hud.alert_panel.add_theme_stylebox_override("normal", alert_sb)
 	hud.alert_panel.add_theme_stylebox_override("hover",
@@ -314,7 +331,7 @@ func _build_right_column() -> void:
 	lv.add_child(lh)
 	hud.lesson_body = hud._label("", 10, HUD.C_TEXT)
 	hud.lesson_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hud.lesson_body.custom_minimum_size = Vector2(146, 0)
+	hud.lesson_body.custom_minimum_size = Vector2(172, 0)
 	lv.add_child(hud.lesson_body)
 	hud.lesson_panel.add_child(lv)
 	hud.lesson_panel.visible = false
@@ -431,12 +448,12 @@ func _refresh_colony_alerts() -> void:
 		alerts.append(["Infestation (%d ruche%s)" % [hive_n, "s" if hive_n > 1 else ""], "warning",
 				Color(0.38, 0.28, 0.06, 0.94), Color(0.92, 0.72, 0.24),
 				hive_tile])
-	for i in mini(alerts.size(), 3):
+	for i in mini(alerts.size(), MAX_ALERTS):
 		var a: Array = alerts[i]
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(160, 26)
-		b.tooltip_text = "Cliquez pour inspecter"
+		b.custom_minimum_size = Vector2(186, 28)
+		b.tooltip_text = "%s\nClic : centrer la caméra / sélectionner" % a[0]
 		b.add_theme_stylebox_override("normal", HUD.style_button(a[2], a[3], 6, 3))
 		b.add_theme_stylebox_override("hover", HUD.style_button(a[2].lightened(0.12), HUD.C_GOLD, 6, 3))
 		b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -468,14 +485,71 @@ func _refresh_colony_alerts() -> void:
 		hb.add_child(hud._label(a[0], 11, Color(1.0, 0.90, 0.80)))
 		b.add_child(hb)
 		hud.colony_alerts_box.add_child(b)
+	if alerts.size() > MAX_ALERTS:
+		var more := hud._label("+ %d autre%s alerte%s" % [alerts.size() - MAX_ALERTS,
+				"s" if alerts.size() - MAX_ALERTS > 1 else "", "s" if alerts.size() - MAX_ALERTS > 1 else ""],
+				10, HUD.C_MUTED)
+		more.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		hud.colony_alerts_box.add_child(more)
 
 func _refresh_resources() -> void:
 	var counts := Game.resource_counts()
+	if Game.world != null:
+		counts[Defs.SILVER] = Game.world.total_item(Defs.SILVER)
+	# tendance : on compare au plus ancien échantillon des ~3 h de jeu écoulées
+	if Game.tick < _last_sample_tick:
+		_res_history.clear()    # nouvelle partie / chargement : l'historique ne vaut plus
+	if _res_history.is_empty() or Game.tick - _last_sample_tick >= RES_SAMPLE_TICKS:
+		_res_history.append({"tick": Game.tick, "counts": counts.duplicate()})
+		_last_sample_tick = Game.tick
+		while _res_history.size() > 2 and Game.tick - int(_res_history[1].tick) > RES_WINDOW_TICKS:
+			_res_history.pop_front()
+	var base: Dictionary = _res_history[0].counts if not _res_history.is_empty() else counts
+	var span: int = Game.tick - int(_res_history[0].tick) if not _res_history.is_empty() else 0
+	var alive := 0
+	for p: Pawn in Game.pawns:
+		if not p.dead:
+			alive += 1
 	for id in hud.resource_rows:
 		var n: int = counts.get(id, 0)
 		var l: Label = hud.resource_rows[id]
 		l.text = str(n)
-		l.add_theme_color_override("font_color",
-				Color(0.90, 0.45, 0.38) if (n == 0 and (id == "food" or id == Defs.MED)) else HUD.C_TEXT)
+		# couleur d'alerte : stock nul (nourriture/médecine) ou nourriture < ~1 repas par colon
+		var low: bool = (n == 0 and (id == "food" or id == Defs.MED)) \
+				or (id == "food" and n > 0 and n < alive * 2)
+		l.add_theme_color_override("font_color", HudStyle.C_BAD if n == 0 and low
+				else (HudStyle.C_WARN if low else HUD.C_TEXT))
+		var delta: int = n - int(base.get(id, n)) if span >= RES_SAMPLE_TICKS else 0
+		var tl: Label = _res_trend_labels[id]
+		tl.text = "▲" if delta > 0 else ("▼" if delta < 0 else "")
+		tl.add_theme_color_override("font_color", HudStyle.C_OK if delta > 0 else HudStyle.C_BAD)
+		var tip := "%s : %d" % [_res_names[id], n]
+		if span >= RES_SAMPLE_TICKS:
+			tip += "\nTendance : %s%d sur %s" % ["+" if delta > 0 else "", delta, _span_text(span)]
+		if low:
+			tip += "\nStock bas !"
+		(_res_rows_box[id] as Control).tooltip_text = tip
+
+func _span_text(ticks: int) -> String:
+	var h := float(ticks) / Defs.TICKS_PER_HOUR
+	return "%.0f h de jeu" % h if h >= 1.0 else "moins d'1 h de jeu"
 
 # ---------------------------------------------------------------- toast + indication d'outil
+
+## État dominant d'un colon : [libellé, couleur de bord ou null si rien à signaler].
+func _pawn_state(p: Pawn) -> Array:
+	if not p.break_id.is_empty():
+		return ["crise mentale", HudStyle.C_BAD]
+	if p.job.get("kind", "") == "fight":
+		return ["au combat", HudStyle.C_BAD]
+	if p.drafted:
+		return ["mobilisé", HudStyle.C_INFO]
+	if p.hp < 40.0:
+		return ["gravement blessé", HudStyle.C_BAD]
+	if not p.health.hediffs.is_empty():
+		return ["blessé / malade", HudStyle.C_WARN]
+	if p.mood < 30.0:
+		return ["humeur critique", HudStyle.C_WARN]
+	if p.state == Pawn.ST_SLEEP:
+		return ["dort", null]
+	return ["", null]

@@ -44,8 +44,8 @@ func _build_ui() -> void:
 	var modal := PanelContainer.new()
 	modal.add_theme_stylebox_override("panel", HUD.style_panel(C_BG, C_GOLD, 7, 14))
 	modal.set_anchors_preset(Control.PRESET_CENTER)
-	modal.offset_left = -350
-	modal.offset_right = 350
+	modal.offset_left = -380
+	modal.offset_right = 380
 	modal.offset_top = -270
 	modal.offset_bottom = 270
 	add_child(modal)
@@ -77,13 +77,14 @@ func _build_ui() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
 	for entry in [["saves", "Sauvegardes", "save"], ["controls", "Commandes", "keyboard"],
-			["help", "Aide & Guide", "help"], ["colony", "Partie & Options", "map"]]:
+			["help", "Aide & Guide", "help"], ["colony", "Partie & Options", "map"],
+			["graphics", "Graphismes", "zones"]]:
 		var tid: String = entry[0]
 		var b := Button.new()
 		b.text = entry[1]
 		b.icon = TexGen.ui_icon(entry[2])
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(158, 34)
+		b.custom_minimum_size = Vector2(140, 34)
 		b.add_theme_font_size_override("font_size", 13)
 		b.add_theme_constant_override("h_separation", 6)
 		b.add_theme_color_override("font_color", C_TEXT)
@@ -168,6 +169,8 @@ func _rebuild_body() -> void:
 			_build_help_tab()
 		"colony":
 			_build_colony_tab()
+		"graphics":
+			_build_graphics_tab()
 
 # ---------------------------------------------------------------- ONGLET SAUVEGARDES
 
@@ -429,27 +432,11 @@ func _build_colony_tab() -> void:
 		GameOptions.set_value("show_names", v))   # vague 16 : persisté
 	ov.add_child(cb_names)
 
-	var cb_vig := CheckBox.new()
-	cb_vig.text = "Afficher le vignettage cinématique"
-	cb_vig.button_pressed = Game.show_vignette
-	cb_vig.add_theme_font_size_override("font_size", 12)
-	cb_vig.add_theme_color_override("font_color", C_TEXT)
-	cb_vig.toggled.connect(func(v: bool):
-		Game.show_vignette = v
-		GameOptions.set_value("show_vignette", v))   # vague 16 : persisté
-	ov.add_child(cb_vig)
-
-	# Options système (vague 8) : plein écran, volume, vitesse par défaut
-	var cb_fs := CheckBox.new()
-	cb_fs.text = "Mode plein écran"
-	cb_fs.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	cb_fs.add_theme_font_size_override("font_size", 12)
-	cb_fs.add_theme_color_override("font_color", C_TEXT)
-	cb_fs.toggled.connect(func(v: bool):
-		DisplayServer.window_set_mode(
-			DisplayServer.WINDOW_MODE_FULLSCREEN if v else DisplayServer.WINDOW_MODE_WINDOWED)
-		GameOptions.set_value("fullscreen", v))   # vague 16 : persisté
-	ov.add_child(cb_fs)
+	# Options système (vague 8) : mode d'affichage, vignettage, qualité -> onglet Graphismes
+	ov.add_child(_icon_btn("Graphismes (affichage, qualité, effets) ▸", "zones", func():
+		active_tab = "graphics"
+		_refresh_tabs()
+		_rebuild_body()))
 
 	var vhb := HBoxContainer.new()
 	vhb.add_theme_constant_override("separation", 8)
@@ -618,3 +605,9 @@ func _icon_btn(text: String, icon_name: String, cb: Callable) -> Button:
 	b.icon = TexGen.ui_icon(icon_name)
 	b.add_theme_constant_override("h_separation", 6)
 	return b
+
+# ---------------------------------------------------------------- ONGLET GRAPHISMES
+
+func _build_graphics_tab() -> void:
+	## Même composant que l'écran de démarrage (GraphicsSettingsPanel).
+	body_box.add_child(GraphicsSettingsPanel.new())

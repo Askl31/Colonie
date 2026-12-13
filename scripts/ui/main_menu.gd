@@ -28,6 +28,8 @@ const C_DANGER_BORDER := Color(0.84, 0.34, 0.30, 0.95)
 var main_box: VBoxContainer
 var load_box: VBoxContainer
 var options_box: VBoxContainer
+var graphics_box: VBoxContainer
+var graphics_panel: GraphicsSettingsPanel
 var error_label: Label
 var continue_btn: Button
 
@@ -45,7 +47,6 @@ var _load_count_lbl: Label
 var _backdrop: _StartBackdrop
 var _view_tween: Tween
 
-var _fs_check: CheckBox
 var _vol_slider: HSlider
 var _vol_label: Label
 var _speed_choice: OptionButton
@@ -452,22 +453,26 @@ func _on_new_game(with_tutorial: bool) -> void:
 func _on_quit() -> void:
 	get_tree().quit(0)
 
-## Bascule entre les vues : "main", "load" ou "options" (retour inclus).
+## Bascule entre les vues : "main", "load", "options" ou "graphics" (retour inclus).
 func show_view(view: String) -> void:
 	active_view = view
 	main_box.visible = view == "main"
 	load_box.visible = view == "load"
 	options_box.visible = view == "options"
+	graphics_box.visible = view == "graphics"
 	error_label.visible = false
 	if view == "main":
 		_refresh_continue()
 		_refresh_main_summary()
 	elif view == "load":
 		_rebuild_load_list()
+	elif view == "graphics":
+		graphics_panel.refresh()
 	elif view == "options":
 		_refresh_options()
 	if is_inside_tree():
-		var target_box: Control = main_box if view == "main" else (load_box if view == "load" else options_box)
+		var target_box: Control = {"main": main_box, "load": load_box, "options": options_box,
+				"graphics": graphics_box}.get(view, main_box)
 		if _view_tween != null:
 			_view_tween.kill()
 		target_box.modulate.a = 0.0
@@ -595,13 +600,23 @@ func _build_ui() -> void:
 
 	var opt_res := _rich_menu_btn(
 		"Options",
-		"Affichage, audio, biome, scénario et conteur",
+		"Audio, vitesse, biome, scénario et conteur",
 		"menu",
 		"",
 		func(): show_view("options"),
 		46,
 		false)
 	main_box.add_child(opt_res.btn)
+
+	var gfx_res := _rich_menu_btn(
+		"Graphismes",
+		"Qualité, résolution, VSync, effets de rendu",
+		"zones",
+		"",
+		func(): show_view("graphics"),
+		46,
+		false)
+	main_box.add_child(gfx_res.btn)
 
 	main_box.add_child(_divider())
 
@@ -677,6 +692,24 @@ func _build_ui() -> void:
 	_build_options()
 	options_box.add_child(_back_btn(func(): show_view("main")))
 
+	# --- sous-vue graphismes (panneau réutilisable, aussi présent dans le menu système)
+	graphics_box = VBoxContainer.new()
+	graphics_box.add_theme_constant_override("separation", 10)
+	graphics_box.visible = false
+	card_stack.add_child(graphics_box)
+
+	var gfx_hdr := HBoxContainer.new()
+	gfx_hdr.add_theme_constant_override("separation", 8)
+	gfx_hdr.add_child(_icon_rect("zones", 20))
+	var gfx_title := _lbl("GRAPHISMES", 15, C_GOLD)
+	gfx_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gfx_hdr.add_child(gfx_title)
+	graphics_box.add_child(gfx_hdr)
+	graphics_box.add_child(_divider())
+	graphics_panel = GraphicsSettingsPanel.new(470)
+	graphics_box.add_child(graphics_panel)
+	graphics_box.add_child(_back_btn(func(): show_view("main")))
+
 	# message d'erreur éventuel
 	error_label = _lbl("", 12, Color(0.95, 0.45, 0.40))
 	error_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -715,15 +748,22 @@ func _build_options() -> void:
 	sys_card.add_theme_stylebox_override("panel", HUD.style_panel(C_PANEL_INNER, C_BORDER, 6, 12))
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 8)
-	sv.add_child(_lbl("AFFICHAGE & AUDIO", 11, C_GOLD))
+	sv.add_child(_lbl("AUDIO & VITESSE", 11, C_GOLD))
 
-	_fs_check = CheckBox.new()
-	_fs_check.text = "Mode plein écran"
-	_fs_check.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_fs_check.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	_style_check(_fs_check)
-	_fs_check.toggled.connect(func(v: bool): GameOptions.set_value("fullscreen", v))
-	sv.add_child(_fs_check)
+	var gfx_btn := Button.new()
+	gfx_btn.text = "Graphismes et affichage  ▸"
+	gfx_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	gfx_btn.focus_mode = Control.FOCUS_NONE
+	gfx_btn.custom_minimum_size = Vector2(0, 32)
+	gfx_btn.add_theme_font_size_override("font_size", 12)
+	gfx_btn.add_theme_color_override("font_color", C_TEXT)
+	gfx_btn.add_theme_color_override("font_hover_color", Color.WHITE)
+	gfx_btn.add_theme_stylebox_override("normal", HUD.style_button(C_CARD, C_BORDER, 12, 5))
+	gfx_btn.add_theme_stylebox_override("hover", HUD.style_button(C_CARD_HOVER, C_GOLD, 12, 5))
+	gfx_btn.add_theme_stylebox_override("pressed", HUD.style_button(C_CARD_ACT, C_GOLD, 12, 5))
+	gfx_btn.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	gfx_btn.pressed.connect(func(): show_view("graphics"))
+	sv.add_child(gfx_btn)
 
 	var vh := HBoxContainer.new()
 	vh.add_theme_constant_override("separation", 10)
@@ -852,7 +892,6 @@ func _build_options() -> void:
 
 func _refresh_options() -> void:
 	## Réaligne les widgets sur les options courantes (retour dans la vue).
-	_fs_check.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 	_vol_slider.value = float(GameOptions.get_value("volume"))
 	_vol_label.text = "%d %%" % roundi(float(GameOptions.get_value("volume")))
 	_speed_choice.selected = clampi(int(GameOptions.get_value("default_speed")) - 1, 0, 2)

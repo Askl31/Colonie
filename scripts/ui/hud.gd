@@ -262,6 +262,7 @@ func _process(_d: float) -> void:
 		var is_day := WorldView.day_factor() >= 0.45
 		day_icon.texture = TexGen.ui_icon("sun" if is_day else "moon")
 	_refresh_hover_readout()
+	_tick_banner()
 
 func open_menu(tab := "saves") -> void:
 	if system_menu != null:
@@ -306,6 +307,7 @@ func _build_bottom_tabs() -> void:
 
 	architect_button = _tab_button("Architecte", "architect", func(): _toggle_menu("architect"), 12)
 	architect_button.toggle_mode = true
+	architect_button.tooltip_text = "Architecte : murs, sols, mobilier, production… (clic pour ouvrir/fermer)"
 	architect_button.set_meta("pad_x", 6)
 	architect_button.expand_icon = true
 	architect_button.add_theme_constant_override("icon_max_width", 18)
@@ -326,8 +328,8 @@ func _build_bottom_tabs() -> void:
 	tab_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tab_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tab_dock.add_child(tab_bar)
-	for entry in [["orders", "Ordres", "orders", "Ordres de colonie"],
-			["zones", "Zones", "zones", "Zones de stockage, culture et enclos"],
+	for entry in [["orders", "Ordres", "orders", "Ordres de colonie : abattre, miner, récolter, chasser… (lettres A M R D C T B F X panneau ouvert)"],
+			["zones", "Zones", "zones", "Zones de stockage, culture et enclos (glisser un rectangle sur la carte)"],
 			["work", "Travail", "work", "Priorités des métiers et arborescence"],
 			["schedule", "Plan.", "schedule", "Planning horaire 24 h"],
 			["assign", "Tenues", "assign", "Tenues / uniformes des colons"],
@@ -662,3 +664,5 @@ func _place_blueprint(v: Vector2i, def_id: String) -> void:
 	_m_tools._place_blueprint(v, def_id)
 func apply_tool_click(v: Vector2i) -> bool:
 	return _m_tools.apply_tool_click(v)
+func _tick_banner() -> void:
+	_m_overlay._tick_banner()

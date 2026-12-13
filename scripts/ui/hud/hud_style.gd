@@ -4,7 +4,23 @@ extends RefCounted
 ## Module du HUD : le code est déplacé tel quel depuis hud.gd ; l'état partagé reste dans
 ## le HUD (référence `hud`), qui garde des méthodes de délégation pour l'API publique.
 
+## Couleurs sémantiques partagées (états des colons, tendances, alertes).
+const C_OK := Color(0.42, 0.84, 0.45)
+const C_WARN := Color(0.92, 0.72, 0.28)
+const C_BAD := Color(0.90, 0.34, 0.28)
+const C_INFO := Color(0.55, 0.72, 0.98)
+const C_PAUSE := Color(0.98, 0.78, 0.30)
+
 var hud: HUD
+
+## Panneau « pastille » (bannières légères : pause, mode d'outil) : bord coloré, halo discret.
+static func pill_style(bg: Color, border: Color) -> StyleBoxFlat:
+	var sb := HUD.style_panel(bg, border, 12, 5)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.border_width_bottom = 1
+	sb.shadow_size = 8
+	return sb
 
 
 func _init(h: HUD) -> void:

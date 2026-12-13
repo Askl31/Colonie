@@ -82,7 +82,13 @@ Pendant le tutoriel guidé, un panneau dédié (progression en 14 pastilles,
 boutons Précédent/Suivant/Passer, cadre clignotant autour de l'élément à
 utiliser, anneau doré sur la tuile cible) garde le jeu en pause.
 Un menu système modal (F1 ou Échap) regroupe Sauvegardes (emplacements nommés),
-Commandes, Aide & Guide et Partie & Options (graine personnalisée).
+Commandes, Aide & Guide, Partie & Options (graine personnalisée) et **Graphismes**
+(également accessible depuis l'écran de démarrage) : préréglages Bas/Moyen/Haut/Ultra/
+Personnalisé, mode d'affichage, résolution, échelle d'interface, VSync, limite FPS,
+MSAA 2D, compteur FPS et effets (météo, éclairage, vent, braises, vignettage) ;
+« Appliquer » revient automatiquement en arrière après 10 s sans confirmation.
+Le HUD affiche la tendance des ressources (▲/▼ sur ~3 h), un bandeau PAUSE, la
+vitesse courante et une pastille du mode en cours (Clic droit / Échap : annuler).
 
 ## Systèmes de jeu
 
@@ -376,6 +382,8 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_ui.ts
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_economy.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_research.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_bills.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_hud_v2.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_graphics_options.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_factions.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_panels.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_weather.tscn
