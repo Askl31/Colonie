@@ -386,6 +386,19 @@ func raid_active() -> bool:
 
 # ---------------------------------------------------------------- événements (vague 14)
 
+func unique_name(rng: RandomNumberGenerator, who: Object = null) -> String:
+	## Nom dont le prénom n'est porté par aucun autre colon vivant (et, si possible,
+	## par aucun visiteur). `who` : le colon en cours de nommage, exclu du relevé.
+	var taken := {}
+	for c in pawns:
+		if c != who and is_instance_valid(c) and not c.pname.is_empty():
+			taken[c.pname.get_slice(" ", 0)] = c.pname.get_slice(" ", 1)
+	var soft := {}
+	for v in visitors:
+		if is_instance_valid(v):
+			soft[v.pname.get_slice(" ", 0)] = true
+	return Defs.rand_name(rng, taken, soft)
+
 func spawn_wanderer() -> Pawn:
 	## Un vagabond rejoins la colonie : nouveau colon depuis un bord de carte.
 	if world == null:

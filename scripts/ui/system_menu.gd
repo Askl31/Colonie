@@ -287,9 +287,9 @@ func _build_controls_tab() -> void:
 			["X", "Outil Annuler : effacer désignations et plans (glisser un rectangle)"],
 		]],
 		["ONGLET ORDRES (quand il est ouvert)", [
-			["A / D / C / T", "Abattre (arbres) / Démolir / Chasser / Apprivoiser"],
-			["B / F / X", "Abattre bétail / Fouiller (sarcophages) / Annuler"],
-			["Miner, Récolter", "À la souris uniquement (M et R restent la carte et la mobilisation)"],
+			["A / M / R / D", "Abattre (arbres) / Miner / Récolter / Démolir"],
+			["C / T / B / F / X", "Chasser / Apprivoiser / Abattre bétail / Fouiller / Annuler"],
+			["Priorité", "Panneau ouvert : ces lettres priment sur la caméra (A, D) et sur R / M ; flèches, Z, Q, S, W restent actives"],
 		]],
 		["RACCOURCIS SYSTÈME", [
 			["F5", "Sauvegarde rapide (aussi menu ouvert)"],

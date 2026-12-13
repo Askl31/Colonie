@@ -7,6 +7,8 @@ var zoom_target := 1.75
 var _mid_dragging := false
 ## Renseigné par main.gd : renvoie true quand un menu / la carte du monde est ouvert(e).
 var ui_blocked: Callable = Callable()
+## Renseigné par main.gd : key_reserved(keycode) -> true si la touche ne doit pas défiler.
+var key_reserved: Callable = Callable()
 
 func _ready() -> void:
 	make_current()
@@ -20,13 +22,13 @@ func _process(delta: float) -> void:
 	# pan clavier (ZQSD + WASD + flèches) : désactivé pendant la saisie de texte ou un menu plein écran
 	var dir := Vector2.ZERO
 	if not _pan_blocked():
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_UP):
+		if _key(KEY_W) or _key(KEY_Z) or _key(KEY_UP):
 			dir.y -= 1.0
-		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		if _key(KEY_S) or _key(KEY_DOWN):
 			dir.y += 1.0
-		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_Q) or Input.is_key_pressed(KEY_LEFT):
+		if _key(KEY_A) or _key(KEY_Q) or _key(KEY_LEFT):
 			dir.x -= 1.0
-		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		if _key(KEY_D) or _key(KEY_RIGHT):
 			dir.x += 1.0
 	if dir != Vector2.ZERO:
 		dir = dir.normalized()
@@ -53,6 +55,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		var m := event as InputEventMouseMotion
 		position -= m.relative / zoom
 		_clamp_to_map()
+
+## Touche de défilement enfoncée et non réservée par l'interface (ex. lettres du panneau Ordres).
+func _key(keycode: Key) -> bool:
+	if key_reserved.is_valid() and bool(key_reserved.call(keycode)):
+		return false
+	return Input.is_key_pressed(keycode)
 
 ## Vrai si une saisie de texte a le focus ou si un menu plein écran est ouvert.
 func _pan_blocked() -> bool:

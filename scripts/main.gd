@@ -35,6 +35,9 @@ func _ready() -> void:
 	# la caméra ne défile pas quand un menu ou la carte du monde est ouvert
 	cam.ui_blocked = func() -> bool:
 		return main_menu.visible or hud.is_menu_open() or hud.world_map_panel.is_open()
+	# lettres du panneau Ordres : réservées aux ordres (A et D ne font plus défiler)
+	cam.key_reserved = func(keycode: int) -> bool:
+		return _orders_hotkeys_active() and ORDER_KEYS.has(keycode)
 	tutorial_marker = TutorialMarker.new()
 	add_child(tutorial_marker)
 	main_menu = MainMenu.new()
@@ -424,6 +427,17 @@ func _tutorial_input_allowed(event: InputEvent) -> bool:
 		return false
 	return true
 
+## Raccourcis du panneau « ORDRES DE COLONIE » (lettre affichée -> outil), actifs panneau ouvert.
+const ORDER_KEYS := {
+	KEY_A: "chop", KEY_M: "mine", KEY_R: "harvest", KEY_D: "deconstruct",
+	KEY_C: "hunt", KEY_T: "tame", KEY_B: "slaughter", KEY_F: "loot", KEY_X: "cancel",
+}
+
+## Vrai si le panneau Ordres est ouvert et qu'aucune saisie de texte n'a le focus.
+func _orders_hotkeys_active() -> bool:
+	return hud != null and hud.active_menu == "orders" \
+		and not (get_viewport().gui_get_focus_owner() is LineEdit)
+
 func _input(event: InputEvent) -> void:
 	# Termine un glisser en cours même si le relâchement survient au-dessus d'un panneau HUD.
 	if dragging and not main_menu.visible and event is InputEventMouseButton:
@@ -485,17 +499,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		var kev := event as InputEventKey
 		if get_viewport().gui_get_focus_owner() is LineEdit:
 			return
-		if hud.active_menu == "orders":
-			var order_keys := {
-				# R (mobiliser) et M (carte du monde) restent réservés aux raccourcis globaux
-				KEY_A: "chop",
-				KEY_D: "deconstruct", KEY_C: "hunt", KEY_T: "tame",
-				KEY_B: "slaughter", KEY_F: "loot", KEY_X: "cancel",
-			}
-			if order_keys.has(kev.keycode):
-				hud._set_tool({"kind": order_keys[kev.keycode]})
-				hud._rebuild_panels()
-				return
+		# Panneau Ordres ouvert : ses lettres priment sur la caméra et les raccourcis globaux (R, M).
+		if _orders_hotkeys_active() and ORDER_KEYS.has(kev.keycode) \
+				and not kev.ctrl_pressed and not kev.alt_pressed and not kev.meta_pressed:
+			hud._set_tool({"kind": ORDER_KEYS[kev.keycode]})
+			hud._rebuild_panels()
+			get_viewport().set_input_as_handled()
+			return
 		match kev.keycode:
 			KEY_X:
 				hud._set_tool({"kind": "cancel"})

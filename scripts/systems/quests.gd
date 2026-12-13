@@ -93,7 +93,7 @@ func _gen_hospitality() -> void:
 		v.id = Game.visitor_seq
 		Game.visitor_seq += 1
 		v.faction = faction
-		v.pname = Defs.rand_name(Game.rng_event)
+		v.pname = Game.unique_name(Game.rng_event)
 		v.skin = PawnArt.random_skin(Game.rng_event)
 		v.hair = PawnArt.random_hair(Game.rng_event)
 		v.hair_style = Game.rng_event.randi_range(0, PawnArt.HAIR_STYLES - 1)

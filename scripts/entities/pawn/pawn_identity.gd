@@ -20,7 +20,7 @@ func randomize_look(rng: RandomNumberGenerator) -> void:
 	p.hair_style = rng.randi_range(0, PawnArt.HAIR_STYLES - 1)
 	p.look = PawnArt.make_look(rng, "colon")
 	p.speed_mult = rng.randf_range(0.85, 1.15)
-	p.pname = Defs.rand_name(rng)
+	p.pname = Game.unique_name(rng, p)
 	for sk in Defs.SKILLS:
 		p.skills[sk] = {"lv": rng.randi_range(2, 8), "xp": 0.0, "passion": 0}
 	p.priorities = {

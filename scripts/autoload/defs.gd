@@ -1628,9 +1628,31 @@ const LAST_NAMES := ["Aubert", "Berthier", "Chastain", "Delaunay", "Escande", "F
 	"Guibert", "Hervieu", "Imbert", "Joubert", "Kervadec", "Lefort", "Marchand",
 	"Nadaud", "Ollivier", "Perrin", "Quintal", "Roussel", "Sauvage", "Tissier"]
 
-func rand_name(rng: RandomNumberGenerator) -> String:
-	return "%s %s" % [FIRST_NAMES[rng.randi() % FIRST_NAMES.size()],
-			LAST_NAMES[rng.randi() % LAST_NAMES.size()]]
+## Prénom + nom tirés au hasard. `taken` : prénoms interdits (colons déjà présents) ;
+## `soft` : prénoms à éviter si possible (visiteurs). Toujours exactement 2 tirages de rng
+## (les parties sans collision restent identiques) ; en cas de collision on avance
+## déterministiquement vers le prénom libre suivant. Liste épuisée : doublon accepté,
+## mais avec un nom de famille différent de celui du colon homonyme (`taken` : prénom -> nom).
+func rand_name(rng: RandomNumberGenerator, taken := {}, soft := {}) -> String:
+	var fi: int = rng.randi() % FIRST_NAMES.size()
+	var li: int = rng.randi() % LAST_NAMES.size()
+	if taken.is_empty() and soft.is_empty():
+		return "%s %s" % [FIRST_NAMES[fi], LAST_NAMES[li]]
+	var n := FIRST_NAMES.size()
+	for pass_soft in [true, false]:
+		for k in n:
+			var f: String = FIRST_NAMES[(fi + k) % n]
+			if taken.has(f) or (pass_soft and soft.has(f)):
+				continue
+			return "%s %s" % [f, LAST_NAMES[li]]
+	# épuisé : doublon de prénom, nom de famille différent de celui(ceux) déjà pris
+	var f2: String = FIRST_NAMES[fi]
+	var used_last = taken.get(f2, "")
+	for k in LAST_NAMES.size():
+		var l: String = LAST_NAMES[(li + k) % LAST_NAMES.size()]
+		if l != used_last:
+			return "%s %s" % [f2, l]
+	return "%s %s" % [f2, LAST_NAMES[li]]
 
 func item_def(id: String) -> Dictionary:
 	return ITEMS[id]

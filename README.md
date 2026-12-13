@@ -38,7 +38,7 @@ Godot_v4.7.2-stable_win64.exe --path .
 | Suivre un colon / colon suivant | Portrait en haut-gauche ou Tab |
 | Construire | 🔨 Architecte (bas-gauche) → clic pour poser, glisser pour les murs |
 | Défense active (pièges IED, mortier, éteigneur, console de comms) | Architecte → **Défense** ; mortier : inspecter → **Bombarder** puis clic gauche sur la zone (15–80 tuiles) |
-| Ordres (abattre, miner, récolter, démolir, chasser, apprivoiser, abattre bétail, fouiller) | Onglet ⛏ Ordres |
+| Ordres (abattre, miner, récolter, démolir, chasser, apprivoiser, abattre bétail, fouiller) | Onglet ⛏ Ordres ; panneau ouvert : A Abattre, M Miner, R Récolter, D Démolir, C Chasser, T Apprivoiser, B Abattre bétail, F Fouiller, X Annuler (ces lettres priment alors sur la caméra et sur R/M) |
 | Raccourcis de l'onglet Ordres | A abattre, D démolir, C chasser, T apprivoiser, B abattre bétail, F fouiller, X annuler (Miner et Récolter : souris ; R et M restent réservés) |
 | Annuler des désignations et plans (outil Annuler) | X (depuis n'importe quel onglet) |
 | Carte du monde (ouvrir / fermer) | M |
