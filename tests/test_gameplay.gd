@@ -3,7 +3,7 @@ extends Node
 ## Vérifie : manutention, construction, agriculture, cuisine, chasse, sauv./charg.
 
 var failures := 0
-var log: FileAccess
+var logf: FileAccess
 
 func monitor(tag: String) -> void:
 	var parts := []
@@ -12,26 +12,26 @@ func monitor(tag: String) -> void:
 				p.pname.split(" ")[0], p.state, p.job.get("kind", "-"),
 				p.job.get("target", "-"), p.last_think, p.needs.food, p.needs.rest,
 				p.hp, p.tile(), p.path_i, p.path.size()])
-	log.store_string("[%s t=%d] %s\n" % [tag, Game.tick, " | ".join(parts)])
-	log.flush()
+	logf.store_string("[%s t=%d] %s\n" % [tag, Game.tick, " | ".join(parts)])
+	logf.flush()
 
 func check(cond: bool, msg: String) -> void:
 	var line := ("OK   " if cond else "FAIL ") + msg
-	log.store_string(line + "\n")
-	log.flush()
+	logf.store_string(line + "\n")
+	logf.flush()
 	print(line)
 	if not cond:
 		failures += 1
 
 func _ready() -> void:
-	log = FileAccess.open("user://gameplay.log", FileAccess.WRITE)
+	logf = FileAccess.open("user://gameplay.log", FileAccess.WRITE)
 	Game.new_game(777)
 	var w := Game.world
 	var start := w.cam_start
 	for p in Game.pawns:
 		p.pawn_died.connect(func(dp):
-			log.store_string("MORT : %s à %s (tick %d, faim %.0f)\n" % [dp.pname, dp.tile(), Game.tick, dp.needs.food])
-			log.flush())
+			logf.store_string("MORT : %s à %s (tick %d, faim %.0f)\n" % [dp.pname, dp.tile(), Game.tick, dp.needs.food])
+			logf.flush())
 	# --- matériel de départ : accélérer le bois/pierre pour la construction
 	w.add_item(start + Vector2i(0, 4), Defs.WOOD, 120)
 	w.add_item(start + Vector2i(1, 4), Defs.STONE, 60)
@@ -44,6 +44,7 @@ func _ready() -> void:
 	Game.sim_tick_for(6000)
 	var hauled := true
 	for idx in w.items:
+		@warning_ignore("integer_division")
 		var v := Vector2i(idx % w.w, idx / w.w)
 		if not w.in_stock(v) and v.distance_to(start) < 12:
 			# tolérance : tout doit avoir été transporté près du camp
@@ -51,6 +52,7 @@ func _ready() -> void:
 	check(hauled, "provisions rangées dans la zone de stock")
 	var wood_in_stock := false
 	for idx in w.items:
+		@warning_ignore("integer_division")
 		if w.in_stock(Vector2i(idx % w.w, idx / w.w)):
 			for s: ItemStack in w.items[idx]:
 				if s.id == Defs.WOOD:
@@ -99,7 +101,7 @@ func _ready() -> void:
 		Game.sim_tick_for(46666)
 		monitor("croissance %d" % c)
 	var harvested_rice := w.total_item(Defs.RICE)
-	log.store_string("riz récolté/stocké : %d\n" % harvested_rice)
+	logf.store_string("riz récolté/stocké : %d\n" % harvested_rice)
 	check(harvested_rice >= 12, "récolte de riz effectuée (%d)" % harvested_rice)
 
 	# 4. cuisine : laisser la colonie s'organiser (récolte + manutention + cuisine)
@@ -129,9 +131,9 @@ func _ready() -> void:
 		if deer.dead:
 			check(hunted_ok, "viande issue de la chasse")
 		else:
-			log.store_string("cerf non abattu (distance %f) — non bloquant\n" % best_d)
+			logf.store_string("cerf non abattu (distance %f) — non bloquant\n" % best_d)
 	else:
-		log.store_string("pas de cerf proche — test chasse ignoré\n")
+		logf.store_string("pas de cerf proche — test chasse ignoré\n")
 
 	# 6. survie : personne ne doit être mort de faim
 	var alive := 0
@@ -150,7 +152,7 @@ func _ready() -> void:
 	for p in Game.pawns:
 		if not p.break_id.is_empty():
 			dazed += 1
-	log.store_string("colons en crise : %d\n" % dazed)
+	logf.store_string("colons en crise : %d\n" % dazed)
 
 	# 8. sauvegarde / chargement
 	SaveLoad.save_game()
@@ -174,7 +176,7 @@ func _ready() -> void:
 	check(true, "simulation reprend après chargement")
 
 	var verdict := "ÉCHEC" if failures > 0 else "SUCCÈS"
-	log.store_string("---- %s ----\n" % verdict)
-	log.flush()
+	logf.store_string("---- %s ----\n" % verdict)
+	logf.flush()
 	print("---- %s ----" % verdict)
 	get_tree().quit(1 if failures > 0 else 0)

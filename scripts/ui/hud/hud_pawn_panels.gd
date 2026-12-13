@@ -22,11 +22,11 @@ func _build_animals_panel() -> void:
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 10)
 	hdr.add_child(hud._label("ANIMAUX DE LA COLONIE", 14, HUD.C_GOLD))
-	hud._animals_search = hud._search_box("Filtrer par nom ou espèce…", hud._animals_filter, func(txt: String):
-		hud._animals_filter = txt
+	hud.animals_search = hud._search_box("Filtrer par nom ou espèce…", hud.animals_filter, func(txt: String):
+		hud.animals_filter = txt
 		_rebuild_animals_panel())
-	hud._animals_search.custom_minimum_size = Vector2(240, 26)
-	hdr.add_child(hud._animals_search)
+	hud.animals_search.custom_minimum_size = Vector2(240, 26)
+	hdr.add_child(hud.animals_search)
 	outer.add_child(hdr)
 	hud.animals_content = VBoxContainer.new()
 	hud.animals_content.add_theme_constant_override("separation", 6)
@@ -39,7 +39,7 @@ func _rebuild_animals_panel() -> void:
 		return
 	for c in hud.animals_content.get_children():
 		c.queue_free()
-	var q := hud._animals_filter.strip_edges().to_lower()
+	var q := hud.animals_filter.strip_edges().to_lower()
 	var tamed_list: Array = []
 	for a: Animal in Game.animals:
 		if not a.dead and a.tamed:

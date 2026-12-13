@@ -45,7 +45,7 @@ var break_id := ""            # crise mentale en cours (id Defs.MENTAL_BREAKS)
 var break_until := -1
 var break_target = null       # cible de la crise (pawn ou tuile)
 var break_cd := 0             # délai entre deux actions de crise
-var _near_fire_cache := -1    # tick du dernier scan « près d'un feu » (pyromane)
+var near_fire_cache := -1    # tick du dernier scan « près d'un feu » (pyromane)
 var allowed_zones: Array[Rect2i] = []  # vague 6 : restrictions — Rect2i où travailler (vide = partout)
 var outfit := "anything"       # vague 8 : tenue assignée (clé de Game.outfits)
 # vague 14 : drogues — dépendances (drug -> tick de la prochaine dose),
@@ -202,7 +202,7 @@ func add_thought(thought_id: String, days := 1.0) -> void:
 	else:
 		thoughts[thought_id] = {"expires": exp_tick}
 
-var _near_fire_cache_result := false
+var near_fire_cache_result := false
 
 func die() -> void:
 	if dead:

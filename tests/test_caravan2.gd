@@ -11,10 +11,10 @@ func check(cond: bool, msg: String) -> void:
 	if not cond:
 		failures += 1
 
-func spawn_pawn(name := "Voyageur") -> Pawn:
+func spawn_pawn(pawn_name := "Voyageur") -> Pawn:
 	var p := Pawn.new()
 	p.id = 9200 + Game.pawns.size()
-	p.pname = name
+	p.pname = pawn_name
 	p.pos = Vector2(Game.world.cam_start.x + 0.5, Game.world.cam_start.y + 0.5)
 	Game.add_child(p)
 	return p

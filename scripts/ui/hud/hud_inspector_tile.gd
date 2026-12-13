@@ -211,9 +211,9 @@ func _inspect_tile(v: Vector2i) -> void:
 				if avail.is_empty():
 					hud.inspect_content.add_child(hud._hint("Aucune recette disponible (recherche requise)."))
 				else:
-					var bq := hud._bills_filter.strip_edges().to_lower()
-					var bf := hud._search_box("Filtrer les recettes…", hud._bills_filter, func(txt: String):
-						hud._bills_filter = txt
+					var bq := hud.bills_filter.strip_edges().to_lower()
+					var bf := hud._search_box("Filtrer les recettes…", hud.bills_filter, func(txt: String):
+						hud.bills_filter = txt
 						hud._refresh_inspect())
 					hud.inspect_content.add_child(bf)
 					var hb2 := HFlowContainer.new()

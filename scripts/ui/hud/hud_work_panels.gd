@@ -66,7 +66,7 @@ func _rebuild_work_panel() -> void:
 	grid.add_child(hud._label("Métier", 11, HUD.C_MUTED))
 	for p in Game.pawns:
 		var p_col_ref: Pawn = p
-		var exp_on: bool = hud._expanded_pawns.get(p.id, false)
+		var exp_on: bool = hud.expanded_pawns.get(p.id, false)
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 4)
 		var icon := TextureRect.new()
@@ -77,7 +77,7 @@ func _rebuild_work_panel() -> void:
 		hb.add_child(icon)
 		hb.add_child(hud._label(p.pname.split(" ")[0], 12, HUD.C_TEXT))
 		var exp_b := hud._button("▾" if exp_on else "+", func():
-			hud._expanded_pawns[p_col_ref.id] = not hud._expanded_pawns.get(p_col_ref.id, false)
+			hud.expanded_pawns[p_col_ref.id] = not hud.expanded_pawns.get(p_col_ref.id, false)
 			_rebuild_work_panel(), 10)
 		exp_b.set_meta("pad_x", 4)
 		exp_b.set_meta("pad_y", 1)
@@ -134,7 +134,7 @@ func _rebuild_work_panel() -> void:
 	# arborescence détaillée des colons dépliés (vague 8)
 	var expanded_list: Array = []
 	for p: Pawn in Game.pawns:
-		if not p.dead and hud._expanded_pawns.get(p.id, false):
+		if not p.dead and hud.expanded_pawns.get(p.id, false):
 			expanded_list.append(p)
 	if not expanded_list.is_empty():
 		hud.work_content.add_child(hud._divider())

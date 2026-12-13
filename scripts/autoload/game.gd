@@ -6,6 +6,7 @@ signal world_changed
 signal selection_changed
 signal stats_changed
 signal raid_changed
+@warning_ignore("unused_signal")  # émis depuis squad.gd (Game.draft_changed.emit())
 signal draft_changed
 @warning_ignore("unused_signal")
 signal quest_changed
@@ -80,12 +81,6 @@ var next_caravan_tick: int:
 var orbital_drop_tick: int:     # pod de largage du marchand orbital
 	get: return trade.orbital_drop_tick
 	set(v): trade.orbital_drop_tick = v
-var _vent_cache_tick: int:
-	get: return climate._vent_cache_tick
-	set(v): climate._vent_cache_tick = v
-var _warm_cache_tick: int:
-	get: return climate._warm_cache_tick
-	set(v): climate._warm_cache_tick = v
 var show_names := true
 var show_vignette := true
 # vague 8 : historique, courbes stats, tenues Assign, options
@@ -386,7 +381,7 @@ func raid_active() -> bool:
 
 # ---------------------------------------------------------------- événements (vague 14)
 
-func unique_name(rng: RandomNumberGenerator, who: Object = null) -> String:
+func unique_name(r: RandomNumberGenerator, who: Object = null) -> String:
 	## Nom dont le prénom n'est porté par aucun autre colon vivant (et, si possible,
 	## par aucun visiteur). `who` : le colon en cours de nommage, exclu du relevé.
 	var taken := {}
@@ -397,7 +392,7 @@ func unique_name(rng: RandomNumberGenerator, who: Object = null) -> String:
 	for v in visitors:
 		if is_instance_valid(v):
 			soft[v.pname.get_slice(" ", 0)] = true
-	return Defs.rand_name(rng, taken, soft)
+	return Defs.rand_name(r, taken, soft)
 
 func spawn_wanderer() -> Pawn:
 	## Un vagabond rejoins la colonie : nouveau colon depuis un bord de carte.

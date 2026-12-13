@@ -27,8 +27,10 @@ func _ready() -> void:
 			w.add_building(hv, Defs.B_HIVE, false)
 	w.add_stock_zone(Rect2i(s + Vector2i(-3, 5), Vector2i(5, 4)))
 	var t0 := Time.get_ticks_usec()
+	@warning_ignore("integer_division")
 	Game.sim_tick_for(TICKS / 2)
 	Game.start_raid(3)
+	@warning_ignore("integer_division")
 	Game.sim_tick_for(TICKS - TICKS / 2)
 	var dt := float(Time.get_ticks_usec() - t0) / 1000.0
 	print("BENCH plans posés=%d bâtiments=%d" % [n, w.buildings.size()])

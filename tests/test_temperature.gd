@@ -75,7 +75,7 @@ func _ready() -> void:
 	# nu : hypothermie ; bien habillé (veste + casquette) : l'écart est comblé
 	for i in 10:
 		Game._climate_tick()
-	var naked_sick: bool = pawn.health.has_hediff("hypothermia")
+	pawn.health.has_hediff("hypothermia")
 	pawn.health = PawnHealth.new()
 	pawn.apparel = {}
 	pawn._wear("vest_leather")

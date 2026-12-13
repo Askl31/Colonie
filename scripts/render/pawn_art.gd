@@ -400,7 +400,7 @@ static func render(shirt: Color, skin: Color, hair_in: Color, style: int, is_rai
 
 # ================================================================ VISAGE
 
-static func _face(im: Image, look: Dictionary, skin: Color, skin_d: Color, hair_d: Color,
+static func _face(im: Image, look: Dictionary, _skin: Color, skin_d: Color, hair_d: Color,
 		raider: bool, beard: int) -> void:
 	var ec: Color = look.get("eye_c", Color("#2a1a10"))
 	var dark := Color(0.11, 0.09, 0.08)
@@ -487,7 +487,7 @@ static func _beard(im: Image, kind: int, hair: Color, hair_d: Color, skin: Color
 
 # ================================================================ CHEVEUX
 
-static func _hair(im: Image, style: int, hair: Color, hair_d: Color, hair_l: Color, phase: int, hr: float) -> void:
+static func _hair(im: Image, style: int, hair: Color, hair_d: Color, hair_l: Color, phase: int, _hr: float) -> void:
 	## phase 0 : derrière la tête ; phase 1 : par-dessus.
 	var s := style % HAIR_STYLES
 	if phase == 0:
@@ -623,8 +623,8 @@ static func _hat(im: Image, hat: int, col: Color) -> void:
 
 # ================================================================ PILLARDS
 
-static func _raider_body(im: Image, look: Dictionary, tw: float, th: float, shirt: Color,
-		skin: Color, skin_d: Color) -> void:
+static func _raider_body(im: Image, look: Dictionary, tw: float, _th: float, shirt: Color,
+		_skin: Color, skin_d: Color) -> void:
 	var rb: int = look.get("rbody", 0)
 	var leather := Color("#3b2a1c")
 	match rb:

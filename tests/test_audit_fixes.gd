@@ -32,10 +32,10 @@ func make_raider(v: Vector2i) -> Raider:
 	Game.raiders.append(r)
 	return r
 
-func spawn_pawn(name := "Cobaye") -> Pawn:
+func spawn_pawn(pawn_name := "Cobaye") -> Pawn:
 	var p := Pawn.new()
 	p.id = 9300 + Game.pawns.size()
-	p.pname = name
+	p.pname = pawn_name
 	p.pos = Vector2(Game.world.cam_start.x + 0.5, Game.world.cam_start.y + 0.5)
 	Game.add_child(p)
 	return p
@@ -107,7 +107,6 @@ func _ready() -> void:
 	check(far != Vector2i(-1, -1), "destination lointaine trouvée")
 	hp.take_job({"kind": "deep_drill", "stand": far, "target": far, "work_left": 1000000.0})
 	var cancels := {}
-	var last_t := -1
 	for i in 300:
 		Game.sim_tick_for(1)
 		var lc: Dictionary = hp.last_cancel
@@ -292,17 +291,17 @@ func _ready() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(subdir))
 
 	# ------------------------------------------------------------ 10. caches thermiques
-	Game._warm_cache_tick = 5000
-	Game._vent_cache_tick = 5000
+	Game.climate._warm_cache_tick = 5000
+	Game.climate._vent_cache_tick = 5000
 	Game.new_game(5)
-	check(Game._warm_cache_tick == -1 and Game._vent_cache_tick == -1000000,
-		"new_game : caches thermiques réinitialisés (%d, %d)" % [Game._warm_cache_tick, Game._vent_cache_tick])
+	check(Game.climate._warm_cache_tick == -1 and Game.climate._vent_cache_tick == -1000000,
+		"new_game : caches thermiques réinitialisés (%d, %d)" % [Game.climate._warm_cache_tick, Game.climate._vent_cache_tick])
 	var p2 := "user://test_audit_fixes2.save"
 	SaveLoad.save_game(p2)
-	Game._warm_cache_tick = 5000
-	Game._vent_cache_tick = 5000
+	Game.climate._warm_cache_tick = 5000
+	Game.climate._vent_cache_tick = 5000
 	SaveLoad.load_game(p2)
-	check(Game._warm_cache_tick == -1 and Game._vent_cache_tick == -1000000,
+	check(Game.climate._warm_cache_tick == -1 and Game.climate._vent_cache_tick == -1000000,
 		"load_game : caches thermiques réinitialisés")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p2))
 

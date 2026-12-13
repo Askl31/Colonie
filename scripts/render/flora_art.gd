@@ -308,7 +308,7 @@ static func _bamboo(v5: int, rng: RandomNumberGenerator) -> Image:
 	_ol(im)
 	return im
 
-static func _bamboo_leaves(im: Image, p: Vector2, rng: RandomNumberGenerator, stem: Color) -> void:
+static func _bamboo_leaves(im: Image, p: Vector2, rng: RandomNumberGenerator, _stem: Color) -> void:
 	var lc := Color("#4f9a38")
 	for k in 4:
 		var a := rng.randf_range(-2.8, -0.35)
@@ -438,7 +438,7 @@ static func _fern(v3: int, rng: RandomNumberGenerator) -> Image:
 	_ol(im)
 	return im
 
-static func _mushroom(v3: int, rng: RandomNumberGenerator) -> Image:
+static func _mushroom(v3: int, _rng: RandomNumberGenerator) -> Image:
 	var im := TexGen._img(40, 32)
 	var cap_c := [Color("#c8402e"), Color("#a8764a"), Color("#d8962e")][v3] as Color
 	var spots: Array = [Vector3(13, 24, 1.0), Vector3(26, 22, 0.82), Vector3(20, 27, 0.6)]

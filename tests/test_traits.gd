@@ -23,7 +23,6 @@ func force_break_until(p: Pawn, wanted: String) -> bool:
 func _ready() -> void:
 	Game.new_game(777)
 	var w := Game.world
-	var start := w.cam_start
 	var pawn: Pawn = Game.pawns[0]
 	var other: Pawn = Game.pawns[1]
 	pawn.cancel_job()

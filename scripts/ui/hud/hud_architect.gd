@@ -19,19 +19,19 @@ func _build_architect_panel() -> void:
 	hud.architect_panel.visible = false
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 6)
-	hud._arch_search = hud._search_box("Filtrer les bâtiments…", hud._arch_filter, func(txt: String):
-		hud._arch_filter = txt
+	hud.arch_search = hud._search_box("Filtrer les bâtiments…", hud.arch_filter, func(txt: String):
+		hud.arch_filter = txt
 		_rebuild_architect_menu())
-	outer.add_child(hud._arch_search)
+	outer.add_child(hud.arch_search)
 	var arch_scroll := ScrollContainer.new()
 	arch_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	arch_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arch_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	arch_scroll.custom_minimum_size = Vector2(588, 376)
-	hud._arch_list = VBoxContainer.new()
-	hud._arch_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hud._arch_list.add_theme_constant_override("separation", 8)
-	arch_scroll.add_child(hud._arch_list)
+	hud.arch_list = VBoxContainer.new()
+	hud.arch_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud.arch_list.add_theme_constant_override("separation", 8)
+	arch_scroll.add_child(hud.arch_list)
 	outer.add_child(arch_scroll)
 	hud.architect_panel.add_child(outer)
 	hud.ui_root.add_child(hud.architect_panel)
@@ -40,12 +40,12 @@ func _build_architect_panel() -> void:
 			_rebuild_architect_menu())
 
 func _rebuild_architect_menu() -> void:
-	if hud._arch_list == null:
+	if hud.arch_list == null:
 		return
-	for c in hud._arch_list.get_children():
-		hud._arch_list.remove_child(c)
+	for c in hud.arch_list.get_children():
+		hud.arch_list.remove_child(c)
 		c.queue_free()
-	var q := hud._arch_filter.strip_edges().to_lower()
+	var q := hud.arch_filter.strip_edges().to_lower()
 	var counts := Game.resource_counts()
 	for cat: Dictionary in Defs.BUILD_MENU:
 		var visible_defs: Array = []
@@ -89,11 +89,11 @@ func _rebuild_architect_menu() -> void:
 		for fl_id: int in visible_floors:
 			items.add_child(_build_floor_button(fl_id, counts))
 		row.add_child(items)
-		hud._arch_list.add_child(row)
-	hud._arch_list.add_child(hud._divider())
+		hud.arch_list.add_child(row)
+	hud.arch_list.add_child(hud._divider())
 	var hint := hud._hint("Clic : placer · Glisser : périmètre pour les murs · Clic droit : annuler")
 	hint.custom_minimum_size = Vector2(460, 0)
-	hud._arch_list.add_child(hint)
+	hud.arch_list.add_child(hint)
 
 func _build_floor_button(floor_id: int, counts: Dictionary) -> Button:
 	## Bouton d'outil « sol » (vague 11) : pose un chantier de sol au drag.

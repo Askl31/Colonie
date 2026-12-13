@@ -133,7 +133,7 @@ func _ready() -> void:
 	var cg := w.add_building(start + Vector2i(12, 8), Defs.B_GENERATOR)
 	cg.fuel = 25.0
 	w.add_building(start + Vector2i(11, 8), Defs.B_CABLE)
-	var console := w.add_building(start + Vector2i(10, 8), Defs.B_COMMS_CONSOLE)
+	w.add_building(start + Vector2i(10, 8), Defs.B_COMMS_CONSOLE)
 	Game.power.mark_dirty()
 	Game.power.tick()
 	var cidx := w.idx_of(start + Vector2i(10, 8))

@@ -68,7 +68,7 @@ func _ready() -> void:
 	w.building_at(start + Vector2i(-3, 0)).fuel = 20.0
 	Game.power.recompute()
 	Game.power.tick()
-	Game._warm_cache_tick = -1
+	Game.climate._warm_cache_tick = -1
 	var gh_crop_t := start + Vector2i(-2, 0)
 	var out_crop_t := start + Vector2i(-12, -12)
 	for ct in [gh_crop_t, out_crop_t]:

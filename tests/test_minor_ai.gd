@@ -21,10 +21,10 @@ func make_raider(v: Vector2i) -> Raider:
 	Game.raiders.append(r)
 	return r
 
-func spawn_pawn(name := "Cobaye") -> Pawn:
+func spawn_pawn(pawn_name := "Cobaye") -> Pawn:
 	var p := Pawn.new()
 	p.id = 9400 + Game.pawns.size()
-	p.pname = name
+	p.pname = pawn_name
 	p.pos = Vector2(Game.world.cam_start.x + 0.5, Game.world.cam_start.y + 0.5)
 	Game.add_child(p)
 	return p
@@ -44,7 +44,7 @@ func _ready() -> void:
 	w.add_filth(far, Defs.FILTH_BLOOD, 6.0)
 	# la plus proche est déjà réservée par un autre pion
 	check(w.reserve("clean_%d" % w.idx_of(near), 777), "saleté proche : réservée par un tiers")
-	Game.jobs._clean_scan_cd = -1000
+	Game.jobs._build._clean_scan_cd = -1000
 	var j: Dictionary = Game.jobs._clean(c)
 	check(j.get("kind", "") == "clean" and j.get("target", Vector2i(-1, -1)) == far,
 		"nettoyage : la saleté suivante est choisie (%s)" % str(j.get("target")))
@@ -52,7 +52,7 @@ func _ready() -> void:
 	w.reservations.clear()
 	Game.jobs.mark_unreachable(c, {"kind": "clean", "target": near, "stand": near})
 	check(w.reserved("clean_%d" % w.idx_of(near)), "mark_unreachable : clé clean_<idx> bloquée")
-	Game.jobs._clean_scan_cd = -1000
+	Game.jobs._build._clean_scan_cd = -1000
 	j = Game.jobs._clean(c)
 	check(j.get("target", Vector2i(-1, -1)) == far, "nettoyage : saleté bloquée ignorée")
 

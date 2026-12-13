@@ -54,6 +54,7 @@ func _ready() -> void:
 
 	# --- 1. ligne de vue de base
 	check(Combat.has_los(w, a, b), "LOS dégagée entre les deux tuiles")
+	@warning_ignore("integer_division")
 	var mid := a + Vector2i((b.x - a.x) / 2, (b.y - a.y) / 2)
 	w.add_building(mid, Defs.B_WALL_WOOD, false)
 	check(not Combat.has_los(w, a, b), "mur posé au milieu : LOS coupée")

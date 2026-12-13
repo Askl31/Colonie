@@ -261,7 +261,7 @@ static func _apply_display() -> void:
 			if DisplayServer.window_get_size() != sz:
 				DisplayServer.window_set_size(sz)
 			if known:
-				DisplayServer.window_set_position(area.position + (area.size - sz) / 2)
+				DisplayServer.window_set_position(area.position + Vector2i(Vector2(area.size - sz) / 2.0))
 
 ## Garantit les types (ConfigFile relit des Variant) pour éviter les
 ## `int(self)` sur des String et garder un save/load déterministe.

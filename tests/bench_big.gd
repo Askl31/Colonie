@@ -25,6 +25,7 @@ func _room(w: GWorld, o: Vector2i, kind: int, bp: bool) -> void:
 	match kind % 8:
 		0, 5: # chambres
 			for k in 4:
+				@warning_ignore("integer_division")
 				inner.call(1 + (k % 2) * 4, 1 + (k / 2) * 3, Defs.B_BED)
 			inner.call(3, 1, Defs.B_LAMP)
 			inner.call(3, 3, Defs.B_STOOL)
@@ -92,6 +93,7 @@ func _ready() -> void:
 		p.randomize_look(Game.rng_event)
 		p.randomize_personality(Game.rng_event)
 		var k := Game.pawns.size()
+		@warning_ignore("integer_division")
 		p.pos = Vector2(s.x + 0.5 + (k % 6) - 2, s.y + 0.5 + (k / 6) + 3)
 		p.pawn_died.connect(Game._on_pawn_died)
 		Game.add_child(p)
@@ -132,10 +134,13 @@ func _ready() -> void:
 	# animaux
 	var ids := ["cow", "cow", "sheep", "sheep", "chicken", "chicken", "dog", "dog", "horse", "cat"]
 	for k in ids.size():
+		@warning_ignore("integer_division")
 		Game.spawn_animal(ids[k], o0 + Vector2i(46 + k % 4, 5 + k / 4))
 	var t0 := Time.get_ticks_usec()
+	@warning_ignore("integer_division")
 	Game.sim_tick_for(TICKS / 2)
 	Game.start_raid(8)
+	@warning_ignore("integer_division")
 	Game.sim_tick_for(TICKS - TICKS / 2)
 	var dt := float(Time.get_ticks_usec() - t0) / 1000.0
 	print("BENCH_BIG cellules=%d bâtiments=%d colons=%d animaux=%d" % [n, w.buildings.size(), Game.pawns.size(), Game.animals.size()])

@@ -84,7 +84,7 @@ func _ready() -> void:
 	Game.new_game(4242)
 	Game.sim_tick_for(4000)
 	var start := Game.world.cam_start
-	var pr := spawn_prisoner(start + Vector2i(6, 3))
+	spawn_prisoner(start + Vector2i(6, 3))
 	var crisis: Pawn = Game.pawns[1]
 	crisis.break_id = "wander_sad"
 	crisis.break_until = Game.tick + 900
@@ -136,6 +136,7 @@ func _ready() -> void:
 	# ---------------- 3. chargement transactionnel
 	var raw := FileAccess.get_file_as_bytes(A)
 	var ft := FileAccess.open(T, FileAccess.WRITE)
+	@warning_ignore("integer_division")
 	ft.store_buffer(raw.slice(0, raw.size() / 2))
 	ft.close()
 	var fe := FileAccess.open(E, FileAccess.WRITE)

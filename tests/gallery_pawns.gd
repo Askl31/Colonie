@@ -23,6 +23,7 @@ func _ready() -> void:
 	for i in 12:
 		var look := PawnArt.make_look(rng, "raider")
 		look["raid"] = i % 6
+		@warning_ignore("integer_division")
 		look["rbody"] = (i / 2) % 4
 		var shirt := Color.from_hsv(rng.randf_range(0.0, 0.08), 0.6, 0.4)
 		cells.append(TexGen.pawn(shirt, PawnArt.random_skin(rng), PawnArt.random_hair(rng), rng.randi_range(0, 12), true, {"look": look, "kind": "raider"}))
@@ -40,6 +41,7 @@ func _ready() -> void:
 	sheet.fill(Color("#6b8a4a"))
 	for i in cells.size():
 		var im: Image = (cells[i] as Texture2D).get_image()
+		@warning_ignore("integer_division")
 		sheet.blend_rect(im, Rect2i(0, 0, 48, 64), Vector2i((i % COLS) * 48, (i / COLS) * 64))
 	sheet.resize(sheet.get_width() * 3, sheet.get_height() * 3, Image.INTERPOLATE_NEAREST)
 	DirAccess.make_dir_recursive_absolute("user://gallery")

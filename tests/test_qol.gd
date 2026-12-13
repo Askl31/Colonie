@@ -51,7 +51,7 @@ func _ready() -> void:
 			w.unreserve(Game.jobs._rkey(dest0))
 	w.set_tile_forbidden(loot, true)
 	check(w.tile_forbidden(loot), "la tuile est interdite")
-	Game.jobs._haul_cands_tick = -1   # force le rafraîchissement du cache (≤30 ticks en jeu)
+	Game.jobs._haul_m._haul_cands_tick = -1   # force le rafraîchissement du cache (≤30 ticks en jeu)
 	job = Game.jobs.find_job_for(p0, Defs.WORK_HAUL)
 	check(job.is_empty() or job.get("source", Vector2i(-9, -9)) != loot,
 		"la pile interdite n'est plus candidate au rangement")
@@ -70,7 +70,6 @@ func _ready() -> void:
 		"le repas ré-autorisé redevient comestible")
 
 	# --- 2. Porte interdite : passage bloqué, A* contourne
-	var wall_y := start.y + 6
 	var door_t := start + Vector2i(0, 6)
 	for dx in range(-4, 5):
 		var v := start + Vector2i(dx, 6)
@@ -184,7 +183,7 @@ func _ready() -> void:
 		"salle d'hôpital avec lit médical : soins ×1.5")
 	# moniteur alimenté dans la salle → ×2 (réseau : générateur-câble-moniteur)
 	w.add_building(Vector2i(ox + 3, oy + 1), Defs.B_CABLE)
-	var mon_b: Building = w.add_building(Vector2i(ox + 2, oy + 1), Defs.B_VITALS_MONITOR)
+	w.add_building(Vector2i(ox + 2, oy + 1), Defs.B_VITALS_MONITOR)
 	var gen_med: Building = w.building_at(Vector2i(ox + 4, oy + 1))
 	gen_med.fuel = 25.0   # bois chargé : le générateur produit
 	Game.power.recompute()
@@ -215,7 +214,7 @@ func _ready() -> void:
 	w.add_building(heater_t + Vector2i(1, 1), Defs.B_VENT)
 	Game.power.recompute()
 	Game.power.tick()
-	Game._vent_cache_tick = -1000000   # invalide le cache des vents
+	Game.climate._vent_cache_tick = -1000000   # invalide le cache des vents
 	var t_relais := Game.felt_temp(warm_p)
 	check(t_relais > t_far + 2.0,
 		"la ventilation relaya la chaleur au loin (%.1f → %.1f)" % [t_far, t_relais])

@@ -82,9 +82,9 @@ func _rebuild_history_panel() -> void:
 			["research", "Recherche"], ["animal", "Animaux"], ["trade", "Commerce"], ["info", "Colonie"]]:
 		var fid: String = fe[0]
 		var fb := hud._button(fe[1], func():
-			hud._history_filter = fid
+			hud.history_filter = fid
 			_rebuild_history_panel(), 11)
-		if hud._history_filter == fid:
+		if hud.history_filter == fid:
 			hud._apply_button_styles(fb, true)
 		fbar.add_child(fb)
 	hud.history_content.add_child(fbar)
@@ -96,7 +96,7 @@ func _rebuild_history_panel() -> void:
 	var shown := 0
 	for i in range(Game.history.size() - 1, -1, -1):
 		var e: Dictionary = Game.history[i]
-		if hud._history_filter != "all" and e.get("type", "info") != hud._history_filter:
+		if hud.history_filter != "all" and e.get("type", "info") != hud.history_filter:
 			continue
 		var d_num: int = 1 + int((int(e.get("tick", 0)) + 6.0 * Defs.TICKS_PER_HOUR) / Defs.TICKS_PER_DAY)
 		var tcol := HUD.C_TEXT

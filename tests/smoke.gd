@@ -46,6 +46,7 @@ func _ready() -> void:
 	var local_goal := start + Vector2i(4, 0)
 	var tries := 0
 	while not world.walkable(local_goal) and tries < 20:
+		@warning_ignore("integer_division")
 		local_goal = start + Vector2i(tries % 5 - 2, tries / 5 + 1)
 		tries += 1
 	var p_local := PathFinder.find_path(world, start, local_goal)
@@ -64,7 +65,9 @@ func _ready() -> void:
 	var chopped := false
 	for idx in world.plants:
 		var p: Plant = world.plants[idx]
+		@warning_ignore("integer_division")
 		if p.def().kind == "tree" and world.walkable(Vector2i(idx % world.w, idx / world.w)):
+			@warning_ignore("integer_division")
 			world.designate("chop", Vector2i(idx % world.w, idx / world.w))
 			chopped = true
 			break
@@ -73,6 +76,7 @@ func _ready() -> void:
 	for idx in world.buildings:
 		var b: Building = world.buildings[idx]
 		if b.natural:
+			@warning_ignore("integer_division")
 			world.designate("mine", Vector2i(idx % world.w, idx / world.w))
 			mined = true
 			break

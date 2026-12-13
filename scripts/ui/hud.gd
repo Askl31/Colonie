@@ -86,16 +86,16 @@ var toast_until := 0  # échéance en ms réelles (Time.get_ticks_msec)
 var _inspect_next_ms := 0
 var _prev_raider_count := 0
 # vague 8 : filtres de recherche & arborescence Travail
-var _arch_filter := ""
-var _arch_search: LineEdit = null
-var _arch_list: VBoxContainer = null
-var _animals_filter := ""
-var _animals_search: LineEdit = null
-var _trade_filter := ""
-var _trade_search: LineEdit = null
-var _bills_filter := ""
-var _history_filter := "all"
-var _expanded_pawns := {}
+var arch_filter := ""
+var arch_search: LineEdit = null
+var arch_list: VBoxContainer = null
+var animals_filter := ""
+var animals_search: LineEdit = null
+var trade_filter := ""
+var trade_search: LineEdit = null
+var bills_filter := ""
+var history_filter := "all"
+var expanded_pawns := {}
 var _last_work_sig := ""
 
 # Modules (code déplacé dans scripts/ui/hud/ ; l'état partagé reste ici)

@@ -19,10 +19,10 @@ func _build_trade_panel() -> void:
 	hud.trade_panel.visible = false
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 5)
-	hud._trade_search = hud._search_box("Filtrer les articles à acheter ou vendre…", hud._trade_filter, func(txt: String):
-		hud._trade_filter = txt
+	hud.trade_search = hud._search_box("Filtrer les articles à acheter ou vendre…", hud.trade_filter, func(txt: String):
+		hud.trade_filter = txt
 		_rebuild_trade_panel())
-	outer.add_child(hud._trade_search)
+	outer.add_child(hud.trade_search)
 	hud.trade_content = VBoxContainer.new()
 	hud.trade_content.add_theme_constant_override("separation", 5)
 	outer.add_child(hud.trade_content)
@@ -61,7 +61,7 @@ func _rebuild_trade_panel() -> void:
 	if c == null or not c.is_trading():
 		hud.trade_panel.visible = false
 		return
-	var q := hud._trade_filter.strip_edges().to_lower()
+	var q := hud.trade_filter.strip_edges().to_lower()
 	hud.trade_content.add_child(hud._label("COMMERCE — %s" % Defs.FACTIONS[c.faction].name, 14, HUD.C_GOLD))
 	var gw: float = Game.factions.get_goodwill(c.faction)
 	hud.trade_content.add_child(hud._label("Trésorerie de la colonie : %d argent · opinion de la faction : %+.0f"

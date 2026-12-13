@@ -107,10 +107,10 @@ func _ready() -> void:
 		"l'onglet Historique s'ouvre avec le journal de bord (%d)" % Game.history.size())
 	Game.log_event("Test d'événement historique", "quest")
 	hud._rebuild_history_panel()
-	hud._history_filter = "quest"
+	hud.history_filter = "quest"
 	hud._rebuild_history_panel()
 	check(Game.history.back().type == "quest", "événement enregistré et filtrable dans l'Historique")
-	hud._history_filter = "all"
+	hud.history_filter = "all"
 	hud._toggle_menu("history")
 
 	# Stats dans le temps
@@ -171,13 +171,13 @@ func _ready() -> void:
 
 	# Filtre Architecte
 	hud._toggle_menu("architect")
-	var all_btns := count_buttons(hud._arch_list)
-	hud._arch_filter = "Lit"
+	var all_btns := count_buttons(hud.arch_list)
+	hud.arch_filter = "Lit"
 	hud._rebuild_architect_menu()
-	var filtered_btns := count_buttons(hud._arch_list)
+	var filtered_btns := count_buttons(hud.arch_list)
 	check(filtered_btns > 0 and filtered_btns < all_btns,
 		"filtre de recherche Architecte réduit les résultats (%d → %d)" % [all_btns, filtered_btns])
-	hud._arch_filter = ""
+	hud.arch_filter = ""
 	hud._toggle_menu("architect")
 
 	# Options système

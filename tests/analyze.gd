@@ -9,10 +9,10 @@ func _ready() -> void:
 			print("introuvable: ", fname)
 			continue
 		var colors := {}
-		var total := img.get_width() * img.get_height()
 		for y in range(0, img.get_height(), 3):
 			for x in range(0, img.get_width(), 3):
 				var c := img.get_pixel(x, y)
+				@warning_ignore("integer_division")
 				var key := "%02x%02x%02x" % [int(c.r * 255) / 16, int(c.g * 255) / 16, int(c.b * 255) / 16]
 				colors[key] = colors.get(key, 0) + 1
 		# bande du haut (UI) : proportion de pixels sombres

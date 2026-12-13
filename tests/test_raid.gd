@@ -2,12 +2,12 @@ extends Node
 ## Test du système de combat : un raid forcé, la colonie doit survivre.
 
 var failures := 0
-var log: FileAccess
+var logf: FileAccess
 
 func check(cond: bool, msg: String) -> void:
 	var line := ("OK   " if cond else "FAIL ") + msg
-	log.store_string(line + "\n")
-	log.flush()
+	logf.store_string(line + "\n")
+	logf.flush()
 	print(line)
 	if not cond:
 		failures += 1
@@ -20,20 +20,20 @@ func monitor(tag: String) -> void:
 	var raiders := []
 	for r in Game.raiders:
 		raiders.append("%.0f%s" % [r.hp, "F" if r.fleeing else ""])
-	log.store_string("[%s t=%d] colons(%d): %s | pillards: %s\n" % [tag, Game.tick,
+	logf.store_string("[%s t=%d] colons(%d): %s | pillards: %s\n" % [tag, Game.tick,
 			Game.pawns.size(), " | ".join(parts), " ".join(raiders)])
-	log.flush()
+	logf.flush()
 
 func _ready() -> void:
-	log = FileAccess.open("user://raid.log", FileAccess.WRITE)
+	logf = FileAccess.open("user://raid.log", FileAccess.WRITE)
 	Game.new_game(777)
 	var w := Game.world
 	var start := w.cam_start
 	# loger les morts de colons
 	for p in Game.pawns:
 		p.pawn_died.connect(func(dp):
-			log.store_string("MORT : %s (tick %d)\n" % [dp.pname, Game.tick])
-			log.flush())
+			logf.store_string("MORT : %s (tick %d)\n" % [dp.pname, Game.tick])
+			logf.flush())
 	# armer un peu la colonie : lits pour récupérer, quelques soins
 	w.add_stock_zone(Rect2i(start + Vector2i(-3, 5), Vector2i(5, 4)))
 	w.add_building(start + Vector2i(4, 3), Defs.B_BED, true)
@@ -69,7 +69,7 @@ func _ready() -> void:
 			melee_xp = true
 	check(melee_xp, "l'xp de mêlée progresse")
 	var verdict := "ÉCHEC" if failures > 0 else "SUCCÈS"
-	log.store_string("---- %s ----\n" % verdict)
-	log.flush()
+	logf.store_string("---- %s ----\n" % verdict)
+	logf.flush()
 	print("---- %s ----" % verdict)
 	get_tree().quit(1 if failures > 0 else 0)

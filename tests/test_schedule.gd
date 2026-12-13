@@ -13,7 +13,6 @@ func check(cond: bool, msg: String) -> void:
 func _ready() -> void:
 	Game.new_game(777)
 	var w := Game.world
-	var start := w.cam_start
 	var pawn: Pawn = Game.pawns[0]
 	pawn.cancel_job()
 	pawn.needs.food = 90.0

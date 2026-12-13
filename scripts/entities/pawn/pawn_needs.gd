@@ -135,19 +135,19 @@ func _near_table() -> bool:
 
 func _near_fire() -> bool:
 	## Un feu de camp ou un incendie à moins de 5 tuiles (cache 250 ticks).
-	if Game.tick - p._near_fire_cache < 250:
-		return p._near_fire_cache_result
-	p._near_fire_cache = Game.tick
-	p._near_fire_cache_result = false
+	if Game.tick - p.near_fire_cache < 250:
+		return p.near_fire_cache_result
+	p.near_fire_cache = Game.tick
+	p.near_fire_cache_result = false
 	for idx in Game.world.bcat("fire"):
 		var b: Building = Game.world.buildings.get(idx)
 		if b != null and not b.blueprint and b.def().get("fire", false) \
 				and Game.world.xy(idx).distance_to(p.tile()) <= 5:
-			p._near_fire_cache_result = true
+			p.near_fire_cache_result = true
 			return true
 	for idx in Game.world.fires:
 		if Game.world.xy(idx).distance_to(p.tile()) <= 5:
-			p._near_fire_cache_result = true
+			p.near_fire_cache_result = true
 			return true
 	return false
 

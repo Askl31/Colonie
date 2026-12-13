@@ -8,8 +8,7 @@ extends RefCounted
 ## Façade : le code de recherche vit dans des modules (jobs_*.gd) ; JobBoard les
 ## construit (du noyau vers les modules de haut niveau), répartit les métiers et garde
 ## des méthodes de délégation pour tout ce qu'appellent le pion, l'interface et les tests.
-## Les modules ne référencent pas JobBoard (pas de cycle RefCounted) ; l'état de scan
-## consulté de l'extérieur (_clean_scan_cd, _haul_cands_tick) est exposé ici en propriétés.
+## Les modules ne référencent pas JobBoard (pas de cycle RefCounted).
 
 var world: GWorld
 var _core: JobsCore          # clés de réservation, zones, postes, tri par distance
@@ -22,12 +21,6 @@ var _craft_m: JobsCraft      # recherche, fabrication, cuisine
 var _build: JobsBuild        # incendie, construction, nettoyage, minage, forage
 var _haul_m: JobsHaul        # manutention, fouille, ravitaillement
 
-var _clean_scan_cd: int:     # throttle du scan saletés (vague 11)
-	get: return _build._clean_scan_cd
-	set(v): _build._clean_scan_cd = v
-var _haul_cands_tick: int:   # cache des tuiles à ranger (fenêtre 30 ticks)
-	get: return _haul_m._haul_cands_tick
-	set(v): _haul_m._haul_cands_tick = v
 
 func _init(w: GWorld) -> void:
 	world = w
