@@ -63,6 +63,7 @@ Godot_v4.7.2-stable_win64.exe --path .
 | Menu système (Sauvegardes, Commandes, Aide, Options) | Bouton Menu (bas-droite), Échap, ou F1 pour l'aide |
 | Tutoriel guidé (14 étapes, jeu en pause) | Écran de démarrage → « Tutoriel guidé » ; rejouer : Menu → Aide & Guide → Rejouer le tutoriel |
 | Sauvegarde / Chargement rapide | F5 / F9 ou Menu → Sauvegardes |
+| Retour à l'écran d'accueil (partie non sauvegardée perdue, confirmation) | Menu (Échap) → bouton « Écran d'accueil » de l'en-tête (2 clics) |
 
 ## Interface
 

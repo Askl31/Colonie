@@ -34,13 +34,14 @@ func _ready() -> void:
 	add_child(hud)
 	# la caméra ne défile pas quand un menu ou la carte du monde est ouvert
 	cam.ui_blocked = func() -> bool:
-		return hud.is_menu_open() or hud.world_map_panel.is_open()
+		return main_menu.visible or hud.is_menu_open() or hud.world_map_panel.is_open()
 	tutorial_marker = TutorialMarker.new()
 	add_child(tutorial_marker)
 	main_menu = MainMenu.new()
 	add_child(main_menu)
 	# pas encore de monde : HUD invisible, l'écran de démarrage prend la main
 	hud.ui_root.visible = false
+	hud.system_menu.home_requested.connect(show_start_screen)
 	Game.world_changed.connect(_on_world_changed)
 	if Game.tutorial != null:
 		Game.tutorial.step_changed.connect(_on_tutorial_step)
@@ -74,6 +75,27 @@ func _on_world_changed() -> void:
 	hud.ui_root.visible = Game.world != null
 	if Game.world != null:
 		cam.center_on(Game.world.cam_start * Defs.TILE)
+
+func show_start_screen() -> void:
+	## Retour à l'écran de démarrage depuis le menu système : simulation en pause,
+	## panneaux/outils/tutoriel fermés, HUD caché. Le monde reste figé derrière
+	## l'écran (opaque) ; les entrées monde sont bloquées tant qu'il est visible
+	## (cam.ui_blocked, _input, _unhandled_input). Continuer / Charger /
+	## Nouvelle partie / Tutoriel referment l'écran via world_changed.
+	hud.close_menu()
+	hud.world_map_panel.close()
+	if not hud.active_menu.is_empty():
+		hud._toggle_menu(hud.active_menu)
+	hud.cancel_tool()
+	dragging = false
+	view.drag_start = Vector2i(-1, -1)
+	Game.deselect()
+	if Game.tutorial != null:
+		Game.tutorial.reset()   # pas stop() : ne marque pas le tutoriel comme terminé
+	Game.set_speed(0)
+	hud.ui_root.visible = false
+	main_menu.show_view("main")
+	main_menu.show()
 
 func _on_tutorial_step(step: Dictionary) -> void:
 	## Vague 16 : anneau pulsant sur la tuile cible de l'étape courante.
@@ -404,7 +426,7 @@ func _tutorial_input_allowed(event: InputEvent) -> bool:
 
 func _input(event: InputEvent) -> void:
 	# Termine un glisser en cours même si le relâchement survient au-dessus d'un panneau HUD.
-	if dragging and event is InputEventMouseButton:
+	if dragging and not main_menu.visible and event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
 			dragging = false
@@ -414,7 +436,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Game.world == null:
+	if Game.world == null or main_menu.visible:
 		return
 	# vague 16 : verrouillage des entrées monde pendant le tutoriel
 	if Game.tutorial != null and Game.tutorial.input_locked() \

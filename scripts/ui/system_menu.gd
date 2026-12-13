@@ -4,6 +4,8 @@ extends Control
 ##   Sauvegardes (emplacements nommés + rapide), Commandes, Aide, Partie & Options.
 
 signal toast_requested(msg: String)
+## Retour à l'écran d'accueil confirmé (main.gd referme la partie et réaffiche le démarrage).
+signal home_requested
 
 const C_BG := Color(0.095, 0.105, 0.120, 0.98)
 const C_CARD := Color(0.145, 0.158, 0.180, 0.98)
@@ -18,6 +20,8 @@ var active_tab := "saves"
 var tab_buttons := {}
 var body_box: VBoxContainer
 var _saved_speed := 1
+var _home_btn: Button
+var _home_armed := false
 var _save_name_input: LineEdit
 var _seed_input: LineEdit
 var _biome_choice: OptionButton
@@ -62,6 +66,9 @@ func _build_ui() -> void:
 	var title := _lbl("MENU DE LA COLONIE", 16, C_GOLD)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(title)
+	_home_btn = _btn("Écran d'accueil", func(): _on_home_pressed(), 12)
+	_home_btn.tooltip_text = "Retourne à l'écran de démarrage. La partie non sauvegardée sera perdue."
+	hdr.add_child(_home_btn)
 	var close_btn := _btn("Reprendre (Échap)", func(): close(), 12)
 	hdr.add_child(close_btn)
 	root_v.add_child(hdr)
@@ -120,7 +127,25 @@ func close() -> void:
 	if Game.speed == 0 and _saved_speed > 0:
 		Game.set_speed(_saved_speed)
 
+func _on_home_pressed() -> void:
+	## Double clic de confirmation : la partie non sauvegardée est perdue.
+	if not _home_armed:
+		_home_armed = true
+		_home_btn.text = "Confirmer ?"
+		_home_btn.add_theme_stylebox_override("normal", HUD.style_button(Color(0.35, 0.11, 0.10), Color(0.75, 0.28, 0.24), 10, 5))
+		_home_btn.add_theme_stylebox_override("hover", HUD.style_button(Color(0.50, 0.14, 0.12), Color(0.95, 0.36, 0.30), 10, 5))
+	else:
+		_disarm_home()
+		home_requested.emit()
+
+func _disarm_home() -> void:
+	_home_armed = false
+	_home_btn.text = "Écran d'accueil"
+	_home_btn.add_theme_stylebox_override("normal", HUD.style_button(Color(0.20, 0.22, 0.25), C_BORDER, 10, 5))
+	_home_btn.add_theme_stylebox_override("hover", HUD.style_button(C_CARD_HOVER, C_GOLD, 10, 5))
+
 func _refresh_tabs() -> void:
+	_disarm_home()
 	for tid in tab_buttons:
 		var b: Button = tab_buttons[tid]
 		var act: bool = tid == active_tab
