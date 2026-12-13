@@ -4,13 +4,14 @@ class_name WorldGen
 ## parsèment la carte (murs brisés, sarcophages fouillables).
 
 static func generate(world: GWorld, rng: RandomNumberGenerator, biome := Defs.BIOME_TEMPERATE) -> void:
-	var b: Dictionary = Defs.BIOMES.get(biome, Defs.BIOMES[Defs.BIOME_TEMPERATE]).gen
+	var bdef: Dictionary = Defs.BIOMES.get(biome, Defs.BIOMES[Defs.BIOME_TEMPERATE])
+	var b: Dictionary = bdef.gen
 	world.setup()
 	_elevation(world, rng)
 	_water(world, rng, b)
 	_mountains(world, rng, b)
-	_vegetation(world, rng, b)
-	_start_clearing(world, rng)
+	_vegetation(world, rng, b, bdef.get("flora", {}))
+	_start_clearing(world, rng, bdef.get("flora", {}))
 	_ruins(world, rng)
 	_complex_structures(world, rng)
 
@@ -27,6 +28,8 @@ static func _noise(seed_i: int, freq: float, octaves := 4) -> FastNoiseLite:
 static func _water(world: GWorld, rng: RandomNumberGenerator, b: Dictionary) -> void:
 	# Lacs : bruit de base (seuils selon biome). Rivière : marche aléatoire.
 	var n := _noise(rng.randi(), 0.012, 4)
+	var marsh_band: float = b.get("marsh_band", 0.12)
+	var gravel_p: float = b.get("gravel", 0.30)
 	for y in world.h:
 		for x in world.w:
 			var v := Vector2i(x, y)
@@ -36,11 +39,11 @@ static func _water(world: GWorld, rng: RandomNumberGenerator, b: Dictionary) -> 
 				edge = true
 			if nv < b.lake and not edge:
 				world.set_terrain(v, Defs.WATER)
-			elif nv < b.lake + 0.12 and not edge:
+			elif nv < b.lake + marsh_band and not edge:
 				world.set_terrain(v, Defs.MARSH)
 			elif nv > b.sand:
 				world.set_terrain(v, Defs.SAND)
-			elif absf(nv) < 0.06 and rng.randf() < 0.30:
+			elif absf(nv) < 0.06 and rng.randf() < gravel_p:
 				world.set_terrain(v, Defs.GRAVEL)
 	# Rivière sinueuse
 	var ry := rng.randi_range(30, world.h - 30)
@@ -107,9 +110,25 @@ static func _mountains(world: GWorld, rng: RandomNumberGenerator, b: Dictionary)
 		world.set_terrain(v, Defs.GRAVEL)
 		world.geysers[world.idx_of(v)] = true
 
-static func _vegetation(world: GWorld, rng: RandomNumberGenerator, b: Dictionary) -> void:
+static func pick_tree(flora: Dictionary, rng: RandomNumberGenerator) -> String:
+	## Arbre tiré dans la table de flore du biome (un seul tirage aléatoire).
+	var trees: Array = flora.get("trees", [])
+	if trees.is_empty():
+		return Defs.P_OAK if rng.randf() < 0.6 else Defs.P_BIRCH
+	var r := rng.randf()
+	var acc := 0.0
+	for e in trees:
+		acc += float(e[1])
+		if r < acc:
+			return str(e[0])
+	return str(trees[trees.size() - 1][0])
+
+static func _vegetation(world: GWorld, rng: RandomNumberGenerator, b: Dictionary, flora: Dictionary) -> void:
 	var forest := _noise(rng.randi(), 0.03, 3)
 	var grass_n := _noise(rng.randi(), 0.10, 2)
+	var bush_id: String = flora.get("bush", Defs.P_BERRY)
+	var grass_thr: float = b.get("grass_thr", 0.1)
+	var grass_p: float = b.get("grass_p", 0.5)
 	for y in range(2, world.h - 2):
 		for x in range(2, world.w - 2):
 			var v := Vector2i(x, y)
@@ -120,14 +139,16 @@ static func _vegetation(world: GWorld, rng: RandomNumberGenerator, b: Dictionary
 			if t == Defs.MARSH and rng.randf() < 0.5:
 				continue
 			if fv > 0.15 and rng.randf() < b.tree and _has_space(world, v):
-				var p := Defs.P_OAK if rng.randf() < 0.6 else Defs.P_BIRCH
+				var p := pick_tree(flora, rng)
 				world.add_plant(v, p, rng.randf_range(0.4, 1.0))
 			elif fv < -0.3 and rng.randf() < 0.06 and _has_space(world, v):
-				world.add_plant(v, Defs.P_BERRY, rng.randf_range(0.5, 1.0))
-			elif grass_n.get_noise_2d(x, y) > 0.1 and rng.randf() < 0.5:
+				world.add_plant(v, bush_id, rng.randf_range(0.5, 1.0))
+			elif grass_n.get_noise_2d(x, y) > grass_thr and rng.randf() < grass_p:
 				world.add_plant(v, Defs.P_GRASS, rng.randf_range(0.5, 1.0))
 			elif rng.randf() < 0.012 and _has_space(world, v):
 				world.add_plant(v, Defs.P_HEAL, rng.randf_range(0.5, 1.0))
+	# décors de flore du biome (RNG local : le flux principal reste intact)
+	_extras(world, rng, forest, flora)
 	# petites clairières d'herbe riche
 	for i in b.rich:
 		var cx := rng.randi_range(15, world.w - 15)
@@ -140,6 +161,35 @@ static func _vegetation(world: GWorld, rng: RandomNumberGenerator, b: Dictionary
 					if world.t_at(v) == Defs.SOIL and world.plant_at(v) == null:
 						world.set_terrain(v, Defs.RICH)
 
+static func _extras(world: GWorld, rng: RandomNumberGenerator, forest: FastNoiseLite,
+		flora: Dictionary) -> void:
+	## Passe de variété : champignons, fougères, cactus, arbustes secs... posés
+	## sur les tuiles libres (ou en herbe) selon la zone (forêt / ouvert).
+	var extras: Array = flora.get("extras", [])
+	if extras.is_empty():
+		return
+	var erng := RandomNumberGenerator.new()
+	erng.seed = hash("flora|%d" % rng.seed)
+	for y in range(2, world.h - 2):
+		for x in range(2, world.w - 2):
+			var v := Vector2i(x, y)
+			var t := world.t_at(v)
+			if t == Defs.WATER or world.building_at(v) != null:
+				continue
+			var cur: Plant = world.plant_at(v)
+			if cur != null and cur.def_id != Defs.P_GRASS:
+				continue
+			var in_forest := forest.get_noise_2d(x, y) > 0.05
+			for e in extras:
+				var zone: String = e[2]
+				if (zone == "forest" and not in_forest) or (zone == "open" and in_forest):
+					continue
+				if t == Defs.MARSH and str(e[0]) in ["cactus", "dry_shrub"]:
+					continue
+				if erng.randf() < float(e[1]) and _has_space(world, v):
+					world.add_plant(v, str(e[0]), erng.randf_range(0.5, 1.0))
+					break
+
 static func _has_space(world: GWorld, v: Vector2i) -> bool:
 	## Espacement minimal entre arbres/buissons (pas deux sur des cases adjacentes).
 	for d in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, -1)]:
@@ -148,9 +198,12 @@ static func _has_space(world: GWorld, v: Vector2i) -> bool:
 			return false
 	return true
 
-static func _start_clearing(world: GWorld, rng: RandomNumberGenerator) -> void:
+static func _start_clearing(world: GWorld, rng: RandomNumberGenerator, flora := {}) -> void:
 	## Zone de départ dégagée : chercher une zone de terre libre d'environ 12x12.
 	var best := Vector2i(floori(float(world.w) / 2.0), floori(float(world.h) / 2.0))
+	var found := false
+	var fb_count := 0   # repli : meilleure zone sans eau ni bâtiment
+	var fb := best
 	for attempt in 60:
 		var cx := rng.randi_range(20, world.w - 20)
 		var cy := rng.randi_range(20, world.h - 20)
@@ -168,7 +221,13 @@ static func _start_clearing(world: GWorld, rng: RandomNumberGenerator) -> void:
 					ok = false
 		if ok and count > 120:
 			best = Vector2i(cx, cy)
+			found = true
 			break
+		if ok and count > fb_count:
+			fb_count = count
+			fb = Vector2i(cx, cy)
+	if not found and fb_count > 0:
+		best = fb
 	world.cam_start = best
 	# défricher
 	for dy in range(-5, 6):
@@ -196,7 +255,15 @@ static func _start_clearing(world: GWorld, rng: RandomNumberGenerator) -> void:
 		var dist := rng.randi_range(8, 15)
 		var v := best + Vector2i(roundi(cos(a) * dist), roundi(sin(a) * dist))
 		if world.in_bounds(v) and world.t_at(v) != Defs.WATER and world.plant_at(v) == null and world.building_at(v) == null:
-			world.add_plant(v, Defs.P_OAK if rng.randf() < 0.5 else Defs.P_BIRCH, 1.0)
+			world.add_plant(v, _camp_tree(flora, rng), 1.0)
+
+static func _camp_tree(flora: Dictionary, rng: RandomNumberGenerator) -> String:
+	## Arbre du camp : les deux premières essences de la table du biome
+	## (un tirage, comme avant : chêne/bouleau en forêt tempérée).
+	var trees: Array = flora.get("trees", [])
+	if trees.size() < 2:
+		return Defs.P_OAK if rng.randf() < 0.5 else Defs.P_BIRCH
+	return str(trees[0][0]) if rng.randf() < 0.5 else str(trees[1][0])
 
 static func _ruins(world: GWorld, rng: RandomNumberGenerator) -> void:
 	## Ruines anciennes (vague 4) : amas de murs de pierre ébréchés,

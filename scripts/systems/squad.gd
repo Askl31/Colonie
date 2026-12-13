@@ -133,6 +133,7 @@ func recruit_prisoner(r: Raider, recruiter: Pawn = null) -> bool:
 	p.skin = r.skin
 	p.hair = r.hair
 	p.hair_style = r.hair_style
+	p.look = PawnArt.civilianize(r.get_look())
 	p.pos = r.pos
 	p.needs = {"food": maxf(50.0, r.food), "rest": 75.0}
 	p.add_thought("recruited", 2.0)

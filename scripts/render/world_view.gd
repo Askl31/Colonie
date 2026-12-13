@@ -87,6 +87,7 @@ shader_type canvas_item;
 uniform sampler2D terrain_data : filter_nearest, repeat_disable;
 uniform vec2 map_size = vec2(150.0, 150.0);
 uniform int biome_id = 0;
+uniform float snow = 0.0;   // couverture de neige au sol (0..1), saisonnière
 
 float hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -122,12 +123,24 @@ int read_terrain(vec2 cell) {
 	return int(floor(r * 255.0 / 40.0 + 0.5));
 }
 
+vec3 snow_over(vec3 c, float amt, float n1, float n2, vec2 wp) {
+	if (amt <= 0.001) {
+		return c;
+	}
+	float patch = smoothstep(0.30, 0.62, n1 * 0.6 + n2 * 0.5 + (noise2(wp * 5.0) - 0.5) * 0.2);
+	float k = clamp(amt * (0.35 + patch * 0.9), 0.0, 1.0);
+	vec3 sn = vec3(0.90, 0.93, 0.97) - vec3(0.05, 0.03, 0.0) * n2;
+	return mix(c, sn, k);
+}
+
 vec3 biome_color(int id, vec2 wp, float n1, float n2, float time) {
+	vec3 c;
 	if (id == 0) {
-		// Terre : humus brun et plaques d'herbe vivantes modulées par biome
+		// Terre : humus et plaques d'herbe, détails propres à chaque biome
 		vec3 base = vec3(0.42, 0.34, 0.23);
 		vec3 moss = vec3(0.35, 0.42, 0.21);
 		vec3 dark = vec3(0.34, 0.27, 0.18);
+		float moss_k = 0.52;
 		if (biome_id == 1) { // désert
 			base = vec3(0.56, 0.45, 0.30);
 			moss = vec3(0.49, 0.42, 0.26);
@@ -144,54 +157,139 @@ vec3 biome_color(int id, vec2 wp, float n1, float n2, float time) {
 			base = vec3(0.40, 0.39, 0.34);
 			moss = vec3(0.46, 0.50, 0.43);
 			dark = vec3(0.32, 0.31, 0.28);
+		} else if (biome_id == 5) { // taïga : litière d'aiguilles et mousse
+			base = vec3(0.33, 0.29, 0.21);
+			moss = vec3(0.24, 0.35, 0.22);
+			dark = vec3(0.23, 0.20, 0.15);
+			moss_k = 0.6;
+		} else if (biome_id == 6) { // marécage : vase verdâtre
+			base = vec3(0.31, 0.31, 0.19);
+			moss = vec3(0.22, 0.34, 0.19);
+			dark = vec3(0.20, 0.21, 0.12);
+			moss_k = 0.72;
+		} else if (biome_id == 7) { // savane : herbe dorée
+			base = vec3(0.56, 0.46, 0.25);
+			moss = vec3(0.68, 0.60, 0.31);
+			dark = vec3(0.45, 0.34, 0.18);
+			moss_k = 0.66;
+		} else if (biome_id == 8) { // glacier : neige tassée
+			base = vec3(0.78, 0.84, 0.90);
+			moss = vec3(0.90, 0.94, 0.98);
+			dark = vec3(0.60, 0.69, 0.79);
+			moss_k = 0.6;
 		}
-		vec3 c = mix(base, dark, smoothstep(0.34, 0.76, n1));
+		c = mix(base, dark, smoothstep(0.34, 0.76, n1));
 		float meadow = smoothstep(0.46, 0.78, n2);
-		c = mix(c, moss, meadow * 0.52);
+		c = mix(c, moss, meadow * moss_k);
 		float tuft = (noise2(wp * 15.0) - 0.5) * 0.055;
 		float micro = (noise2(wp * 32.0) - 0.5) * 0.025;
-		return c + vec3(tuft + micro);
+		c += vec3(tuft + micro);
+		// détails : cailloux, fissures, fleurs, aiguilles
+		float pb = noise2(wp * 21.0 + vec2(4.0, 9.0));
+		if (biome_id == 1 || biome_id == 2 || biome_id == 4 || biome_id == 7) {
+			float peb = smoothstep(0.84, 0.90, pb);
+			c = mix(c, base * (pb > 0.88 ? 1.22 : 0.7), peb * 0.55);
+		}
+		if (biome_id == 1 || biome_id == 2 || biome_id == 7) {
+			float crack = 1.0 - smoothstep(0.0, 0.018, abs(noise2(wp * 5.5 + vec2(n1 * 2.0, 3.0)) - 0.5));
+			c = mix(c, dark * 0.62, crack * (biome_id == 7 ? 0.28 : 0.5));
+		}
+		if (biome_id == 0 || biome_id == 3 || biome_id == 7) {
+			float fl = noise2(wp * 27.0 + vec2(8.0, 1.0));
+			float fk = smoothstep(0.935, 0.965, fl) * meadow;
+			vec3 fc = hash21(floor(wp * 27.0)) > 0.5 ? vec3(0.93, 0.88, 0.45) : vec3(0.88, 0.62, 0.78);
+			if (biome_id == 7) { fc = vec3(0.92, 0.84, 0.50); }
+			c = mix(c, fc, fk * 0.7);
+		}
+		if (biome_id == 5 || biome_id == 6) {
+			float nd = smoothstep(0.80, 0.86, noise2(wp * 40.0 + vec2(1.0, 6.0)));
+			c = mix(c, dark * 0.72, nd * 0.5);
+		}
+		if (biome_id == 8) {
+			float sp = smoothstep(0.88, 0.97, noise2(wp * 26.0));
+			c = mix(c, vec3(1.0), sp * 0.55);
+			float rid = sin(wp.x * 2.6 - wp.y * 1.4 + n1 * 5.0) * 0.5 + 0.5;
+			c = mix(c, dark, smoothstep(0.78, 1.0, rid) * 0.22);
+		}
 	} else if (id == 1) {
 		// Terre riche : limon sombre fertile
 		vec3 base = vec3(0.28, 0.21, 0.13);
 		vec3 rich = vec3(0.21, 0.16, 0.10);
-		vec3 c = mix(base, rich, smoothstep(0.3, 0.75, n1));
+		if (biome_id == 8) {
+			base = vec3(0.50, 0.58, 0.66);
+			rich = vec3(0.40, 0.50, 0.60);
+		}
+		c = mix(base, rich, smoothstep(0.3, 0.75, n1));
 		float grain = (noise2(wp * 18.0) - 0.5) * 0.05;
-		return c + vec3(grain);
+		c += vec3(grain);
 	} else if (id == 2) {
-		// Sable : dunes dorées douces
+		// Sable : dunes douces (rides, éclats)
 		vec3 base = vec3(0.79, 0.71, 0.51);
 		vec3 light = vec3(0.87, 0.80, 0.59);
-		float ripple = sin(wp.x * 3.8 + wp.y * 2.2 + n1 * 4.5) * 0.5 + 0.5;
-		vec3 c = mix(base, light, ripple * 0.42 + n2 * 0.24);
+		float rip_f = 3.8;
+		if (biome_id == 1) { base = vec3(0.85, 0.68, 0.40); light = vec3(0.93, 0.80, 0.53); rip_f = 5.0; }
+		else if (biome_id == 7) { base = vec3(0.77, 0.67, 0.45); light = vec3(0.85, 0.76, 0.54); }
+		else if (biome_id == 6) { base = vec3(0.47, 0.43, 0.30); light = vec3(0.56, 0.52, 0.37); rip_f = 2.2; }
+		else if (biome_id == 5 || biome_id == 4) { base = vec3(0.64, 0.62, 0.52); light = vec3(0.74, 0.72, 0.61); }
+		else if (biome_id == 8) { base = vec3(0.78, 0.87, 0.94); light = vec3(0.92, 0.96, 0.99); rip_f = 2.4; }
+		float ripple = sin(wp.x * rip_f + wp.y * (rip_f * 0.58) + n1 * 4.5) * 0.5 + 0.5;
+		c = mix(base, light, ripple * 0.42 + n2 * 0.24);
 		float glint = smoothstep(0.92, 0.99, noise2(wp * 18.0)) * 0.07;
-		return c + vec3(glint);
+		c += vec3(glint);
+		if (biome_id == 6) {
+			c = mix(c, vec3(0.30, 0.34, 0.20), smoothstep(0.55, 0.8, n2) * 0.45);
+		}
 	} else if (id == 3) {
 		// Gravier : cailloux nets et éclats de roche
 		vec3 base = vec3(0.50, 0.47, 0.42);
+		if (biome_id == 1 || biome_id == 2 || biome_id == 7) { base = vec3(0.58, 0.47, 0.35); }
+		else if (biome_id == 8) { base = vec3(0.62, 0.67, 0.72); }
+		else if (biome_id == 6) { base = vec3(0.38, 0.38, 0.33); }
 		float cell = abs(noise2(wp * 11.5) - 0.5) * 2.0;
 		float peb = noise2(wp * 24.0);
-		vec3 c = mix(base * 0.82, base * 1.18, smoothstep(0.20, 0.65, cell));
+		c = mix(base * 0.82, base * 1.18, smoothstep(0.20, 0.65, cell));
 		c += vec3((peb - 0.5) * 0.11);
-		return c;
+		if (biome_id == 5 || biome_id == 6 || biome_id == 3) {
+			c = mix(c, vec3(0.27, 0.36, 0.22), smoothstep(0.55, 0.78, n2) * 0.45);   // mousse sur les pierres
+		}
 	} else if (id == 4) {
 		// Marais : tourbe olive et flaques sombres
 		vec3 peat = vec3(0.29, 0.33, 0.20);
 		vec3 puddle = vec3(0.17, 0.25, 0.33);
+		if (biome_id == 6) { peat = vec3(0.21, 0.30, 0.15); puddle = vec3(0.13, 0.24, 0.21); }
+		else if (biome_id == 8) { peat = vec3(0.64, 0.72, 0.78); puddle = vec3(0.40, 0.56, 0.68); }
+		else if (biome_id == 4 || biome_id == 5) { peat = vec3(0.30, 0.34, 0.27); puddle = vec3(0.19, 0.28, 0.34); }
 		float pool = smoothstep(0.55, 0.71, n1);
 		float shimmer = sin(wp.x * 5.0 + time * 1.4) * 0.015 * pool;
-		return mix(peat, puddle, pool) + vec3(shimmer);
+		c = mix(peat, puddle, pool) + vec3(shimmer);
+		if (biome_id == 6) {
+			float reed = smoothstep(0.78, 0.86, noise2(vec2(wp.x * 30.0, wp.y * 6.0)));
+			c = mix(c, vec3(0.38, 0.45, 0.22), reed * (1.0 - pool) * 0.6);
+		}
 	} else {
 		// Eau : profondeur, caustiques animées
 		vec3 deep = vec3(0.14, 0.27, 0.41);
 		vec3 mid = vec3(0.21, 0.38, 0.54);
+		if (biome_id == 6) { deep = vec3(0.12, 0.24, 0.21); mid = vec3(0.21, 0.36, 0.29); }
+		else if (biome_id == 8) { deep = vec3(0.28, 0.46, 0.62); mid = vec3(0.50, 0.70, 0.82); }
+		else if (biome_id == 7 || biome_id == 1) { deep = vec3(0.16, 0.30, 0.42); mid = vec3(0.26, 0.44, 0.56); }
 		float wv1 = fbm(wp * 1.3 + vec2(time * 0.22, -time * 0.14));
 		float wv2 = fbm(wp * 2.1 - vec2(time * 0.16, time * 0.20));
 		float wave = wv1 * 0.55 + wv2 * 0.45;
-		vec3 c = mix(deep, mid, smoothstep(0.3, 0.72, wave));
+		if (biome_id == 8) { wave = wave * 0.35 + 0.30; }   // glace : presque immobile
+		c = mix(deep, mid, smoothstep(0.3, 0.72, wave));
 		float sparkle = smoothstep(0.74, 0.88, wave) * 0.13;
-		return c + vec3(sparkle * 0.7, sparkle * 0.9, sparkle);
+		c += vec3(sparkle * 0.7, sparkle * 0.9, sparkle);
+		if (biome_id == 6) {
+			float alg = smoothstep(0.58, 0.74, fbm(wp * 0.9 + vec2(5.0, 2.0)));
+			c = mix(c, vec3(0.25, 0.40, 0.17), alg * 0.55);
+		} else if (biome_id == 8) {
+			float cr = 1.0 - smoothstep(0.0, 0.03, abs(noise2(wp * 3.1) - 0.5));
+			c = mix(c, vec3(0.86, 0.94, 0.98), cr * 0.55);
+		}
+		return c;
 	}
+	return snow_over(c, snow, n1, n2, wp);
 }
 
 void fragment() {
@@ -204,6 +302,9 @@ void fragment() {
 	vec2 i0 = floor(fp);
 	vec2 f = fract(fp);
 	vec2 u = f * f * (3.0 - 2.0 * f);
+	// Frontières granuleuses : le seuil d'une case à l'autre est bruité puis affûté
+	vec2 jit = vec2(noise2(tp * 4.7), noise2(tp * 4.7 + vec2(9.0, 3.0))) - 0.5;
+	u = smoothstep(vec2(0.16), vec2(0.84), clamp(u + jit * 0.36, 0.0, 1.0));
 
 	int id00 = read_terrain(i0);
 	int id10 = read_terrain(i0 + vec2(1.0, 0.0));
@@ -373,13 +474,11 @@ func _rebuild_all() -> void:
 	terrain_tex = ImageTexture.create_from_image(terrain_img)
 	terrain_mat.set_shader_parameter("terrain_data", terrain_tex)
 	terrain_mat.set_shader_parameter("map_size", Vector2(w.w, w.h))
-	var b_idx := 0
-	match Game.biome:
-		Defs.BIOME_DESERT: b_idx = 1
-		Defs.BIOME_ARID: b_idx = 2
-		Defs.BIOME_JUNGLE: b_idx = 3
-		Defs.BIOME_TUNDRA: b_idx = 4
+	var b_idx: int = int(Defs.BIOMES.get(Game.biome, {}).get("shader", 0))
 	terrain_mat.set_shader_parameter("biome_id", b_idx)
+	FloraArt.ground_style = b_idx   # herbes/fleurs du sol propres au biome
+	_snow_cover = -1.0
+	_update_snow_cover()
 
 	terrain_sprite = Sprite2D.new()
 	terrain_sprite.centered = false
@@ -404,11 +503,36 @@ func _process(d: float) -> void:
 	if prof_enabled:
 		_prof("_process", t0)
 
+var _snow_cover := -1.0              # couverture de neige affichée (lissée)
+
+func _snow_target() -> float:
+	## Neige au sol : l'hiver des biomes froids, fonte progressive au printemps.
+	var temps: Array = Defs.BIOMES.get(Game.biome, {}).get("temp", [10.0, 20.0, 10.0, 0.0])
+	var winter: float = temps[3]
+	if winter > 1.0:
+		return 0.0
+	var depth := clampf((1.0 - winter) / 14.0, 0.35, 1.0)   # plus c'est froid, plus c'est blanc
+	match Game.season():
+		3: return 0.85 * depth
+		2: return 0.15 * depth if winter < -8.0 else 0.0
+		0: return 0.3 * depth if winter < -8.0 else 0.0
+	return 0.0
+
+func _update_snow_cover(d := 0.0) -> void:
+	var tgt := _snow_target()
+	if _snow_cover < 0.0 or d <= 0.0:
+		_snow_cover = tgt
+	else:
+		_snow_cover = move_toward(_snow_cover, tgt, d * 0.05)
+	terrain_mat.set_shader_parameter("snow", _snow_cover)
+
 func _process_body(d: float) -> void:
 	if vignette_layer != null:
 		vignette_layer.visible = Game.show_vignette
 	if Game.world == null:
 		return
+	if terrain_mat != null and absf(_snow_cover - _snow_target()) > 0.001:
+		_update_snow_cover(d)
 	var w := Game.world
 	# Mise à jour incrémentale de la carte de terrain
 	if not w.dirty_terrain.is_empty() and terrain_img != null:
@@ -1296,7 +1420,8 @@ class WeatherFX:
 		t += delta
 		var w := _weather()
 		# neige ambiante : toundra en hiver, même sous un ciel dégagé
-		var ambient_snow := Game.biome == Defs.BIOME_TUNDRA and Game.season() == 3
+		var ambient_snow := Game.biome in [Defs.BIOME_TUNDRA, Defs.BIOME_BOREAL, Defs.BIOME_GLACIER] \
+			and Game.season() == 3
 		var want_rain := w == "rain" or w == "storm"
 		var want_snow := w == "snow" or (ambient_snow and not want_rain)
 		var vs := size

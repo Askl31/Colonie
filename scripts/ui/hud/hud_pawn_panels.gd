@@ -147,7 +147,7 @@ func _rebuild_restrictions_panel() -> void:
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 8)
 		var ic := TextureRect.new()
-		ic.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style())
+		ic.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style(), p.appearance())
 		ic.custom_minimum_size = Vector2(22, 22)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -214,7 +214,7 @@ func _rebuild_assign_panel() -> void:
 		var nhb := HBoxContainer.new()
 		nhb.add_theme_constant_override("separation", 5)
 		var ic := TextureRect.new()
-		ic.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style())
+		ic.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style(), p.appearance())
 		ic.custom_minimum_size = Vector2(20, 20)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

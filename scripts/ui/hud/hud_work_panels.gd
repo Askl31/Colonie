@@ -70,7 +70,7 @@ func _rebuild_work_panel() -> void:
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 4)
 		var icon := TextureRect.new()
-		icon.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style())
+		icon.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style(), p.appearance())
 		icon.custom_minimum_size = Vector2(20, 20)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -248,7 +248,7 @@ func _rebuild_schedule_panel() -> void:
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 5)
 		var icon := TextureRect.new()
-		icon.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style())
+		icon.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style(), p.appearance())
 		icon.custom_minimum_size = Vector2(20, 20)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

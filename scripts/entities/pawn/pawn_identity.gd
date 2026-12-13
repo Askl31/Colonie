@@ -15,9 +15,10 @@ func _init(pawn: Pawn) -> void:
 
 func randomize_look(rng: RandomNumberGenerator) -> void:
 	p.shirt = Color.from_hsv(rng.randf(), 0.55, rng.randf_range(0.5, 0.75))
-	p.skin = Color.from_hsv(rng.randf_range(0.05, 0.11), 0.45, rng.randf_range(0.55, 0.8))
-	p.hair = Color.from_hsv(rng.randf_range(0.05, 0.12), 0.5, rng.randf_range(0.15, 0.35))
-	p.hair_style = rng.randi_range(0, 2)
+	p.skin = PawnArt.random_skin(rng)
+	p.hair = PawnArt.random_hair(rng)
+	p.hair_style = rng.randi_range(0, PawnArt.HAIR_STYLES - 1)
+	p.look = PawnArt.make_look(rng, "colon")
 	p.speed_mult = rng.randf_range(0.85, 1.15)
 	p.pname = Defs.rand_name(rng)
 	for sk in Defs.SKILLS:

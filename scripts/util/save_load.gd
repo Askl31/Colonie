@@ -98,7 +98,7 @@ static func save_game(path := PATH, label := "") -> bool:
 		raiders.append({
 			"id": r.id, "pos": [r.pos.x, r.pos.y], "hp": r.hp, "facing": r.facing,
 			"fleeing": r.fleeing, "edge": r.spawn_edge,
-			"shirt": r.shirt, "skin": r.skin, "hair": r.hair, "hair_style": r.hair_style,
+			"shirt": r.shirt, "skin": r.skin, "hair": r.hair, "hair_style": r.hair_style, "look": r.get_look(),
 			"surrendered": r.surrendered, "prisoner": r.prisoner, "food": r.food,
 			"feedings": r.feedings, "bed": r.bed_tile, "recruit": r.recruit_until,
 			"faction": r.faction,
@@ -244,6 +244,7 @@ static func pawn_data(p: Pawn) -> Dictionary:
 	return {
 		"id": p.id, "name": p.pname, "pos": [p.pos.x, p.pos.y], "facing": p.facing,
 		"shirt": p.shirt, "skin": p.skin, "hair": p.hair, "hair_style": p.hair_style,
+		"look": p.appearance().look,
 		"speed": p.speed_mult,
 		"needs": p.needs, "skills": p.skills, "priorities": p.priorities,
 		"health": p.health.serialize(), "thoughts": p.thoughts, "tended": p.tended_until,
@@ -274,6 +275,7 @@ static func restore_pawn(pd: Dictionary, ver := VERSION) -> Pawn:
 	p.skin = pd["skin"]
 	p.hair = pd["hair"]
 	p.hair_style = pd.get("hair_style", 0)
+	p.look = pd.get("look", {})  # anciennes sauvegardes : tiré de l'id à la demande
 	p.speed_mult = pd["speed"]
 	# NB : champs typés (Array[...]/Dictionary[...]) → conversion explicite
 	# via assign() : l'assignation directe d'un Array/Dictionary non typé
@@ -557,6 +559,7 @@ static func load_game(path := PATH) -> bool:
 		r.skin = rd.get("skin", r.skin)
 		r.hair = rd.get("hair", r.hair)
 		r.hair_style = rd.get("hair_style", 0)
+		r.look = rd.get("look", {})
 		# v4 : captivité (v3 : pillard simple)
 		r.surrendered = rd.get("surrendered", false)
 		r.surrender_at = Game.tick if r.surrendered else -1

@@ -63,7 +63,7 @@ func _refresh_draft_bar() -> void:
 		hb.alignment = BoxContainer.ALIGNMENT_CENTER
 		var icon := TextureRect.new()
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style())
+		icon.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style(), p.appearance())
 		icon.custom_minimum_size = Vector2(24, 24)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -129,7 +129,7 @@ func _refresh_colonist_bar() -> void:
 		port_box.custom_minimum_size = Vector2(60, 38)
 		var icon := TextureRect.new()
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style())
+		icon.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style(), p.appearance())
 		icon.set_anchors_preset(Control.PRESET_CENTER)
 		icon.custom_minimum_size = Vector2(36, 36)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

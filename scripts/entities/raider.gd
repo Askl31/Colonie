@@ -14,6 +14,7 @@ var shirt := Color()
 var skin := Color()
 var hair := Color()
 var hair_style := 0
+var look: Dictionary = {}   # apparence fine (PawnArt), tirée à la demande depuis l'id
 
 var target = null
 var breach_tile := Vector2i(-1, -1)
@@ -67,8 +68,11 @@ func _ready() -> void:
 		shirt = Color.from_hsv(0.6, 0.52, 0.45)
 	else:
 		shirt = Color.from_hsv(randf_range(0.0, 0.08), 0.6, 0.4)
-	skin = Color.from_hsv(0.07, 0.4, 0.6)
-	hair = Color(0.12, 0.1, 0.08)
+	var lr := RandomNumberGenerator.new()
+	lr.seed = hash("raider_colors_%d" % id)
+	skin = PawnArt.random_skin(lr)
+	hair = PawnArt.random_hair(lr)
+	hair_style = lr.randi_range(0, PawnArt.HAIR_STYLES - 1)
 
 func tile() -> Vector2i:
 	return Vector2i(floori(pos.x), floori(pos.y))
@@ -471,6 +475,14 @@ func _process(_d: float) -> void:
 		_r_hair_style = hair_style
 		queue_redraw()
 
+func get_look() -> Dictionary:
+	if look.is_empty():
+		look = PawnArt.make_look_seeded(id, "ally" if friendly else "raider")
+	return look
+
+func appearance() -> Dictionary:
+	return {"look": get_look(), "gear": "", "age": 30.0, "kind": "ally" if friendly else "raider"}
+
 func state_moving() -> bool:
 	return path_i < path.size()
 
@@ -502,7 +514,7 @@ func _draw() -> void:
 		var body_rot := PI / 2.0 if (surrendered or prisoner or carried_by != null) else 0.0
 		var bob_rot := sin(float(Game.tick) * 0.32) * 0.05 if state_moving() else 0.0
 		draw_set_transform(Vector2(0, -5), body_rot + bob_rot, Vector2(facing, 1.0))
-		var body: Texture2D = TexGen.pawn(shirt, skin, hair, hair_style, true)
+		var body: Texture2D = TexGen.pawn(shirt, skin, hair, hair_style, true, appearance())
 		draw_texture_rect(body, Rect2(-7.5, -14.0, 15.0, 20.0), false)
 		if not fleeing and not surrendered and not prisoner and carried_by == null:
 			if not weapon.is_empty():

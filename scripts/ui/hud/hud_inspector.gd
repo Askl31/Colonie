@@ -108,7 +108,7 @@ func _refresh_inspect() -> void:
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 8)
 		var ic := TextureRect.new()
-		ic.texture = TexGen.mechanoid(r.mech_type) if r.mech else TexGen.pawn(r.shirt, r.skin, r.hair, r.hair_style, true)
+		ic.texture = TexGen.mechanoid(r.mech_type) if r.mech else TexGen.pawn(r.shirt, r.skin, r.hair, r.hair_style, true, r.appearance())
 		ic.custom_minimum_size = Vector2(28, 36)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -215,7 +215,7 @@ func _refresh_inspect() -> void:
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 8)
 		var ic := TextureRect.new()
-		ic.texture = TexGen.pawn(vis.shirt, vis.skin, vis.hair, vis.hair_style, false)
+		ic.texture = TexGen.pawn(vis.shirt, vis.skin, vis.hair, vis.hair_style, false, vis.appearance())
 		ic.custom_minimum_size = Vector2(28, 36)
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -249,7 +249,7 @@ func _inspect_pawn(p: Pawn) -> void:
 	var frame := PanelContainer.new()
 	frame.add_theme_stylebox_override("panel", HUD.style_panel(Color(0.08, 0.09, 0.11), HUD.C_GOLD, 4, 3))
 	var icon := TextureRect.new()
-	icon.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style())
+	icon.texture = TexGen.pawn_portrait(p.shirt, p.skin, p.hair, p.visual_hair_style(), p.appearance())
 	icon.custom_minimum_size = Vector2(38, 38)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

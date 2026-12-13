@@ -32,6 +32,7 @@ var shirt := Color()
 var skin := Color()
 var hair := Color()
 var hair_style := 0
+var look: Dictionary = {}   # apparence fine (PawnArt.make_look) : corps, barbe, visage, vêtements
 var speed_mult := 1.0
 
 # personnalité (vague 2)
@@ -147,7 +148,22 @@ func break_threshold() -> float:
 	return 25.0 + trait_break_shift
 
 func visual_hair_style() -> int:
-	return (hair_style + (id % 2) * 3) % 6
+	return hair_style % PawnArt.HAIR_STYLES
+
+func appearance() -> Dictionary:
+	## Spécification de rendu pour TexGen.pawn / pawn_portrait : look, habits portés, âge.
+	if look.is_empty():
+		look = PawnArt.make_look_seeded(id, "colon")
+	return {"look": look, "gear": gear_sig(), "age": age, "kind": "colon"}
+
+func gear_sig() -> String:
+	## Habits portés (hors usés), pour le rendu et la détection de changement.
+	var g: PackedStringArray = []
+	for slot in ["head", "torso", "legs", "belt"]:
+		var a: Dictionary = apparel.get(slot, {})
+		if not a.is_empty() and float(a.get("hp", 0.0)) > 0.0:
+			g.append(str(a.get("id", "")))
+	return ",".join(g)
 
 func skill_lv(skill: String) -> int:
 	var s: Dictionary = skills.get(skill, {"lv": 0})
@@ -753,6 +769,7 @@ var _r_shirt := Color()
 var _r_skin := Color()
 var _r_hair := Color()
 var _r_hair_style := -1
+var _r_gear := ""
 
 func _process(_d: float) -> void:
 	position = pos * Defs.TILE
@@ -776,7 +793,8 @@ func _process(_d: float) -> void:
 			or carrying.get("id", "") != _r_carry or roundi(hp) != _r_hp \
 			or job.get("kind", "") != _r_jk or sel != _r_sel or drafted != _r_draft \
 			or (not break_id.is_empty()) != _r_break or shirt != _r_shirt \
-			or skin != _r_skin or hair != _r_hair or hair_style != _r_hair_style:
+			or skin != _r_skin or hair != _r_hair or hair_style != _r_hair_style \
+			or gear_sig() != _r_gear:
 		_r_facing = facing
 		_r_state = state
 		_r_weapon = weapon
@@ -790,6 +808,7 @@ func _process(_d: float) -> void:
 		_r_skin = skin
 		_r_hair = hair
 		_r_hair_style = hair_style
+		_r_gear = gear_sig()
 		queue_redraw()
 
 func _draw() -> void:
@@ -810,7 +829,7 @@ func _draw() -> void:
 	var body_rot := (PI / 2.0) if state == ST_SLEEP else 0.0
 	var bob_rot := sin(float(Game.tick) * 0.32) * 0.05 if state == ST_MOVE else 0.0
 	draw_set_transform(Vector2(0, -5), body_rot + bob_rot, Vector2(facing, 1.0))
-	var body: Texture2D = TexGen.pawn(shirt, skin, hair, visual_hair_style(), false)
+	var body: Texture2D = TexGen.pawn(shirt, skin, hair, visual_hair_style(), false, appearance())
 	draw_texture_rect(body, Rect2(-7.5, -14.0, 15.0, 20.0), false)
 	# Outil / arme lors du travail ou du combat
 	var jk: String = job.get("kind", "")

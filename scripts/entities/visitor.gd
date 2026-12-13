@@ -18,6 +18,7 @@ var shirt := Color()
 var hair := Color()
 var skin := Color()
 var hair_style := 0
+var look: Dictionary = {}
 var spawn_edge := Vector2i.ZERO
 var camp_tile := Vector2i.ZERO
 var path := PackedVector2Array()
@@ -31,6 +32,14 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var fc: Color = Defs.FACTIONS[faction].c
 	shirt = Color(fc.r, fc.g, fc.b, 1.0).lightened(0.15)
+
+func get_look() -> Dictionary:
+	if look.is_empty():
+		look = PawnArt.make_look_seeded(id, "visitor", faction)
+	return look
+
+func appearance() -> Dictionary:
+	return {"look": get_look(), "gear": "", "age": 30.0, "kind": "visitor"}
 
 func tile() -> Vector2i:
 	return Vector2i(floori(pos.x), floori(pos.y))
@@ -117,7 +126,8 @@ func serialize() -> Dictionary:
 	return {"id": id, "faction": faction, "name": pname, "pos": [pos.x, pos.y],
 		"state": state, "leave_at": leave_at, "food": food, "starved": starved_once,
 		"edge": spawn_edge, "camp": camp_tile,
-		"shirt": shirt, "skin": skin, "hair": hair, "hair_style": hair_style}
+		"shirt": shirt, "skin": skin, "hair": hair, "hair_style": hair_style,
+		"look": get_look()}
 
 static func deserialize(d: Dictionary) -> Visitor:
 	var v := Visitor.new()
@@ -135,6 +145,7 @@ static func deserialize(d: Dictionary) -> Visitor:
 	v.skin = d.get("skin", Color.from_hsv(0.07, 0.4, 0.6))
 	v.hair = d.get("hair", Color(0.2, 0.16, 0.1))
 	v.hair_style = d.get("hair_style", 1)
+	v.look = d.get("look", {})
 	return v
 
 ## Signature de rendu : le visiteur n'a pas d'animation continue, il ne
@@ -174,7 +185,7 @@ func _draw() -> void:
 		# marque de invitado : chevron de faction au-dessus
 		draw_line(Vector2(-3, -24), Vector2(0, -20), Color(0.55, 0.85, 0.55, 0.9), 1.2)
 		draw_line(Vector2(3, -24), Vector2(0, -20), Color(0.55, 0.85, 0.55, 0.9), 1.2)
-	var body: Texture2D = TexGen.pawn(shirt, skin, hair, hair_style, false)
+	var body: Texture2D = TexGen.pawn(shirt, skin, hair, hair_style, false, appearance())
 	draw_texture_rect(body, Rect2(-7.5, -14.0, 15.0, 20.0), false)
 	# faim du visiteur (barre verte sous le corps)
 	var frac := clampf(food / 100.0, 0.0, 1.0)

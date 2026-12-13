@@ -4,7 +4,7 @@
 > fonctionnalités implémentées vs RimWorld, avec tests et prochaines étapes.
 
 Un jeu de gestion de colonie type *RimWorld* : quatre colons s'écrasent sur une
-planète sauvage générée procéduralement (5 biomes, saisons, météo). Il faut les
+planète sauvage générée procéduralement (9 biomes, saisons, météo). Il faut les
 nourrir, les loger, exploiter la forêt et la mine, cultiver, cuisiner,
 rechercher, commercer, câbler l'électricité — et survivre aux raids, aux hivers
 rigoureux et aux incendies.
@@ -198,9 +198,16 @@ Commandes, Aide & Guide et Partie & Options (graine personnalisée).
   éteindre les feux proches de la colonie — alerte « Incendie ! » cliquable.
 - **Biomes (vague 4)** : à la création d'une carte (Menu → Partie & Options),
   choisissez la Forêt tempérée, le Désert brûlant (sable dominant, torride), la
-  Brousse aride, la Jungle humide (forêt dense, sols fertiles) ou la Toundra gelée
-  (hiver polaire, neige) — chacun module terrains, végétation, roches, faune, météo
-  et températures.
+  Brousse aride, la Jungle humide (forêt dense, sols fertiles), la Toundra gelée
+  (hiver polaire, neige), la Forêt boréale (épicéas, pins), le Marécage (saules,
+  cyprès chauves), la Savane (acacias, herbes dorées) ou le Glacier (neige
+  permanente, froid extrême) — chacun module terrains, palette du sol, flore
+  propre (pins, palmiers, bambous, cactus, arbres morts, fougères, champignons…),
+  roches, faune, météo et températures ; la neige recouvre le sol en hiver.
+- **Apparence des personnages** : corpulences, teintes de peau, 13 coiffures,
+  barbes, traits du visage et cheveux gris selon l'âge ; l'équipement porté
+  (gilet, plastron, casque, grèves) se voit sur le sprite ; les pillards (6 têtes
+  × 4 tenues) et les visiteurs (cape, sac) ont leurs propres looks.
 - **Ruines anciennes (vague 4)** : 3-6 ruines parsèment la carte — murs de pierre
   ébréchés (démontables) et sarcophages à fouiller (ordre Fouiller) : argent, acier,
   médecine… mais 18 % de risque de piège explosif ancien.

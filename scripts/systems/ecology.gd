@@ -43,6 +43,13 @@ func _spawn_fauna() -> void:
 		kinds = desert
 	elif Game.biome == Defs.BIOME_ARID:
 		kinds = arid
+	else:
+		# biomes ajoutés (taïga, marécage, savane, glacier) : mix propre au biome
+		var mix: Array = Defs.BIOMES.get(Game.biome, {}).get("fauna_mix", [])
+		if not mix.is_empty():
+			kinds = []
+			for k in mix:
+				kinds.append(str(k))
 	var total: int = Defs.BIOMES.get(Game.biome, Defs.BIOMES[Defs.BIOME_TEMPERATE]).gen.fauna
 	for i in total:
 		var placed := false

@@ -17,12 +17,21 @@ const SEASONS := ["Printemps", "Été", "Automne", "Hiver"]
 ## tirage des météos par saison ; gen = paramètres de génération de la carte
 ## (lake/marsh = seuils de bruit, sand = seuil de sable, tree = densité de la
 ## forêt, rock = seuil de montagne, rich = clairières fertiles, fauna = nombre
-## d'animaux de départ).
+## d'animaux de départ ; marsh_band/gravel/grass_thr/grass_p = réglages facultatifs).
+## shader = indice du biome dans le shader de terrain ; flora = flore propre au
+## biome : trees = [[plante, poids]…] (arbres des forêts et du camp), bush =
+## buisson des sous-bois, extras = décors ajoutés par une passe indépendante
+## [[plante, densité, zone]] (zone : forest | open | any) ; fauna_mix = faune
+## de départ (facultatif, sinon mix historique du biome).
 const BIOME_TEMPERATE := "temperate"
 const BIOME_DESERT := "desert"
 const BIOME_ARID := "arid"
 const BIOME_JUNGLE := "jungle"
 const BIOME_TUNDRA := "tundra"
+const BIOME_BOREAL := "boreal"
+const BIOME_SWAMP := "swamp"
+const BIOME_SAVANNA := "savanna"
+const BIOME_GLACIER := "glacier"
 
 const BIOMES := {
 	BIOME_TEMPERATE: {"name": "Forêt tempérée", "desc": "Saisons marquées, forêts et lacs. Le climat y est clément.",
@@ -33,7 +42,10 @@ const BIOMES := {
 			{"clear": 0.50, "rain": 0.28, "fog": 0.12, "storm": 0.05, "cold_snap": 0.05},
 			{"clear": 0.35, "snow": 0.45, "fog": 0.08, "cold_snap": 0.12}],
 		"gen": {"lake": -0.52, "marsh": -0.40, "sand": 0.42, "tree": 0.55,
-			"rock": 0.38, "rich": 8, "fauna": 24}},
+			"rock": 0.38, "rich": 8, "fauna": 24},
+			"shader": 0,
+			"flora": {"trees": [["oak", 0.6], ["birch", 0.4]], "bush": "berry_bush",
+				"extras": [["mushroom", 0.006, "forest"], ["fern", 0.004, "forest"]]}},
 	BIOME_DESERT: {"name": "Désert brûlant", "desc": "Sable à perte de vue, chaleur accablante, eau rare.",
 		"temp": [22.0, 36.0, 18.0, 6.0],
 		"weather": [
@@ -42,7 +54,10 @@ const BIOMES := {
 			{"clear": 0.75, "heat_wave": 0.12, "rain": 0.08, "fog": 0.05},
 			{"clear": 0.72, "cold_snap": 0.16, "rain": 0.06, "fog": 0.06}],
 		"gen": {"lake": -0.78, "marsh": -0.70, "sand": -0.02, "tree": 0.06,
-			"rock": 0.32, "rich": 1, "fauna": 12}},
+			"rock": 0.32, "rich": 1, "fauna": 12},
+			"shader": 1,
+			"flora": {"trees": [["dead_tree", 0.45], ["palm", 0.35], ["acacia", 0.20]], "bush": "dry_shrub",
+				"extras": [["cactus", 0.014, "any"], ["dry_shrub", 0.012, "any"]]}},
 	BIOME_ARID: {"name": "Brousse aride", "desc": "Plaines sèches, maigres bosquets, étés rudes.",
 		"temp": [18.0, 30.0, 12.0, 0.0],
 		"weather": [
@@ -51,7 +66,10 @@ const BIOMES := {
 			{"clear": 0.65, "rain": 0.20, "fog": 0.08, "storm": 0.07},
 			{"clear": 0.55, "cold_snap": 0.20, "snow": 0.12, "rain": 0.08, "fog": 0.05}],
 		"gen": {"lake": -0.66, "marsh": -0.56, "sand": 0.25, "tree": 0.18,
-			"rock": 0.34, "rich": 3, "fauna": 16}},
+			"rock": 0.34, "rich": 3, "fauna": 16},
+			"shader": 2,
+			"flora": {"trees": [["acacia", 0.45], ["oak", 0.30], ["dead_tree", 0.25]], "bush": "berry_bush",
+				"extras": [["dry_shrub", 0.025, "open"], ["cactus", 0.004, "open"]]}},
 	BIOME_JUNGLE: {"name": "Jungle humide", "desc": "Végétation exubérante, pluies quasi quotidiennes.",
 		"temp": [24.0, 27.0, 23.0, 20.0],
 		"weather": [
@@ -60,7 +78,10 @@ const BIOMES := {
 			{"clear": 0.40, "rain": 0.38, "storm": 0.10, "fog": 0.12},
 			{"clear": 0.44, "rain": 0.36, "storm": 0.08, "fog": 0.12}],
 		"gen": {"lake": -0.42, "marsh": -0.30, "sand": 0.55, "tree": 0.85,
-			"rock": 0.45, "rich": 12, "fauna": 30}},
+			"rock": 0.45, "rich": 12, "fauna": 30},
+			"shader": 3,
+			"flora": {"trees": [["oak", 0.30], ["palm", 0.30], ["bamboo", 0.40]], "bush": "berry_bush",
+				"extras": [["fern", 0.06, "forest"], ["mushroom", 0.012, "forest"], ["fern", 0.012, "open"]]}},
 	BIOME_TUNDRA: {"name": "Toundra gelée", "desc": "Permafrost, arbres rares, hivers polaires meurtriers.",
 		"temp": [-2.0, 10.0, -8.0, -22.0],
 		"weather": [
@@ -69,7 +90,62 @@ const BIOMES := {
 			{"clear": 0.40, "snow": 0.34, "fog": 0.12, "cold_snap": 0.14},
 			{"clear": 0.24, "snow": 0.50, "cold_snap": 0.20, "fog": 0.06}],
 		"gen": {"lake": -0.60, "marsh": -0.50, "sand": 0.60, "tree": 0.07,
-			"rock": 0.35, "rich": 2, "fauna": 10}},
+			"rock": 0.35, "rich": 2, "fauna": 10},
+			"shader": 4,
+			"flora": {"trees": [["pine", 0.45], ["spruce", 0.30], ["dead_tree", 0.25]], "bush": "berry_bush",
+				"extras": [["dry_shrub", 0.012, "open"], ["mushroom", 0.004, "any"]]}},
+	BIOME_BOREAL: {"name": "Forêt boréale", "desc": "Taïga de sapins et de pins, hivers longs et neigeux, étés frais.",
+		"temp": [3.0, 16.0, 1.0, -14.0],
+		"weather": [
+			{"clear": 0.46, "rain": 0.26, "fog": 0.16, "snow": 0.08, "cold_snap": 0.04},
+			{"clear": 0.56, "rain": 0.24, "fog": 0.10, "storm": 0.06, "heat_wave": 0.04},
+			{"clear": 0.42, "rain": 0.26, "fog": 0.16, "snow": 0.10, "cold_snap": 0.06},
+			{"clear": 0.30, "snow": 0.50, "fog": 0.06, "cold_snap": 0.14}],
+		"gen": {"lake": -0.50, "marsh": -0.38, "sand": 0.56, "tree": 0.62,
+			"rock": 0.37, "rich": 4, "fauna": 18},
+		"shader": 5,
+		"flora": {"trees": [["spruce", 0.45], ["pine", 0.35], ["birch", 0.20]], "bush": "berry_bush",
+			"extras": [["fern", 0.03, "forest"], ["mushroom", 0.012, "forest"], ["dry_shrub", 0.004, "open"]]},
+		"fauna_mix": ["deer", "deer", "rabbit", "rabbit", "wolf", "fox", "boar", "muskox"]},
+	BIOME_SWAMP: {"name": "Marécage", "desc": "Terres détrempées, saules et cyprès, brouillards et fièvres.",
+		"temp": [14.0, 25.0, 12.0, 4.0],
+		"weather": [
+			{"clear": 0.32, "rain": 0.34, "fog": 0.26, "storm": 0.08},
+			{"clear": 0.34, "rain": 0.32, "fog": 0.16, "storm": 0.10, "heat_wave": 0.08},
+			{"clear": 0.30, "rain": 0.34, "fog": 0.28, "storm": 0.08},
+			{"clear": 0.34, "rain": 0.24, "fog": 0.22, "snow": 0.12, "cold_snap": 0.08}],
+		"gen": {"lake": -0.40, "marsh": -0.30, "sand": 0.70, "tree": 0.48,
+			"rock": 0.44, "rich": 5, "fauna": 18, "marsh_band": 0.20, "gravel": 0.05},
+		"shader": 6,
+		"flora": {"trees": [["willow", 0.50], ["cypress", 0.50]], "bush": "berry_bush",
+			"extras": [["mushroom", 0.018, "forest"], ["fern", 0.03, "forest"], ["fern", 0.01, "open"]]},
+		"fauna_mix": ["deer", "boar", "boar", "chicken", "rabbit", "fox"]},
+	BIOME_SAVANNA: {"name": "Savane", "desc": "Hautes herbes dorées, acacias isolés, saison sèche écrasante.",
+		"temp": [23.0, 31.0, 21.0, 15.0],
+		"weather": [
+			{"clear": 0.62, "rain": 0.24, "storm": 0.08, "fog": 0.06},
+			{"clear": 0.56, "heat_wave": 0.22, "storm": 0.10, "rain": 0.12},
+			{"clear": 0.70, "rain": 0.14, "heat_wave": 0.10, "fog": 0.06},
+			{"clear": 0.78, "heat_wave": 0.10, "rain": 0.06, "fog": 0.06}],
+		"gen": {"lake": -0.60, "marsh": -0.52, "sand": 0.60, "tree": 0.14,
+			"rock": 0.40, "rich": 4, "fauna": 22, "marsh_band": 0.08, "grass_thr": -0.25, "grass_p": 0.78},
+		"shader": 7,
+		"flora": {"trees": [["acacia", 0.72], ["palm", 0.08], ["dead_tree", 0.10], ["oak", 0.10]], "bush": "berry_bush",
+			"extras": [["dry_shrub", 0.03, "open"], ["cactus", 0.002, "open"]]},
+		"fauna_mix": ["deer", "deer", "rabbit", "boar", "camel", "horse", "chicken"]},
+	BIOME_GLACIER: {"name": "Glacier", "desc": "Étendue de glace et de neige, résineux rabougris, froid mortel.",
+		"temp": [-10.0, 2.0, -15.0, -30.0],
+		"weather": [
+			{"clear": 0.40, "snow": 0.36, "fog": 0.10, "cold_snap": 0.14},
+			{"clear": 0.54, "snow": 0.22, "fog": 0.14, "cold_snap": 0.10},
+			{"clear": 0.34, "snow": 0.38, "fog": 0.10, "cold_snap": 0.18},
+			{"clear": 0.20, "snow": 0.46, "cold_snap": 0.30, "fog": 0.04}],
+		"gen": {"lake": -0.58, "marsh": -0.50, "sand": 0.80, "tree": 0.045,
+			"rock": 0.33, "rich": 1, "fauna": 8, "marsh_band": 0.05},
+		"shader": 8,
+		"flora": {"trees": [["spruce", 0.45], ["pine", 0.30], ["dead_tree", 0.25]], "bush": "dry_shrub",
+			"extras": [["dry_shrub", 0.008, "open"]]},
+		"fauna_mix": ["rabbit", "rabbit", "muskox", "wolf", "bear"]},
 }
 
 # ---------------------------------------------------------------- conteurs & scénarios (vague 14)
@@ -500,6 +576,19 @@ const P_POTATO_PLANT := "potato_plant"
 const P_CORN_PLANT := "corn_plant"
 const P_HEAL := "healroot"
 const P_COTTON := "cotton"   # vague 12 : culture de coton -> tissu
+# flore des biomes
+const P_PINE := "pine"
+const P_SPRUCE := "spruce"
+const P_PALM := "palm"
+const P_ACACIA := "acacia"
+const P_WILLOW := "willow"
+const P_CYPRESS := "cypress"
+const P_BAMBOO := "bamboo"
+const P_DEAD_TREE := "dead_tree"
+const P_CACTUS := "cactus"
+const P_DRY_SHRUB := "dry_shrub"
+const P_FERN := "fern"
+const P_MUSHROOM := "mushroom"
 
 ## kind: grass | tree | bush | crop | wild. days: jours pour croissance complète.
 ## yield: objets récoltés à maturité. blocks: bloque le passage.
@@ -514,6 +603,19 @@ const PLANTS := {
 	P_CORN_PLANT: {"name": "Maïs", "kind": "crop", "days": 8.0, "yield": {CORN: 12}, "blocks": false, "locked_node": "corn_cultivation"},
 	P_HEAL: {"name": "Guimauve", "kind": "wild", "days": 10.0, "yield": {MED: 2}, "blocks": false, "regrow": true},
 	P_COTTON: {"name": "Coton", "kind": "crop", "days": 7.0, "yield": {CLOTH: 6}, "blocks": false, "locked_node": "cotton_cultivation"},
+	# --- flore propre aux biomes (arbres : bois ; buissons/sauvages : récolte)
+	P_PINE: {"name": "Pin", "kind": "tree", "days": 20.0, "yield": {WOOD: 26}, "blocks": false},
+	P_SPRUCE: {"name": "Épicéa", "kind": "tree", "days": 19.0, "yield": {WOOD: 24}, "blocks": false},
+	P_PALM: {"name": "Palmier", "kind": "tree", "days": 14.0, "yield": {WOOD: 18}, "blocks": false},
+	P_ACACIA: {"name": "Acacia", "kind": "tree", "days": 17.0, "yield": {WOOD: 22}, "blocks": false},
+	P_WILLOW: {"name": "Saule", "kind": "tree", "days": 15.0, "yield": {WOOD: 20}, "blocks": false},
+	P_CYPRESS: {"name": "Cyprès chauve", "kind": "tree", "days": 21.0, "yield": {WOOD: 28}, "blocks": false},
+	P_BAMBOO: {"name": "Bambou", "kind": "tree", "days": 7.0, "yield": {WOOD: 10}, "blocks": false},
+	P_DEAD_TREE: {"name": "Arbre mort", "kind": "tree", "days": 10.0, "yield": {WOOD: 14}, "blocks": false},
+	P_CACTUS: {"name": "Cactus", "kind": "bush", "days": 9.0, "yield": {BERRIES: 4}, "blocks": false, "regrow": true},
+	P_DRY_SHRUB: {"name": "Arbuste sec", "kind": "bush", "days": 7.0, "yield": {WOOD: 3}, "blocks": false},
+	P_FERN: {"name": "Fougère géante", "kind": "bush", "days": 8.0, "yield": {MED: 1}, "blocks": false, "regrow": true},
+	P_MUSHROOM: {"name": "Champignons", "kind": "wild", "days": 6.0, "yield": {BERRIES: 3}, "blocks": false, "regrow": true},
 }
 
 # ---------------------------------------------------------------- bâtiments
@@ -1304,25 +1406,25 @@ const ANIMALS := {
 	"deer": {"name": "Cerf", "hp": 70, "speed": 0.062, "meat": 24, "hide": 8,
 		"diet": "herb", "tameable": true, "tame_diff": 11.0, "trainable": [],
 		"breed": {"gestation": 22, "litter": 1}, "adult_days": 12,
-		"biomes": ["temperate", "jungle"], "c": Color("#8f6440")},
+		"biomes": ["temperate", "jungle", "boreal", "swamp", "savanna"], "c": Color("#8f6440")},
 	"rabbit": {"name": "Lapin", "hp": 20, "speed": 0.075, "meat": 8, "hide": 3,
 		"diet": "herb", "tameable": true, "tame_diff": 13.0, "trainable": [],
 		"pet": true, "breed": {"gestation": 8, "litter": 3}, "adult_days": 5,
-		"biomes": ["temperate", "arid", "desert", "tundra"], "c": Color("#a8a29a")},
+		"biomes": ["temperate", "arid", "desert", "tundra", "boreal", "swamp", "savanna", "glacier"], "c": Color("#a8a29a")},
 	"fox": {"name": "Renard", "hp": 32, "speed": 0.070, "meat": 10, "hide": 6, "dmg": 4.0,
 		"diet": "carn", "predator": true, "prey_max": 40, "tameable": true,
 		"tame_diff": 8.0, "trainable": [], "pet": true,
 		"breed": {"gestation": 14, "litter": 2}, "adult_days": 8,
-		"biomes": ["temperate", "tundra", "arid"], "c": Color("#c8763a")},
+		"biomes": ["temperate", "tundra", "arid", "boreal", "swamp"], "c": Color("#c8763a")},
 	"boar": {"name": "Sanglier", "hp": 55, "speed": 0.058, "meat": 20, "hide": 8, "dmg": 7.0,
 		"diet": "omni", "predator": true, "prey_max": 30, "tameable": true,
 		"tame_diff": 9.0, "trainable": [], "breed": {"gestation": 16, "litter": 3},
-		"adult_days": 10, "biomes": ["temperate", "jungle", "arid"], "c": Color("#6d5748")},
+		"adult_days": 10, "biomes": ["temperate", "jungle", "arid", "boreal", "swamp", "savanna"], "c": Color("#6d5748")},
 	"chicken": {"name": "Poule", "hp": 14, "speed": 0.045, "meat": 5, "hide": 1,
 		"diet": "herb", "tameable": true, "tame_diff": 16.0, "trainable": [],
 		"pet": true, "products": {EGG: {"n": 1, "every_days": 2.0}},
 		"breed": {"gestation": 6, "litter": 2}, "adult_days": 4,
-		"biomes": ["jungle"], "c": Color("#e8d8b0")},
+		"biomes": ["jungle", "swamp", "savanna"], "c": Color("#e8d8b0")},
 	"cow": {"name": "Vache", "hp": 100, "speed": 0.042, "meat": 40, "hide": 14,
 		"diet": "herb", "tameable": true, "tame_diff": 9.0, "trainable": [],
 		"products": {MILK: {"n": 12, "every_days": 5.0}},
@@ -1340,7 +1442,7 @@ const ANIMALS := {
 	"horse": {"name": "Cheval", "hp": 90, "speed": 0.088, "meat": 30, "hide": 10,
 		"diet": "herb", "tameable": true, "tame_diff": 8.0, "trainable": ["obey"],
 		"breed": {"gestation": 26, "litter": 1}, "adult_days": 15,
-		"biomes": ["arid"], "carry": 40, "c": Color("#8a5c34")},
+		"biomes": ["arid", "savanna"], "carry": 40, "c": Color("#8a5c34")},
 	"dog": {"name": "Labrador", "hp": 45, "speed": 0.078, "meat": 12, "hide": 4, "dmg": 6.0,
 		"diet": "omni", "tameable": true, "tame_diff": 15.0,
 		"trainable": ["guard", "obey"], "pet": true,
@@ -1355,21 +1457,21 @@ const ANIMALS := {
 		"diet": "carn", "predator": true, "prey_max": 0, "tameable": true,
 		"tame_diff": 6.0, "trainable": ["guard"],
 		"breed": {"gestation": 16, "litter": 3}, "adult_days": 10,
-		"biomes": ["tundra"], "c": Color("#8a8a92")},
+		"biomes": ["tundra", "boreal", "glacier"], "c": Color("#8a8a92")},
 	"bear": {"name": "Ours brun", "hp": 160, "speed": 0.060, "meat": 45, "hide": 18, "dmg": 14.0,
 		"diet": "omni", "predator": true, "prey_max": 0, "tameable": true,
 		"tame_diff": 4.0, "trainable": ["guard"],
 		"breed": {"gestation": 30, "litter": 1}, "adult_days": 18,
-		"biomes": ["tundra"], "c": Color("#6d4a2e")},
+		"biomes": ["tundra", "boreal", "glacier"], "c": Color("#6d4a2e")},
 	"muskox": {"name": "Bœuf musqué", "hp": 95, "speed": 0.046, "meat": 34, "hide": 14,
 		"diet": "herb", "tameable": true, "tame_diff": 9.0, "trainable": [],
 		"products": {WOOL: {"n": 10, "every_days": 14.0}},
 		"breed": {"gestation": 26, "litter": 1}, "adult_days": 14,
-		"biomes": ["tundra"], "carry": 50, "c": Color("#5d4a3e")},
+		"biomes": ["tundra", "boreal", "glacier"], "carry": 50, "c": Color("#5d4a3e")},
 	"camel": {"name": "Dromadaire", "hp": 110, "speed": 0.062, "meat": 32, "hide": 12,
 		"diet": "herb", "tameable": true, "tame_diff": 8.0, "trainable": ["obey"],
 		"breed": {"gestation": 28, "litter": 1}, "adult_days": 15,
-		"biomes": ["desert", "arid"], "carry": 60, "c": Color("#c8a062")},
+		"biomes": ["desert", "arid", "savanna"], "carry": 60, "c": Color("#c8a062")},
 	# --- vague 7 : insectes d'infestation (hostiles, non apprivoisables)
 	"megabeetle": {"name": "Mégascarabée", "hp": 36, "speed": 0.064, "meat": 10, "hide": 0, "dmg": 6.0,
 		"diet": "carn", "predator": true, "insect": true, "tameable": false, "trainable": [],

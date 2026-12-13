@@ -228,10 +228,16 @@ static func terrain(id: int, variant: int) -> Texture2D:
 
 static func plant(def_id: String, stage: int = 4, variant: int = 0) -> Texture2D:
 	var key := "p_hd2_%s_%d_%d" % [def_id, stage, variant]
+	if def_id == Defs.P_GRASS and FloraArt.ground_style != 0:
+		key += "_s%d" % FloraArt.ground_style   # herbe propre au biome (flora_art.gd)
 	if _cache.has(key):
 		return _cache[key]
 	var im: Image
 	var rng := _rng(key)
+	if def_id == Defs.P_GRASS and FloraArt.ground_style != 0:
+		im = FloraArt.grass(FloraArt.ground_style, variant, rng)
+		_cache[key] = _tex(im)
+		return _cache[key]
 	match def_id:
 		Defs.P_OAK, Defs.P_BIRCH:
 			im = _img(68, 88)
@@ -453,8 +459,10 @@ static func plant(def_id: String, stage: int = 4, variant: int = 0) -> Texture2D
 					_aa_capsule(im, top + Vector2(0.2, 2.0), top + Vector2(1.4, 4.0), 1.2, Color("#f2dc7a"))
 			_aa_outline(im, Color(0.11, 0.13, 0.06, 0.6), 1.0)
 		_:
-			im = _img(32, 32)
-			im.fill(Color.MAGENTA)
+			im = FloraArt.draw(def_id, stage, variant, rng)   # flore des biomes
+			if im == null:
+				im = _img(32, 32)
+				im.fill(Color.MAGENTA)
 	_cache[key] = _tex(im)
 	return _cache[key]
 
@@ -1636,101 +1644,20 @@ static func item(item_id: String, quality := -1) -> Texture2D:
 
 # ================================================================ CRÉATURES
 
-static func pawn(shirt: Color, skin: Color, hair: Color, hair_style := 0, is_raider := false) -> Texture2D:
-	var key := "pawn_hd_%s_%s_%s_%d_%d" % [shirt.to_html(), skin.to_html(), hair.to_html(), hair_style, int(is_raider)]
+static func pawn(shirt: Color, skin: Color, hair: Color, hair_style := 0, is_raider := false, ap := {}) -> Texture2D:
+	## Sprite de personnage 48x64 : dessin dans PawnArt (ap = look, gear, age, kind).
+	var key := PawnArt.spec_key(shirt, skin, hair, hair_style, is_raider, ap)
 	if _cache.has(key):
 		return _cache[key]
-	var im := _img(48, 64)
-	var shirt_d := shirt.darkened(0.28)
-	var shirt_l := shirt.lightened(0.18)
-	var skin_d := skin.darkened(0.18)
-	var skin_l := skin.lightened(0.12)
-	var hair_d := hair.darkened(0.25)
-	var hair_l := hair.lightened(0.18)
-
-	# Bottes & jambes
-	_aa_rrect(im, 15, 52, 7, 6, 2.5, Color("#332921"))
-	_aa_rrect(im, 26, 52, 7, 6, 2.5, Color("#332921"))
-	_aa_rrect(im, 16, 45, 6, 9, 2.0, Color("#453d37"))
-	_aa_rrect(im, 26, 45, 6, 9, 2.0, Color("#453d37"))
-
-	# Torse arrondi iconique RimWorld (large aux épaules/hanches)
-	_aa_ellipse(im, 24, 37, 13.5, 13.0, shirt_d)
-	_aa_ellipse(im, 23.5, 35.5, 12.2, 11.5, shirt)
-	_aa_ellipse(im, 22.0, 31.5, 9.0, 7.0, shirt_l)
-	# Ceinture & boucle
-	_aa_rrect(im, 12, 41, 24, 3.6, 1.5, Color("#3a2b1d"))
-	_aa_rrect(im, 22, 41, 4, 3.6, 0.8, Color("#c9a349") if not is_raider else Color("#8a3028"))
-	# Col de chemise
-	_aa_ellipse(im, 24, 26, 6.0, 3.2, skin_d)
-
-	# Bras & mains
-	_aa_capsule(im, Vector2(11.5, 31), Vector2(10.5, 41), 3.2, shirt_d)
-	_aa_capsule(im, Vector2(36.5, 31), Vector2(37.5, 41), 3.2, shirt_d)
-	_aa_circle(im, 10.5, 42, 2.9, skin)
-	_aa_circle(im, 37.5, 42, 2.9, skin)
-
-	# Tête ronde RimWorld
-	_aa_circle(im, 24, 17, 10.5, skin_d)
-	_aa_circle(im, 23.6, 16.5, 9.8, skin)
-	_aa_ellipse(im, 21.5, 13.5, 5.5, 4.0, skin_l)
-	# Joues légèrement rosées
-	_aa_circle(im, 17.8, 19.5, 2.1, Color(0.85, 0.42, 0.36, 0.25))
-	_aa_circle(im, 30.2, 19.5, 2.1, Color(0.85, 0.42, 0.36, 0.25))
-	# Yeux expressifs (orientés légèrement selon facing = +1 droite)
-	_aa_ellipse(im, 21.0, 17.2, 1.3, 1.7, Color(0.11, 0.09, 0.08))
-	_aa_ellipse(im, 28.2, 17.2, 1.3, 1.7, Color(0.11, 0.09, 0.08))
-	_aa_circle(im, 20.6, 16.5, 0.55, Color(1, 1, 1, 0.8))
-	_aa_circle(im, 27.8, 16.5, 0.55, Color(1, 1, 1, 0.8))
-
-	if is_raider:
-		# Sourcils froncés + bandeau/cagoule menaçante de pillard
-		_aa_capsule(im, Vector2(18.5, 14.5), Vector2(22.5, 15.8), 0.9, Color(0.15, 0.08, 0.07))
-		_aa_capsule(im, Vector2(30.5, 14.5), Vector2(26.5, 15.8), 0.9, Color(0.15, 0.08, 0.07))
-		_aa_rrect(im, 14, 10, 20, 4.5, 2.0, Color("#751a16"))
-		_aa_capsule(im, Vector2(14, 12.2), Vector2(8, 15.5), 1.4, Color("#5c1310"))
-	else:
-		# Coiffure variée
-		match hair_style % 6:
-			0:  # Courte soignée
-				_aa_ellipse(im, 24, 10.0, 10.6, 6.2, hair)
-				_aa_ellipse(im, 22, 8.8, 6.5, 3.2, hair_l)
-				_aa_ellipse(im, 15.5, 13.5, 2.5, 4.0, hair_d)
-			1:  # Cheveux longs
-				_aa_capsule(im, Vector2(14.5, 12), Vector2(13.0, 26), 3.4, hair_d)
-				_aa_capsule(im, Vector2(33.5, 12), Vector2(35.0, 26), 3.4, hair_d)
-				_aa_ellipse(im, 24, 10.0, 10.8, 6.2, hair)
-				_aa_ellipse(im, 22, 8.8, 6.5, 3.2, hair_l)
-			2:  # Hérissés dynamiques
-				_aa_ellipse(im, 24, 10.2, 10.4, 5.6, hair)
-				for s in 5:
-					var sx := 15.5 + s * 4.2
-					_aa_capsule(im, Vector2(sx, 9.0), Vector2(sx + (s - 2) * 1.6, 2.5 + (s % 2) * 1.5), 2.1, hair)
-					_aa_capsule(im, Vector2(sx, 8.0), Vector2(sx + (s - 2) * 1.2, 4.0 + (s % 2)), 1.0, hair_l)
-			3:  # Chignon haut
-				_aa_circle(im, 23, 5.2, 4.4, hair_d)
-				_aa_circle(im, 22.5, 4.8, 3.6, hair)
-				_aa_ellipse(im, 24, 10.4, 10.5, 5.4, hair)
-				_aa_ellipse(im, 22, 9.2, 6.0, 2.6, hair_l)
-			4:  # Carré ondulé
-				_aa_capsule(im, Vector2(14.5, 12), Vector2(14.0, 21), 3.6, hair)
-				_aa_capsule(im, Vector2(33.5, 12), Vector2(34.0, 21), 3.6, hair)
-				_aa_ellipse(im, 24, 9.8, 10.8, 6.0, hair)
-				_aa_ellipse(im, 23, 8.5, 7.0, 3.0, hair_l)
-			5:  # Mèche balayée
-				_aa_ellipse(im, 24, 10.0, 10.5, 5.8, hair)
-				_aa_capsule(im, Vector2(17, 8), Vector2(30, 13.5), 2.8, hair_l)
-
-	_aa_outline(im, Color(0.09, 0.07, 0.05, 0.92), 1.4)
-	_cache[key] = _tex(im)
+	_cache[key] = _tex(PawnArt.render(shirt, skin, hair, hair_style, is_raider, ap))
 	return _cache[key]
 
-static func pawn_portrait(shirt: Color, skin: Color, hair: Color, hair_style := 0) -> Texture2D:
+static func pawn_portrait(shirt: Color, skin: Color, hair: Color, hair_style := 0, ap := {}) -> Texture2D:
 	## Portrait buste cadré sur tête + épaules pour la barre de colons et l'inspecteur.
-	var key := "port_%s_%s_%s_%d" % [shirt.to_html(), skin.to_html(), hair.to_html(), hair_style]
+	var key := "port_" + PawnArt.spec_key(shirt, skin, hair, hair_style, false, ap)
 	if _cache.has(key):
 		return _cache[key]
-	var full := pawn(shirt, skin, hair, hair_style, false).get_image()
+	var full := pawn(shirt, skin, hair, hair_style, false, ap).get_image()
 	var port := _img(40, 40)
 	port.blit_rect(full, Rect2i(4, 1, 40, 40), Vector2i.ZERO)
 	_cache[key] = _tex(port)
