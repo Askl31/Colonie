@@ -107,7 +107,10 @@ func _ready() -> void:
 	hud._set_tool({"kind": "build", "def_id": Defs.B_WALL_WOOD})
 	check(hud.hint_panel.visible and hud.tool_hint.text.begins_with("MODE") and hud.tool_hint.text.contains("Échap"),
 			"bandeau MODE visible avec l'Architecte")
-	check(hud.hint_panel.offset_left >= hud.architect_panel.offset_right, "bandeau MODE à droite de l'Architecte")
+	# (comportement voulu : le bandeau se place AU-DESSUS de l'Architecte, pas à sa droite, pour ne pas
+	# recouvrir le journal / le survol bas-droite)
+	check(hud.hint_panel.offset_left >= hud.architect_panel.offset_left and hud.hint_panel.offset_bottom <= hud.architect_panel.offset_top,
+			"bandeau MODE au-dessus de l'Architecte")
 	hud._toggle_menu("work")
 	check(hud.hint_panel.visible and hud.tool_hint.text.contains("Échap"), "bandeau MODE (compact) visible avec un grand panneau")
 	check(hud.hint_panel.anchor_top == 0.0, "bandeau compact ancré en haut")

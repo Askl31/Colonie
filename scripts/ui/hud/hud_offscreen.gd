@@ -66,9 +66,9 @@ func update_arrows() -> void:
 	if vp == null or Game.world == null:
 		_show_n(0)
 		return
-	var size := vp.get_visible_rect().size
-	var view := Rect2(Vector2.ZERO, size)
-	var inner := Rect2(Vector2(26, 96), size - Vector2(52, 96 + 66))
+	var vsize := vp.get_visible_rect().size
+	var view := Rect2(Vector2.ZERO, vsize)
+	var inner := Rect2(Vector2(26, 96), vsize - Vector2(52, 96 + 66))
 	var ct := vp.get_canvas_transform()
 	var groups := {}     # clé de cellule -> {pos, dir, kind, n, ref}
 	for t: Dictionary in collect_targets():
@@ -118,7 +118,7 @@ func _make_arrow() -> Dictionary:
 	btn.add_child(icon)
 	var count := Label.new()
 	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	count.add_theme_font_size_override("font_size", 10)
+	count.add_theme_font_size_override("font_size", HudStyle.FS_SMALL)
 	count.add_theme_color_override("font_color", Color.WHITE)
 	count.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	count.add_theme_constant_override("outline_size", 3)

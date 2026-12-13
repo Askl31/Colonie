@@ -76,7 +76,7 @@ func _rebuild_history_panel() -> void:
 		var fid: String = fe[0]
 		var fb := hud._button(fe[1], func():
 			hud.history_filter = fid
-			_rebuild_history_panel(), 11)
+			_rebuild_history_panel(), HudStyle.FS_SMALL)
 		if hud.history_filter == fid:
 			hud._apply_button_styles(fb, true)
 		fbar.add_child(fb)
@@ -104,7 +104,7 @@ func _rebuild_history_panel() -> void:
 				tcol = Color(0.58, 0.88, 0.50)
 			"trade":
 				tcol = Color(0.90, 0.78, 0.45)
-		var rl := hud._label("Jour %d · %s" % [d_num, e.get("text", "")], 12, tcol)
+		var rl := hud._label("Jour %d · %s" % [d_num, e.get("text", "")], HudStyle.FS_SMALL, tcol)
 		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lv.add_child(rl)
 		shown += 1
@@ -134,10 +134,10 @@ func _rebuild_stats_panel() -> void:
 		gw /= 3.0
 	var legend := HFlowContainer.new()
 	legend.add_theme_constant_override("h_separation", 16)
-	legend.add_child(hud._label("● Nourriture : %d" % int(rc.get("food", 0)), 12, Color(0.42, 0.86, 0.46)))
-	legend.add_child(hud._label("● Population : %d" % Game.pawns.size(), 12, Color(0.45, 0.78, 0.98)))
-	legend.add_child(hud._label("● Argent : %d" % Game.silver_count(), 12, Color(0.95, 0.80, 0.34)))
-	legend.add_child(hud._label("● Réputation : %+d" % roundi(gw), 12, Color(0.94, 0.52, 0.48)))
+	legend.add_child(hud._label("● Nourriture : %d" % int(rc.get("food", 0)), HudStyle.FS_SMALL, Color(0.42, 0.86, 0.46)))
+	legend.add_child(hud._label("● Population : %d" % Game.pawns.size(), HudStyle.FS_SMALL, Color(0.45, 0.78, 0.98)))
+	legend.add_child(hud._label("● Argent : %d" % Game.silver_count(), HudStyle.FS_SMALL, Color(0.95, 0.80, 0.34)))
+	legend.add_child(hud._label("● Réputation : %+d" % roundi(gw), HudStyle.FS_SMALL, Color(0.94, 0.52, 0.48)))
 	hud.stats_content.add_child(legend)
 	var graph := StatsGraph.new()
 	graph.custom_minimum_size = Vector2(0, 230)
@@ -175,13 +175,13 @@ func _rebuild_research_panel() -> void:
 		var node: Dictionary = Defs.RESEARCH_TREE[Game.research.current]
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 8)
-		hb.add_child(hud._label("Projet : %s" % node.name, 13, HUD.C_TEXT))
+		hb.add_child(hud._label("Projet : %s" % node.name, HudStyle.FS_BODY, HUD.C_TEXT))
 		var frac := clampf(Game.research.progress / float(node.cost), 0.0, 1.0)
 		hb.add_child(hud._mini_bar(200, 10, frac, Color(0.45, 0.72, 0.95)))
-		var pct := hud._label("%d %%" % roundi(frac * 100.0), 12, HUD.C_GOLD)
+		var pct := hud._label("%d %%" % roundi(frac * 100.0), HudStyle.FS_SMALL, HUD.C_GOLD)
 		pct.custom_minimum_size = Vector2(48, 0)
 		hb.add_child(pct)
-		hb.add_child(hud._label("%d / %d points" % [roundi(Game.research.progress), int(node.cost)], 12, HUD.C_MUTED))
+		hb.add_child(hud._label("%d / %d points" % [roundi(Game.research.progress), int(node.cost)], HudStyle.FS_SMALL, HUD.C_MUTED))
 		hud.research_content.add_child(hb)
 	var branches := _research_branches()
 	var sel: String = hud.research_panel.get_meta("branch", "")
@@ -200,7 +200,7 @@ func _rebuild_research_panel() -> void:
 				tot_done += 1
 	var all_b := hud._button("Toutes %d/%d" % [tot_done, tot_all], func():
 		hud.research_panel.set_meta("branch", "")
-		_rebuild_research_panel(), 11)
+		_rebuild_research_panel(), HudStyle.FS_SMALL)
 	if sel == "":
 		hud._apply_button_styles(all_b, true)
 	fbar.add_child(all_b)
@@ -212,7 +212,7 @@ func _rebuild_research_panel() -> void:
 		var br_ref: String = br
 		var bb := hud._button("%s %d/%d" % [br, done_n, branches[br].size()], func():
 			hud.research_panel.set_meta("branch", br_ref)
-			_rebuild_research_panel(), 11)
+			_rebuild_research_panel(), HudStyle.FS_SMALL)
 		if sel == br:
 			hud._apply_button_styles(bb, true)
 		fbar.add_child(bb)
@@ -227,7 +227,7 @@ func _rebuild_research_panel() -> void:
 			continue
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 5)
-		col.add_child(hud._label(br.to_upper(), 11, HUD.C_GOLD))
+		col.add_child(hud._label(br.to_upper(), HudStyle.FS_SMALL, HUD.C_GOLD))
 		for nid in branches[br]:
 			col.add_child(_research_node_button(nid))
 		if sel != "":
@@ -263,7 +263,7 @@ func _research_node_button(nid: String) -> Button:
 	b.tooltip_text = "%s\nCoût : %d points%s\n%s" % [node.name, node.cost,
 		("\nRequiert : %s" % ", ".join(PackedStringArray(req_names))) if not req_names.is_empty() else "",
 		node.get("desc", "")]
-	b.add_theme_font_size_override("font_size", 12)
+	b.add_theme_font_size_override("font_size", HudStyle.FS_SMALL)
 	var col := Color(0.62, 0.80, 0.62) if done_n else (Color(0.62, 0.84, 1.0) if avail else Color(0.66, 0.62, 0.56))
 	b.add_theme_color_override("font_color", HUD.C_GOLD if cur else col)
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
@@ -307,18 +307,18 @@ func _rebuild_faction_panel() -> void:
 		dot.custom_minimum_size = Vector2(12, 12)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(dot)
-		hb.add_child(hud._label(d.name, 13, HUD.C_TEXT))
+		hb.add_child(hud._label(d.name, HudStyle.FS_BODY, HUD.C_TEXT))
 		var tag := "HOSTILE" if hostile else ("Alliée" if gw > 60 else "Neutre")
-		hb.add_child(hud._label(tag, 11, Color(0.94, 0.42, 0.36) if hostile else Color(0.55, 0.85, 0.55)))
+		hb.add_child(hud._label(tag, HudStyle.FS_SMALL, Color(0.94, 0.42, 0.36) if hostile else Color(0.55, 0.85, 0.55)))
 		v.add_child(hb)
 		var gwb := HBoxContainer.new()
 		gwb.add_theme_constant_override("separation", 6)
-		var gl := hud._label("Opinion", 11, HUD.C_MUTED)
+		var gl := hud._label("Opinion", HudStyle.FS_SMALL, HUD.C_MUTED)
 		gl.custom_minimum_size = Vector2(54, 0)
 		gwb.add_child(gl)
 		gwb.add_child(hud._mini_bar(140, 8, clampf((gw + 100.0) / 200.0, 0.0, 1.0),
 			Color(0.94, 0.42, 0.36) if gw < 0 else Color(0.55, 0.85, 0.55)))
-		gwb.add_child(hud._label("%+.0f" % gw, 11, HUD.C_TEXT))
+		gwb.add_child(hud._label("%+.0f" % gw, HudStyle.FS_SMALL, HUD.C_TEXT))
 		v.add_child(gwb)
 		if not hostile:
 			var hb2 := HBoxContainer.new()
@@ -327,13 +327,13 @@ func _rebuild_faction_panel() -> void:
 			var gift_b := hud._button("Cadeau (−50 argent, +10)", func():
 				if not Game.factions.send_gift(fid_ref):
 					hud.show_toast("Pas assez d'argent pour un cadeau.")
-				_rebuild_faction_panel(), 11)
+				_rebuild_faction_panel(), HudStyle.FS_SMALL)
 			hb2.add_child(gift_b)
 			if fid == "merchants":
 				var rein_b := hud._button("Renforts (−200)", func():
 					if not Game.factions.request_reinforcements():
 						hud.show_toast("Renforts refusés (opinion ≥ 20 et 200 argent requis).")
-					_rebuild_faction_panel(), 11)
+					_rebuild_faction_panel(), HudStyle.FS_SMALL)
 				hb2.add_child(rein_b)
 			v.add_child(hb2)
 		card.add_child(v)
@@ -345,7 +345,7 @@ func _rebuild_faction_panel() -> void:
 			else "Marchand orbital : recherche « Balise orbitale » requise"), func():
 		if not Game.call_orbital_trader():
 			hud.show_toast("Impossible d'appeler le marchand orbital (recherche ou argent).")
-		_rebuild_faction_panel(), 12)
+		_rebuild_faction_panel(), HudStyle.FS_SMALL)
 	if not orbital_ok:
 		orb.disabled = true
 	hud.faction_content.add_child(orb)
@@ -371,16 +371,16 @@ func _rebuild_quest_panel() -> void:
 		card.add_theme_stylebox_override("panel", HUD.style_panel(Color(0.13, 0.14, 0.165, 0.95), HUD.C_BORDER, 4, 7))
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 3)
-		v.add_child(hud._label(q.title, 13, HUD.C_GOLD))
-		var desc := hud._label(q.desc, 11, HUD.C_MUTED)
+		v.add_child(hud._label(q.title, HudStyle.FS_BODY, HUD.C_GOLD))
+		var desc := hud._label(q.desc, HudStyle.FS_SMALL, HUD.C_MUTED)
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc.custom_minimum_size = Vector2.ZERO
 		v.add_child(desc)
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 8)
 		var days_left: float = (q.deadline - Game.tick) / float(Defs.TICKS_PER_DAY)
-		hb.add_child(hud._label("Récompense : %d argent · opinion +%d" % [q.reward_silver, q.reward_goodwill], 11, HUD.C_TEXT))
-		hb.add_child(hud._label("Délai : %.1f j" % maxf(0.0, days_left), 11,
+		hb.add_child(hud._label("Récompense : %d argent · opinion +%d" % [q.reward_silver, q.reward_goodwill], HudStyle.FS_SMALL, HUD.C_TEXT))
+		hb.add_child(hud._label("Délai : %.1f j" % maxf(0.0, days_left), HudStyle.FS_SMALL,
 			Color(0.92, 0.72, 0.35) if days_left < 1.5 else HUD.C_MUTED))
 		v.add_child(hb)
 		if q.type == "delivery":
@@ -389,7 +389,7 @@ func _rebuild_quest_panel() -> void:
 			var del_b := hud._button("Livrer (%d/%d)" % [have, q.n], func():
 				if not Game.quests.try_deliver(q_ref):
 					hud.show_toast("Pas assez de %s en stock." % Defs.ITEMS[q_ref.item].name)
-				_rebuild_quest_panel(), 11)
+				_rebuild_quest_panel(), HudStyle.FS_SMALL)
 			if have >= q.n:
 				hud._apply_button_styles(del_b, true)
 			del_b.disabled = have < q.n
@@ -400,11 +400,11 @@ func _rebuild_quest_panel() -> void:
 				for vis in Game.visitors:
 					if vis.id == r.vid and vis.food > 35.0:
 						fed += 1
-			v.add_child(hud._label("Visiteurs nourris : %d/%d" % [fed, q.refs.size()], 11, HUD.C_MUTED))
+			v.add_child(hud._label("Visiteurs nourris : %d/%d" % [fed, q.refs.size()], HudStyle.FS_SMALL, HUD.C_MUTED))
 		elif q.type == "refugee":
 			for p in Game.pawns:
 				if p.id == q.pawn:
-					v.add_child(hud._label("Santé du réfugié : %d %% (soigner à 70 %%)" % roundi(p.hp), 11, HUD.C_MUTED))
+					v.add_child(hud._label("Santé du réfugié : %d %% (soigner à 70 %%)" % roundi(p.hp), HudStyle.FS_SMALL, HUD.C_MUTED))
 		card.add_child(v)
 		hud.quest_content.add_child(card)
 

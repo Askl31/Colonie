@@ -2248,6 +2248,38 @@ static func ui_icon(icon_name: String) -> Texture2D:
 			_aa_capsule(im, Vector2(9, 10), Vector2(19, 10), 1.1, Color("#3a424d"))
 			_aa_capsule(im, Vector2(9, 14), Vector2(19, 14), 1.1, Color("#3a424d"))
 			_aa_capsule(im, Vector2(9, 18), Vector2(16, 18), 1.1, Color("#3a424d"))
+		"eye":
+			# Œil : suivre la sélection
+			_aa_ellipse(im, 14, 14, 11.5, 7.0, steel)
+			_aa_ellipse(im, 14, 14, 10.2, 5.8, cream)
+			_aa_circle(im, 14, 14, 4.6, Color("#4c82b8"))
+			_aa_circle(im, 14, 14, 2.3, Color("#14181d"))
+			_aa_circle(im, 12.4, 12.4, 1.0, Color(1, 1, 1, 0.9))
+		"forbid", "allow", "forbid_door", "allow_door":
+			# Interdit / autorisé : cercle barré (rouge) ou coché (vert) autour d'un objet ou d'une porte
+			var allowed := icon_name.begins_with("allow")
+			var ring_col := green if allowed else red
+			_aa_circle(im, 14, 14, 11.5, ring_col)
+			_aa_circle(im, 14, 14, 9.3, Color("#1c2026"))
+			if icon_name.ends_with("door"):
+				_aa_rrect(im, 10, 7.5, 8, 13, 1.2, wood)
+				_aa_circle(im, 16, 14.5, 0.9, gold)
+			else:
+				_aa_rrect(im, 8.5, 10, 11, 9, 1.5, wood)
+				_aa_capsule(im, Vector2(9, 13.5), Vector2(19, 13.5), 0.7, Color("#61411f"))
+			if allowed:
+				_aa_capsule(im, Vector2(15, 18.5), Vector2(18, 21.5), 1.5, green.lightened(0.2))
+				_aa_capsule(im, Vector2(18, 21.5), Vector2(24, 13.5), 1.5, green.lightened(0.2))
+			else:
+				_aa_capsule(im, Vector2(7, 7), Vector2(21, 21), 1.9, red)
+		"demolish":
+			# Marteau de démolition + gravats
+			_aa_rrect(im, 4, 20, 7, 5, 1.0, Color("#8a8f96"))
+			_aa_rrect(im, 11, 22, 6, 3, 0.8, Color("#6b7078"))
+			_aa_rrect(im, 18, 21, 6, 4, 1.0, Color("#8a8f96"))
+			_aa_capsule(im, Vector2(7, 19), Vector2(17, 9), 1.7, wood)
+			_aa_capsule(im, Vector2(15, 5), Vector2(23, 13), 3.4, steel)
+			_aa_capsule(im, Vector2(16, 6), Vector2(21, 11), 1.4, Color("#e1e9f0"))
 		"stats":
 			_aa_rrect(im, 5, 16, 4, 7, 1.0, Color("#4c82b8"))
 			_aa_rrect(im, 12, 11, 4, 12, 1.0, green)

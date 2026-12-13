@@ -63,4 +63,5 @@ func _ready() -> void:
 	check(hud.colony_alerts_box.get_child_count() <= HudBars.MAX_ALERTS + 1, "alertes plafonnées")
 
 	print("test_hud_v2 : %s" % ("OK" if failures == 0 else "%d échec(s)" % failures))
+	print("---- %s ----" % ("ÉCHEC" if failures > 0 else "SUCCÈS"))
 	get_tree().quit(0 if failures == 0 else 1)

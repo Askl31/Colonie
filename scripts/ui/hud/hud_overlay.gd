@@ -13,6 +13,47 @@ var _banner: PanelContainer = null
 var _banner_label: Label = null
 var _flash_until_ms := 0
 var _last_speed := -1
+const TOAST_W := 500.0
+const BANNER_GAP := 8.0
+var _banner_sig := ""
+var _compact_hint := false     # bandeau MODE compact (en haut, sous les autres bannières)
+
+## Pile de bannières en haut au centre : toast puis bandeau PAUSE / vitesse, empilés l'un sous
+## l'autre. Si la barre des colons (large : 10 à 12 colons) s'étend sous la zone centrale, la
+## pile démarre sous elle au lieu de la recouvrir. Recalculé seulement si quelque chose change.
+func layout_top_banners() -> void:
+	if hud.toast_panel == null or hud.colonist_bar == null:
+		return
+	var vp := hud.ui_root.get_viewport()
+	if vp == null:
+		return
+	var vs := vp.get_visible_rect().size
+	var bar_w := hud.colonist_bar.get_combined_minimum_size().x
+	var base := 8.0
+	if hud.colonist_bar.get_child_count() > 0 and 10.0 + bar_w > vs.x * 0.5 - TOAST_W * 0.5 - 6.0:
+		base = 6.0 + 68.0 + BANNER_GAP
+	var toast_on: bool = hud.toast_panel.visible
+	var toast_h := 0.0
+	if toast_on:
+		hud.toast_label.custom_minimum_size.x = minf(TOAST_W, vs.x - 700.0) - 24.0
+		toast_h = maxf(34.0, hud.toast_panel.get_combined_minimum_size().y)
+	var banner_on: bool = _banner != null and _banner.visible
+	var hint_on: bool = _compact_hint and hud.hint_panel != null and hud.hint_panel.visible
+	var sig := "%d|%d|%d|%d|%d|%d" % [int(base), int(toast_h), int(toast_on), int(banner_on), int(vs.x), int(hint_on)]
+	if sig == _banner_sig:
+		return
+	_banner_sig = sig
+	hud.toast_panel.offset_top = base
+	hud.toast_panel.offset_bottom = base + toast_h
+	var y := base + (toast_h + 6.0 if toast_on else 0.0)
+	if _banner != null:
+		_banner.offset_top = y
+		_banner.offset_bottom = y
+		if banner_on:
+			y += 36.0
+	if hint_on:
+		hud.hint_panel.offset_top = y
+		hud.hint_panel.offset_bottom = y + 28.0
 
 
 func _init(h: HUD) -> void:
@@ -24,9 +65,11 @@ func _build_toast() -> void:
 	hud.toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.toast_panel.add_theme_stylebox_override("panel",
 			HUD.style_panel(Color(0.11, 0.115, 0.13, 0.94), HUD.C_GOLD, 6, 8))
-	hud._anchored(hud.toast_panel, 0.5, 0.0, 0.5, 0.0, -240, 8, 240, 42)
-	hud.toast_label = hud._label("", 14, Color(1.0, 0.92, 0.62))
+	hud._anchored(hud.toast_panel, 0.5, 0.0, 0.5, 0.0, -TOAST_W * 0.5, 8, TOAST_W * 0.5, 42)
+	hud.toast_label = hud._label("", HudStyle.FS_LABEL, Color(1.0, 0.92, 0.62))
 	hud.toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud.toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # messages longs : 2 lignes, jamais rognés
+	hud.toast_label.custom_minimum_size = Vector2(TOAST_W - 24.0, 0)
 	hud.toast_panel.add_child(hud.toast_label)
 	hud.toast_panel.visible = false
 	hud.ui_root.add_child(hud.toast_panel)
@@ -39,7 +82,7 @@ func _build_tool_hint() -> void:
 	hud._anchored(hud.hint_panel, 0.5, 1.0, 0.5, 1.0, 0, -118, 0, -90)
 	hud.hint_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	hud.hint_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hud.tool_hint = hud._label("", 12, Color(0.96, 0.86, 0.48))
+	hud.tool_hint = hud._label("", HudStyle.FS_BODY, Color(0.96, 0.86, 0.48))
 	hud.tool_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hud.hint_panel.add_child(hud.tool_hint)
 	hud.hint_panel.visible = false
@@ -68,38 +111,38 @@ func _refresh_tool_hint() -> void:
 			var cost := ""
 			for item_id in d.get("cost", {}):
 				cost += ", %d %s" % [d.cost[item_id], Defs.ITEMS[item_id].name]
-			hud.tool_hint.text = "Construire : %s%s — clic ou glisser (murs) · Clic droit : annuler" % [d.name, cost]
+			hud.tool_hint.text = "Construire : %s%s — clic ou glisser · Clic droit : annuler" % [d.name, cost]
 		"zone_stock":
-			hud.tool_hint.text = "Zone de stock — glisser un rectangle sur la carte · Clic droit : annuler"
+			hud.tool_hint.text = "Zone de stock — glisser un rectangle · Clic droit : annuler"
 		"zone_grow":
-			hud.tool_hint.text = "Zone de culture — glisser un rectangle sur la carte · Clic droit : annuler"
+			hud.tool_hint.text = "Zone de culture — glisser un rectangle · Clic droit : annuler"
 		"zone_pen":
-			hud.tool_hint.text = "Enclos à bétail — glisser un rectangle sur la carte · Clic droit : annuler"
+			hud.tool_hint.text = "Enclos — glisser un rectangle · Clic droit : annuler"
 		"zone_restrict":
 			var rp: Pawn = hud.tool.get("pawn", null)
-			hud.tool_hint.text = "Zone autorisée (%s) — glisser un rectangle · Clic droit : annuler" % (rp.pname.split(" ")[0] if rp != null else "?")
+			hud.tool_hint.text = "Zone de %s — glisser un rectangle · Clic droit : annuler" % (rp.pname.split(" ")[0] if rp != null else "?")
 		"zone_erase":
-			hud.tool_hint.text = "Effacer / réduire une zone — glisser un rectangle sur la zone · Clic droit : annuler"
+			hud.tool_hint.text = "Effacer une zone — glisser dessus · Clic droit : annuler"
 		"chop":
-			hud.tool_hint.text = "Abattre — glisser sur des arbres · Clic droit : annuler"
+			hud.tool_hint.text = "Abattre — glisser sur les arbres · Clic droit : annuler"
 		"mine":
 			hud.tool_hint.text = "Miner — glisser sur la roche · Clic droit : annuler"
 		"harvest":
-			hud.tool_hint.text = "Récolter — glisser sur les buissons et plantes sauvages · Clic droit : annuler"
+			hud.tool_hint.text = "Récolter — glisser sur les plantes · Clic droit : annuler"
 		"deconstruct":
-			hud.tool_hint.text = "Démolir — glisser sur des bâtiments · Clic droit : annuler"
+			hud.tool_hint.text = "Démolir — glisser sur les bâtiments · Clic droit : annuler"
 		"hunt":
 			hud.tool_hint.text = "Chasser — clic sur un animal · Clic droit : annuler"
 		"tame":
-			hud.tool_hint.text = "Apprivoiser — clic sur un animal sauvage · Clic droit : annuler"
+			hud.tool_hint.text = "Apprivoiser — clic sur un animal · Clic droit : annuler"
 		"slaughter":
-			hud.tool_hint.text = "Abattre (bétail) — clic sur un animal apprivoisé · Clic droit : annuler"
+			hud.tool_hint.text = "Abattre bétail — clic sur un animal · Clic droit : annuler"
 		"loot":
-			hud.tool_hint.text = "Fouiller — clic sur un sarcophage ancien · Clic droit : annuler"
+			hud.tool_hint.text = "Fouiller — clic sur un sarcophage · Clic droit : annuler"
 		"cancel":
-			hud.tool_hint.text = "Annuler les désignations et plans — glisser un rectangle · Clic droit : quitter"
+			hud.tool_hint.text = "Annuler — glisser sur les plans · Clic droit : quitter"
 		"bombard":   # vague 13 : tir indirect du mortier
-			hud.tool_hint.text = "Bombarder — clic sur la zone cible (portée 15–80, sans ligne de vue) · Clic droit : annuler"
+			hud.tool_hint.text = "Bombarder — clic sur la cible (portée 15–80) · Clic droit : annuler"
 		_:
 			hud.hint_panel.visible = false
 	if hud.hint_panel.visible:
@@ -121,14 +164,18 @@ func _place_tool_hint(panel_blocks_center: bool) -> void:
 	var bottom := bar_top - 38.0   # 38 px au-dessus de la barre d'onglets
 	var h := 28.0
 	hp.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_compact_hint = panel_blocks_center
+	_banner_sig = ""
 	if panel_blocks_center:
-		var top := 156.0 if Game.pawns.size() >= 8 else 84.0
+		var top := 84.0   # affiné par layout_top_banners (sous toast / PAUSE)
 		hud._anchored(hp, 0.5, 0.0, 0.5, 0.0, 0, top, 0, top + h)
 		hp.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		hp.grow_vertical = Control.GROW_DIRECTION_END
 	elif hud.architect_panel != null and hud.architect_panel.visible:
-		var left: float = hud.architect_panel.offset_right + 12.0
-		hud._anchored(hp, 0.0, 1.0, 0.0, 1.0, left, bottom - h, left, bottom)
+		# au-dessus du panneau Architecte (aligné à gauche) : ne gêne ni le journal ni le survol bas-droite
+		var left: float = hud.architect_panel.offset_left
+		var atop: float = hud.architect_panel.offset_top
+		hud._anchored(hp, 0.0, 1.0, 0.0, 1.0, left, atop - 8.0 - h, left, atop - 8.0)
 		hp.grow_horizontal = Control.GROW_DIRECTION_END
 	else:
 		if hud.sub_panel != null and hud.sub_panel.visible:
@@ -143,7 +190,7 @@ func _build_hover_readout() -> void:
 	hud.hover_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	hud.hover_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	hud._anchored(hud.hover_panel, 1.0, 1.0, 1.0, 1.0, -10, -84, -10, -58)
-	hud.hover_label = hud._label("", 11, HUD.C_TEXT)
+	hud.hover_label = hud._label("", HudStyle.FS_SMALL, HUD.C_TEXT)
 	hud.hover_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud.hover_panel.add_child(hud.hover_label)
 	hud.hover_panel.visible = false
@@ -220,10 +267,10 @@ func _build_time_panel() -> void:
 	date_vb.add_theme_constant_override("separation", 0)
 	date_vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	date_vb.custom_minimum_size = Vector2(126, 0)
-	hud.date_label = hud._label("", 11, HUD.C_TEXT)
+	hud.date_label = hud._label("", HudStyle.FS_SMALL, HUD.C_TEXT)
 	hud.date_label.clip_text = true
 	date_vb.add_child(hud.date_label)
-	hud.weather_label = hud._label("", 10, HUD.C_MUTED)
+	hud.weather_label = hud._label("", HudStyle.FS_SMALL, HUD.C_MUTED)
 	hud.weather_label.clip_text = true
 	date_vb.add_child(hud.weather_label)
 	hb.add_child(date_vb)
@@ -251,7 +298,7 @@ func _build_time_panel() -> void:
 
 	# libellé de vitesse : conservé (texte tenu à jour) mais masqué — les boutons de vitesse
 	# surlignés et la bannière PAUSE / ×N disent déjà la même chose (redondance retirée)
-	_speed_label = hud._label("PAUSE", 11, HudStyle.C_PAUSE)
+	_speed_label = hud._label("PAUSE", HudStyle.FS_SMALL, HudStyle.C_PAUSE)
 	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_speed_label.custom_minimum_size = Vector2(42, 0)
 	_speed_label.tooltip_text = "Vitesse de jeu : Espace = pause · 1 / 2 / 3 = ×1 / ×2 / ×3"
@@ -282,7 +329,7 @@ func _build_time_panel() -> void:
 	b_menu.add_theme_constant_override("icon_max_width", 16)
 	b_menu.tooltip_text = "Sauvegardes (F5 / F9), Commandes, Aide (F1) et Options — Échap"
 	b_menu.custom_minimum_size = Vector2(64, 28)
-	b_menu.add_theme_font_size_override("font_size", 11)
+	b_menu.add_theme_font_size_override("font_size", HudStyle.FS_SMALL)
 	b_menu.add_theme_constant_override("h_separation", 4)
 	b_menu.add_theme_color_override("font_color", HUD.C_TEXT)
 	b_menu.add_theme_color_override("font_hover_color", Color.WHITE)
@@ -320,7 +367,7 @@ func _refresh_speed() -> void:
 func _build_speed_banner() -> void:
 	_banner = PanelContainer.new()
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_banner_label = hud._label("", 14, HudStyle.C_PAUSE)
+	_banner_label = hud._label("", HudStyle.FS_LABEL, HudStyle.C_PAUSE)
 	_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.add_child(_banner_label)
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -338,7 +385,6 @@ func _update_banner(changed: bool) -> void:
 	if tutorial_on or Game.world == null:
 		_banner.visible = false
 		return
-	_banner.offset_top = 124 if Game.pawns.size() >= 8 else 52
 	if Game.speed == 0:
 		_banner.add_theme_stylebox_override("panel",
 				HudStyle.pill_style(Color(0.16, 0.12, 0.05, 0.93), HudStyle.C_PAUSE))
@@ -354,6 +400,8 @@ func _update_banner(changed: bool) -> void:
 	else:
 		_banner.visible = false
 	_banner.reset_size()
+	_banner_sig = ""
+	layout_top_banners()
 
 ## Appelé chaque frame par le HUD : fait expirer le rappel de vitesse.
 func _tick_banner() -> void:

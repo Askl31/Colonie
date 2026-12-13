@@ -59,8 +59,8 @@ func _rebuild_trade_panel() -> void:
 	HudStyle.tab_set_title(hud.trade_panel, "COMMERCE — %s" % Defs.FACTIONS[c.faction].name)
 	var gw: float = Game.factions.get_goodwill(c.faction)
 	hud.trade_content.add_child(hud._label("Trésorerie de la colonie : %d argent · opinion de la faction : %+.0f"
-		% [Game.silver_count(), gw], 12, HUD.C_TEXT))
-	var left_label := hud._label("En caisse du marchand : %d argent" % int(c.silver), 11, HUD.C_MUTED)
+		% [Game.silver_count(), gw], HudStyle.FS_SMALL, HUD.C_TEXT))
+	var left_label := hud._label("En caisse du marchand : %d argent" % int(c.silver), HudStyle.FS_SMALL, HUD.C_MUTED)
 	hud.trade_content.add_child(left_label)
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 12)
@@ -68,7 +68,7 @@ func _rebuild_trade_panel() -> void:
 	var buy_col := VBoxContainer.new()
 	buy_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buy_col.add_theme_constant_override("separation", 4)
-	buy_col.add_child(hud._label("ACHAT (stock du marchand)", 12, HUD.C_GOLD))
+	buy_col.add_child(hud._label("ACHAT (stock du marchand)", HudStyle.FS_SMALL, HUD.C_GOLD))
 	var buy_v := VBoxContainer.new()
 	buy_v.add_theme_constant_override("separation", 3)
 	for s: ItemStack in c.stock:
@@ -92,10 +92,10 @@ func _rebuild_trade_panel() -> void:
 		aic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		aic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		ahb.add_child(aic)
-		var albl := hud._label("%s (apprivoisé)" % Defs.ANIMALS[ae.def_id].name, 11, HUD.C_TEXT)
+		var albl := hud._label("%s (apprivoisé)" % Defs.ANIMALS[ae.def_id].name, HudStyle.FS_SMALL, HUD.C_TEXT)
 		albl.custom_minimum_size = Vector2(160, 0)
 		ahb.add_child(albl)
-		var apl := hud._label("%d ⟡" % aprice, 11, HUD.C_GOLD)
+		var apl := hud._label("%d ⟡" % aprice, HudStyle.FS_SMALL, HUD.C_GOLD)
 		apl.custom_minimum_size = Vector2(44, 0)
 		ahb.add_child(apl)
 		var ai_ref: int = ai
@@ -103,7 +103,7 @@ func _rebuild_trade_panel() -> void:
 		var abuy := hud._button("Acheter", func():
 			if Game.buy_animal_from_caravan(c_ref, ai_ref) == null:
 				hud.show_toast("Pas assez d'argent.")
-			_rebuild_trade_panel(), 11)
+			_rebuild_trade_panel(), HudStyle.FS_SMALL)
 		ahb.add_child(abuy)
 		arow.add_child(ahb)
 		buy_v.add_child(arow)
@@ -113,7 +113,7 @@ func _rebuild_trade_panel() -> void:
 	var sell_col := VBoxContainer.new()
 	sell_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sell_col.add_theme_constant_override("separation", 4)
-	sell_col.add_child(hud._label("VENTE (stock de la colonie)", 12, HUD.C_GOLD))
+	sell_col.add_child(hud._label("VENTE (stock de la colonie)", HudStyle.FS_SMALL, HUD.C_GOLD))
 	var sell_v := VBoxContainer.new()
 	sell_v.add_theme_constant_override("separation", 3)
 	for item_id in _sellable_items():
@@ -156,13 +156,13 @@ func _trade_row(s: ItemStack, c: Caravan, is_buy: bool) -> PanelContainer:
 	var name_txt: String = Defs.ITEMS[s.id].name
 	if s.quality >= 0:
 		name_txt += " (%s)" % Defs.quality_name(s.quality)
-	var lbl := hud._label("%d × %s" % [s.n, name_txt], 11, HUD.C_TEXT)
+	var lbl := hud._label("%d × %s" % [s.n, name_txt], HudStyle.FS_SMALL, HUD.C_TEXT)
 	lbl.custom_minimum_size = Vector2(130, 0)
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.tooltip_text = lbl.text
 	hb.add_child(lbl)
 	var unit: float = c.price_of(s.id, s.quality) if is_buy else c.sale_price(s.id, s.quality)
-	var price := hud._label("%d ⟡" % maxi(1, roundi(unit)), 11, HUD.C_GOLD)
+	var price := hud._label("%d ⟡" % maxi(1, roundi(unit)), HudStyle.FS_SMALL, HUD.C_GOLD)
 	price.custom_minimum_size = Vector2(44, 0)
 	hb.add_child(price)
 	for count in [1, 10, s.n]:
@@ -171,7 +171,7 @@ func _trade_row(s: ItemStack, c: Caravan, is_buy: bool) -> PanelContainer:
 		var n_ref: int = count
 		var b := Button.new()
 		b.text = "×1" if count == 1 else ("×10" if count == 10 else "tout")
-		b.add_theme_font_size_override("font_size", 11)
+		b.add_theme_font_size_override("font_size", HudStyle.FS_SMALL)
 		hud._apply_button_styles(b, false)
 		var c_ref := c
 		var s_ref: ItemStack = s

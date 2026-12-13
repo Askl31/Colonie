@@ -70,12 +70,8 @@ func _ready() -> void:
 	hud._refresh_inspect()
 	check(find_label(hud.inspect_content, "HISTOIRE"), "section Histoire dans l'inspection")
 	check(find_label(hud.inspect_content, "SOCIAL"), "section Social dans l'inspection")
-	var joy_bars := 0
-	for c in hud.inspect_content.get_children():
-		if c is HBoxContainer:
-			for hb in c.get_children():
-				if hb is Label and (hb as Label).text == "Joie":
-					joy_bars += 1
+	# la barre de Joie vit désormais dans l'onglet Besoins (conteneur imbriqué, masqué ou non) : recherche récursive
+	var joy_bars := 1 if find_label(hud.inspect_content, "Joie") else 0
 	check(joy_bars >= 1, "barre de Joie affichée (%d)" % joy_bars)
 
 	# --- 4. architecte : les bâtiments de loisir sont proposés

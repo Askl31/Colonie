@@ -83,7 +83,6 @@ var active_menu := ""        # "", "architect", "zones", "orders", "work", "sche
 var menu_buttons := {}
 var tool := {}
 var toast_until := 0  # échéance en ms réelles (Time.get_ticks_msec)
-var _inspect_next_ms := 0
 var _prev_raider_count := 0
 # vague 8 : filtres de recherche & arborescence Travail
 var arch_filter := ""
@@ -143,6 +142,12 @@ static func style_button(bg: Color, border: Color, pad_x := 10, pad_y := 5) -> S
 	sb.content_margin_bottom = pad_y
 	return sb
 
+## Casse les cycles de références (callables de mise à jour du colon capturant le module) à la sortie.
+func _exit_tree() -> void:
+	if _m_inspector != null:
+		_m_inspector.release()
+
+
 func _ready() -> void:
 	layer = 10
 	ui_root = Control.new()
@@ -152,7 +157,7 @@ func _ready() -> void:
 	var theme := Theme.new()
 	theme.set_stylebox("panel", "TooltipPanel", style_panel(Color(0.08, 0.09, 0.105, 0.97), C_GOLD, 4, 7))
 	theme.set_color("font_color", "TooltipLabel", C_TEXT)
-	theme.set_font_size("font_size", "TooltipLabel", 12)
+	theme.set_font_size("font_size", "TooltipLabel", HudStyle.FS_BODY)
 	ui_root.theme = theme
 	add_child(ui_root)
 
@@ -257,15 +262,9 @@ func _process(_d: float) -> void:
 	# le toast suit le temps réel (le tick n'avance pas en pause)
 	if toast_panel.visible and Time.get_ticks_msec() > toast_until:
 		toast_panel.visible = false
-	# inspecteur : rafraîchissement léger ~2 fois/s (jeu non en pause)
-	if Game.selected != null and Game.speed > 0 and inspect_panel.visible:
-		var now := Time.get_ticks_msec()
-		if now >= _inspect_next_ms:
-			_inspect_next_ms = now + 500
-			# pas de reconstruction sous la souris : évite de perdre un clic en cours
-			var over := inspect_panel.get_global_rect().has_point(inspect_panel.get_global_mouse_position())
-			if not over and (Game.selected is Pawn or Game.selected is Animal):
-				_refresh_inspect()
+	_m_overlay.layout_top_banners()
+	# inspecteur : suivi caméra + mise à jour légère ~2 fois/s (sans reconstruire sous la souris)
+	_m_inspector.tick()
 	if Game.world != null and day_icon != null:
 		var is_day := WorldView.day_factor() >= 0.45
 		day_icon.texture = TexGen.ui_icon("sun" if is_day else "moon")
@@ -283,13 +282,17 @@ func close_menu() -> void:
 func is_menu_open() -> bool:
 	return system_menu != null and system_menu.is_open()
 
+## Panneaux d'onglets / menus du bas (pour les calculs de recouvrement : journal, bandeaux).
+func center_panels() -> Array:
+	return [architect_panel, sub_panel, work_panel, schedule_panel, assign_panel, animals_panel,
+			restrictions_panel, research_panel, faction_panel, quest_panel, history_panel,
+			stats_panel, trade_panel]
+
 func show_toast(text: String) -> void:
 	toast_label.text = text
-	var lower := Game.pawns.size() >= 8
-	toast_panel.offset_top = 80 if lower else 8
-	toast_panel.offset_bottom = 114 if lower else 42
 	toast_panel.visible = true
 	toast_until = Time.get_ticks_msec() + 5000
+	_m_overlay.layout_top_banners()
 
 func _on_raid_changed() -> void:
 	refresh_alert()
@@ -327,7 +330,7 @@ const TAB_GROUPS := [
 		["stats", "Stats", "stats", "Courbes et statistiques dans le temps"],
 		["world", "Monde", "globe", "Carte du monde et caravanes"]],
 ]
-const TAB_FS := 11
+const TAB_FS := HudStyle.FS_SMALL
 var _tab_compact := false
 var _tab_laid := false
 var _tab_badges: Array = []   # Labels de raccourci superposés aux onglets (masqués en mode compact)
@@ -341,7 +344,7 @@ func _build_bottom_tabs() -> void:
 	_anchored(bottom_bar, 0.0, 1.0, 1.0, 1.0, 10, -52, -10, -8)
 	ui_root.add_child(bottom_bar)
 
-	architect_button = _tab_button("Architecte", "architect", func(): _toggle_menu("architect"), 12)
+	architect_button = _tab_button("Architecte", "architect", func(): _toggle_menu("architect"), HudStyle.FS_SMALL)
 	architect_button.toggle_mode = true
 	architect_button.tooltip_text = _tab_tip("architect", "Architecte : murs, sols, mobilier, production… (clic pour ouvrir/fermer)")
 	architect_button.set_meta("pad_x", 6)
@@ -352,6 +355,7 @@ func _build_bottom_tabs() -> void:
 	architect_button.custom_minimum_size = Vector2(112, 44)
 	architect_button.size_flags_vertical = Control.SIZE_FILL
 	_add_tab_badge(architect_button, "architect")
+	_style_tab(architect_button, false)
 	bottom_bar.add_child(architect_button)
 
 	tab_dock = PanelContainer.new()
@@ -394,10 +398,15 @@ func _build_bottom_tabs() -> void:
 func _add_tab_badge(b: Button, menu: String) -> void:
 	if not TAB_KEYS.has(menu):
 		return
-	var l := _label(TAB_KEYS[menu], 8, C_MUTED)
+	var l := _label(TAB_KEYS[menu], HudStyle.FS_SMALL, C_MUTED)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_anchored(l, 1.0, 0.0, 1.0, 0.0, -22, 1, -3, 11)
+	# badge en exposant : il occupe le bandeau supérieur du bouton, le texte est abaissé (cf. _style_tab)
+	var bw := int(ceil(l.get_theme_font("font").get_string_size(TAB_KEYS[menu],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, HudStyle.FS_SMALL).x)) + 3
+	b.set_meta("badge_w", bw)
+	_anchored(l, 1.0, 0.0, 1.0, 0.0, -bw - 4, -2, -4, 13)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
 	b.add_child(l)
 	_tab_badges.append(l)
 
@@ -433,6 +442,13 @@ func _layout_tabs() -> void:
 ## Style d'un onglet : l'onglet actif a un fond chaud, un cadre doré et un filet inférieur épais.
 func _style_tab(b: Button, active: bool) -> void:
 	_apply_button_styles(b, active)
+	# le contenu est abaissé sous le badge de raccourci en exposant (sauf en mode compact : badge masqué)
+	if b == architect_button or not _tab_compact:
+		for st in ["normal", "hover", "pressed"]:
+			var sbm := b.get_theme_stylebox(st) as StyleBoxFlat
+			if sbm != null:
+				sbm.content_margin_top += 10
+				sbm.content_margin_bottom = 1.0
 	if not active:
 		return
 	for st in ["normal", "hover", "pressed"]:
@@ -610,7 +626,7 @@ func _hint(text: String) -> Label:
 func _divider() -> ColorRect:
 	return _m_style._divider()
 func _anchored(control: Control, l: float, t: float, r: float, b: float,
-		ol := 0, ot := 0, orr := 0, ob := 0) -> void:
+		ol := 0.0, ot := 0.0, orr := 0.0, ob := 0.0) -> void:
 	_m_style._anchored(control, l, t, r, b, ol, ot, orr, ob)
 func _search_box(placeholder: String, initial: String, on_changed: Callable) -> LineEdit:
 	return _m_style._search_box(placeholder, initial, on_changed)
@@ -728,8 +744,8 @@ func _build_inspect() -> void:
 	_m_inspector._build_inspect()
 func _refresh_inspect() -> void:
 	_m_inspector._refresh_inspect()
-func _bar(title: String, value: float, col: Color) -> void:
-	_m_inspector._bar(title, value, col)
+func _bar(title: String, value: float, col: Color, text := "") -> void:
+	_m_inspector._bar(title, value, col, text)
 
 # --- HudInspectorTile
 func _inspect_tile(v: Vector2i) -> void:

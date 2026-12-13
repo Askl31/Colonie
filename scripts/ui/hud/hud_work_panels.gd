@@ -41,7 +41,7 @@ func _build_work_panel() -> void:
 			if not p.dead:
 				p.assign_smart_priorities()
 		_rebuild_work_panel()
-		hud.show_toast("Priorités alignées sur les compétences et passions."), 11)
+		hud.show_toast("Priorités alignées sur les compétences et passions."), HudStyle.FS_SMALL)
 	auto_b.set_meta("pad_x", 8)
 	auto_b.set_meta("pad_y", 2)
 	hud._apply_button_styles(auto_b, false)
@@ -83,12 +83,12 @@ func _rebuild_work_panel() -> void:
 	# légende des priorités (mêmes couleurs que les cases)
 	var legend := HBoxContainer.new()
 	legend.add_theme_constant_override("separation", 14)
-	legend.add_child(hud._label("Priorité :", 12, HUD.C_MUTED))
+	legend.add_child(hud._label("Priorité :", HudStyle.FS_SMALL, HUD.C_MUTED))
 	for i in 4:
 		var lh := HBoxContainer.new()
 		lh.add_theme_constant_override("separation", 4)
-		lh.add_child(hud._label(str(i + 1), 14, _pri_color(i + 1)))
-		lh.add_child(hud._label(PRI_NAMES[i], 12, HUD.C_TEXT))
+		lh.add_child(hud._label(str(i + 1), HudStyle.FS_LABEL, _pri_color(i + 1)))
+		lh.add_child(hud._label(PRI_NAMES[i], HudStyle.FS_SMALL, HUD.C_TEXT))
 		legend.add_child(lh)
 	hud.work_content.add_child(legend)
 
@@ -96,21 +96,21 @@ func _rebuild_work_panel() -> void:
 	grid.columns = 1 + Game.pawns.size()
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 3)
-	grid.add_child(hud._label("Métier", 12, HUD.C_MUTED))
+	grid.add_child(hud._label("Métier", HudStyle.FS_SMALL, HUD.C_MUTED))
 	for p in Game.pawns:
 		var p_col_ref: Pawn = p
 		var exp_on: bool = hud.expanded_pawns.get(p.id, false)
 		var hb := VBoxContainer.new()
 		hb.add_theme_constant_override("separation", 1)
 		hb.add_child(_portrait(p, 20))
-		var nm := hud._label(p.pname.split(" ")[0], 12, HUD.C_TEXT)
+		var nm := hud._label(p.pname.split(" ")[0], HudStyle.FS_SMALL, HUD.C_TEXT)
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nm.tooltip_text = p.pname
 		nm.mouse_filter = Control.MOUSE_FILTER_STOP
 		hb.add_child(nm)
 		var exp_b := hud._button("▾" if exp_on else "+", func():
 			hud.expanded_pawns[p_col_ref.id] = not hud.expanded_pawns.get(p_col_ref.id, false)
-			_rebuild_work_panel(), 10)
+			_rebuild_work_panel(), HudStyle.FS_SMALL)
 		exp_b.set_meta("pad_x", 4)
 		exp_b.set_meta("pad_y", 1)
 		exp_b.custom_minimum_size = Vector2(22, 20)
@@ -124,7 +124,7 @@ func _rebuild_work_panel() -> void:
 		var sk_id = wd.get("skill", null)
 		var lp := PanelContainer.new()
 		lp.add_theme_stylebox_override("panel", _row_label_style(false))
-		var wl := hud._label(wd.name, 12, HUD.C_TEXT)
+		var wl := hud._label(wd.name, HudStyle.FS_SMALL, HUD.C_TEXT)
 		wl.custom_minimum_size = Vector2(150, 0)
 		lp.add_child(wl)
 		lp.tooltip_text = "%s%s" % [wd.name, (" — compétence : %s" % Defs.SKILLS[sk_id])
@@ -139,7 +139,7 @@ func _rebuild_work_panel() -> void:
 			b.focus_mode = Control.FOCUS_NONE
 			b.text = str(pri)
 			b.tooltip_text = "%s — %s : priorité %d (%s)" % [p.pname, wd.name, pri, PRI_NAMES[clampi(pri, 1, 4) - 1]]
-			b.add_theme_font_size_override("font_size", 12)
+			b.add_theme_font_size_override("font_size", HudStyle.FS_SMALL)
 			b.add_theme_color_override("font_color", _pri_color(pri))
 			b.add_theme_color_override("font_hover_color", Color.WHITE)
 			b.custom_minimum_size = Vector2(50, 21)
@@ -192,7 +192,7 @@ func _rebuild_work_panel() -> void:
 			var hdr := HBoxContainer.new()
 			hdr.add_theme_constant_override("separation", 8)
 			hdr.add_child(hud._label("Arborescence — %s (%d ans · tenue : %s)" % [
-				p.pname, int(p.age), Game.outfits.get(p.outfit, {}).get("name", p.outfit)], 12, HUD.C_GOLD))
+				p.pname, int(p.age), Game.outfits.get(p.outfit, {}).get("name", p.outfit)], HudStyle.FS_SMALL, HUD.C_GOLD))
 			cv.add_child(hdr)
 			var tgrid := GridContainer.new()
 			tgrid.columns = 3
@@ -211,13 +211,13 @@ func _rebuild_work_panel() -> void:
 				var pb := hud._button("%d" % pri, func():
 					var cpri: int = p_ref.priorities.get(w_ref, 4)
 					p_ref.priorities[w_ref] = (cpri + 1) if cpri < 4 else 1
-					_rebuild_work_panel(), 10)
+					_rebuild_work_panel(), HudStyle.FS_SMALL)
 				pb.set_meta("pad_x", 4)
 				pb.set_meta("pad_y", 1)
 				pb.custom_minimum_size = Vector2(24, 20)
 				hud._apply_button_styles(pb, false)
 				row_hb.add_child(pb)
-				var lbl := hud._label(sk_txt, 11, HUD.C_TEXT if p.outfit_allows(work) else Color(0.92, 0.50, 0.35))
+				var lbl := hud._label(sk_txt, HudStyle.FS_SMALL, HUD.C_TEXT if p.outfit_allows(work) else Color(0.92, 0.50, 0.35))
 				lbl.custom_minimum_size = Vector2(210, 0)
 				lbl.tooltip_text = sk_txt if p.outfit_allows(work) else sk_txt + " — bloqué par la tenue"
 				row_hb.add_child(lbl)
@@ -256,7 +256,7 @@ func _rebuild_schedule_panel() -> void:
 		sw.custom_minimum_size = Vector2(12, 12)
 		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		lh.add_child(sw)
-		lh.add_child(hud._label(SCHED_NAMES[i], 12, HUD.C_TEXT))
+		lh.add_child(hud._label(SCHED_NAMES[i], HudStyle.FS_SMALL, HUD.C_TEXT))
 		legend.add_child(lh)
 	hud.schedule_content.add_child(legend)
 
@@ -266,10 +266,10 @@ func _rebuild_schedule_panel() -> void:
 	grid.add_theme_constant_override("h_separation", 2)
 	grid.add_theme_constant_override("v_separation", 3)
 	# en-têtes d'heures (heure actuelle en évidence)
-	grid.add_child(hud._label("", 10, HUD.C_MUTED))
+	grid.add_child(hud._label("", HudStyle.FS_SMALL, HUD.C_MUTED))
 	for h in 24:
 		var is_now := h == now_h
-		var hl := hud._label("%02d" % h, 10, Color.WHITE if is_now else (
+		var hl := hud._label("%02d" % h, HudStyle.FS_SMALL, Color.WHITE if is_now else (
 				HUD.C_GOLD if h in [0, 6, 12, 18, 22] else HUD.C_MUTED))
 		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		hl.custom_minimum_size = Vector2(23, 0)
@@ -281,7 +281,7 @@ func _rebuild_schedule_panel() -> void:
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 5)
 		hb.add_child(_portrait(p, 20))
-		var nl := hud._label(p.pname.split(" ")[0], 12, HUD.C_TEXT)
+		var nl := hud._label(p.pname.split(" ")[0], HudStyle.FS_SMALL, HUD.C_TEXT)
 		nl.custom_minimum_size = Vector2(70, 0)
 		nl.tooltip_text = p.pname
 		nl.mouse_filter = Control.MOUSE_FILTER_STOP

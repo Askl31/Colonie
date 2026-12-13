@@ -80,7 +80,7 @@ func _label(text: String, fs := 13, col := HUD.C_TEXT) -> Label:
 	return l
 
 func _hint(text: String) -> Label:
-	var l := _label(text, 12, HUD.C_MUTED)
+	var l := _label(text, HudStyle.FS_SMALL, HUD.C_MUTED)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size = Vector2(460, 0)
 	return l
@@ -92,7 +92,7 @@ func _divider() -> ColorRect:
 	return r
 
 func _anchored(control: Control, l: float, t: float, r: float, b: float,
-		ol := 0, ot := 0, orr := 0, ob := 0) -> void:
+		ol := 0.0, ot := 0.0, orr := 0.0, ob := 0.0) -> void:
 	control.anchor_left = l
 	control.anchor_top = t
 	control.anchor_right = r
@@ -109,7 +109,7 @@ func _search_box(placeholder: String, initial: String, on_changed: Callable) -> 
 	le.placeholder_text = placeholder
 	le.text = initial
 	le.clear_button_enabled = true
-	le.add_theme_font_size_override("font_size", 11)
+	le.add_theme_font_size_override("font_size", HudStyle.FS_SMALL)
 	le.add_theme_color_override("font_color", HUD.C_TEXT)
 	le.add_theme_stylebox_override("normal", HUD.style_button(Color(0.07, 0.08, 0.095), HUD.C_BORDER, 8, 4))
 	le.add_theme_stylebox_override("focus", HUD.style_button(Color(0.08, 0.09, 0.11), HUD.C_GOLD, 8, 4))
@@ -122,7 +122,9 @@ func _search_box(placeholder: String, initial: String, on_changed: Callable) -> 
 ## hauteur plafonnée à TAB_MAX_H_RATIO de la fenêtre, contenu défilant, en-tête uniforme.
 
 const TAB_LEFT := 352.0            # bord droit de l'inspecteur + marge
-const TAB_RIGHT_RESERVE := 206.0   # colonne droite (ressources, alertes)
+const RIGHT_COL_W := 226.0          # largeur de la colonne droite (ressources, alertes) — source unique
+const RIGHT_COL_MARGIN := 10.0     # marge entre la colonne et le bord de la fenêtre
+const TAB_RIGHT_RESERVE := RIGHT_COL_W + RIGHT_COL_MARGIN + 6.0   # zone réservée à droite (colonne + respiration)
 const TAB_BOTTOM := 54.0           # au-dessus de la barre d'onglets
 const TAB_MAX_H_RATIO := 0.55
 const TAB_PAD := 12
@@ -132,7 +134,7 @@ const TAB_WIDTHS := {"S": 600.0, "M": 800.0, "L": 1040.0}
 ## `content` est un VBoxContainer à vider/remplir par les `_rebuild_*` ; `extra` est une
 ## zone d'en-tête (boutons) à gauche du bouton ✕ ; `min_ratio` = hauteur minimale du
 ## panneau (part de la fenêtre) pour que le bord haut reste stable entre onglets.
-static func tab_panel(hud: HUD, menu: String, title: String, width_class := "M",
+static func tab_panel(h: HUD, menu: String, title: String, width_class := "M",
 		min_ratio := 0.0, on_close := Callable()) -> Dictionary:
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", HUD.style_panel(HUD.C_BG, HUD.C_BORDER, 6, TAB_PAD))
@@ -154,7 +156,7 @@ static func tab_panel(hud: HUD, menu: String, title: String, width_class := "M",
 	outer.add_child(head)
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 10)
-	var tl := hud._label(title, 14, HUD.C_GOLD)
+	var tl := h._label(title, HudStyle.FS_LABEL, HUD.C_GOLD)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tl.clip_text = true
 	hdr.add_child(tl)
@@ -162,20 +164,20 @@ static func tab_panel(hud: HUD, menu: String, title: String, width_class := "M",
 	extra.add_theme_constant_override("separation", 8)
 	hdr.add_child(extra)
 	var close_cb: Callable = on_close if on_close.is_valid() else func():
-		if hud.active_menu == menu:
-			hud._toggle_menu(menu)
-	var close_b := hud._button("✕", close_cb, 12)
+		if h.active_menu == menu:
+			h._toggle_menu(menu)
+	var close_b := h._button("✕", close_cb, HudStyle.FS_SMALL)
 	close_b.set_meta("pad_x", 8)
 	close_b.set_meta("pad_y", 2)
-	hud._apply_button_styles(close_b, false)
+	h._apply_button_styles(close_b, false)
 	close_b.tooltip_text = "Fermer"
 	hdr.add_child(close_b)
 	head.add_child(hdr)
-	var sub := hud._label("", 12, HUD.C_MUTED)
+	var sub := h._label("", HudStyle.FS_SMALL, HUD.C_MUTED)
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.visible = false
 	head.add_child(sub)
-	head.add_child(hud._divider())
+	head.add_child(h._divider())
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
@@ -193,7 +195,7 @@ static func tab_panel(hud: HUD, menu: String, title: String, width_class := "M",
 	panel.set_meta("width_class", width_class)
 	panel.set_meta("min_ratio", min_ratio)
 	panel.set_meta("empty", false)
-	hud.ui_root.add_child(panel)
+	h.ui_root.add_child(panel)
 	var refit := func():
 		if is_instance_valid(panel):
 			tab_fit.call_deferred(panel)
@@ -202,7 +204,7 @@ static func tab_panel(hud: HUD, menu: String, title: String, width_class := "M",
 	panel.visibility_changed.connect(func():
 		if panel.visible:
 			tab_layout(panel))
-	var vp := hud.get_viewport()
+	var vp := h.get_viewport()
 	if vp != null:
 		vp.size_changed.connect(func():
 			if is_instance_valid(panel):
@@ -268,13 +270,13 @@ static func clear_children(node: Node) -> void:
 		c.queue_free()
 
 ## Bloc « état vide » : message clair + indication d'action.
-static func empty_state(hud: HUD, message: String, action: String) -> Control:
+static func empty_state(h: HUD, message: String, action: String) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
-	var m := hud._label(message, 13, HUD.C_TEXT)
+	var m := h._label(message, HudStyle.FS_BODY, HUD.C_TEXT)
 	m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(m)
-	var a := hud._label(action, 12, HUD.C_MUTED)
+	var a := h._label(action, HudStyle.FS_SMALL, HUD.C_MUTED)
 	a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(a)
 	return v

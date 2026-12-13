@@ -10,6 +10,12 @@ func check(cond: bool, msg: String) -> void:
 	if not cond:
 		failures += 1
 
+func _log_has(lg: HudLog, text: String) -> bool:
+	for e in lg.entries:
+		if e.text == text:
+			return true
+	return false
+
 func _texts(hud: HUD) -> Array:
 	var out := []
 	for a in hud._m_bars.compute_alerts():
@@ -133,20 +139,44 @@ func _ready() -> void:
 
 	Game.log_event("Test journal", "info")
 	check(lg.entries.back().text == "Test journal" and lg.entries.size() >= 1, "history_logged alimente le journal")
+	await get_tree().process_frame   # autre image : le toast n'est plus lié à l'entrée précédente
 	Game.toast_requested.emit("Un toast quelconque")
-	check(lg.entries.back().text == "Un toast quelconque", "toast_requested alimente le journal")
+	lg.flush_pending(true)   # le toast attend la fin de l'image (dédoublonnage avec l'historique)
+	check(lg.entries.back().text == "Un toast quelconque", "toast_requested sans historique alimente le journal")
+	# toast + entrée d'historique du même événement : une seule ligne (l'historique prime)
+	await get_tree().process_frame
+	Game.toast_requested.emit("Doublon : texte du toast")
+	Game.log_event("Doublon : texte de l'historique", "info")
+	lg.flush_pending(true)
+	check(lg.entries.back().text == "Doublon : texte de l'historique" and not _log_has(lg, "Doublon : texte du toast"),
+			"toast + historique du même événement : une seule entrée (historique)")
+	# l'ordre inverse (historique puis toast dans la même image) est dédoublonné aussi
+	await get_tree().process_frame
+	Game.log_event("Inverse : historique", "info")
+	Game.toast_requested.emit("Inverse : toast")
+	lg.flush_pending(true)
+	check(lg.entries.back().text == "Inverse : historique" and not _log_has(lg, "Inverse : toast"),
+			"historique puis toast dans la même image : une seule entrée")
 	for i in 10:
 		lg.add_entry("Entrée %d" % i)
 	check(lg.entries.size() == HudLog.MAX_ENTRIES, "journal plafonné à %d" % HudLog.MAX_ENTRIES)
 	lg.add_entry("%s a un souci" % P[0].pname)
 	check(lg.entries.back().target == P[0], "entrée nommant un colon : cible = colon")
-	lg.entries.back().born_ms = Time.get_ticks_msec() - HudLog.FADE_AFTER_MS - HudLog.FADE_MS - 10
+	lg.entries.back().born_ms = lg._now_ms() - HudLog.FADE_AFTER_MS - HudLog.FADE_MS - 10
+	lg._hover = false   # (la souris headless peut survoler le bouton du journal)
 	lg._apply_visibility()
 	check(not (lg.entries.back().panel as Control).visible, "entrée ancienne : estompée")
 	lg._hover = true
 	lg._apply_visibility()
 	check((lg.entries.back().panel as Control).visible, "survol : tout réaffiché")
 	lg._hover = false
+	var c0: int = lg._clock_ms
+	Game.set_speed(0)
+	lg._process(0.5)
+	check(lg._clock_ms == c0, "fondu du journal figé en pause")
+	Game.set_speed(1)
+	lg._process(0.5)
+	check(lg._clock_ms == c0 + 500, "fondu du journal actif hors pause")
 
 	# --- indicateurs hors écran
 	var off: HudOffscreen = hud.offscreen
@@ -159,4 +189,10 @@ func _ready() -> void:
 	check(off.shown_count >= 0, "mise à jour des flèches sans erreur")
 
 	print("test_hud_v3_alerts : %s" % ("OK" if failures == 0 else "%d échec(s)" % failures))
+	print("---- %s ----" % ("ÉCHEC" if failures > 0 else "SUCCÈS"))
+	# sortie propre : libère le HUD et la vue avant de quitter (sinon fuites signalées à la sortie)
+	hud.queue_free()
+	view.queue_free()
+	await get_tree().process_frame
+	await get_tree().process_frame
 	get_tree().quit(0 if failures == 0 else 1)

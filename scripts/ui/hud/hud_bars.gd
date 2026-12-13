@@ -13,7 +13,7 @@ var hud: HUD
 const MAX_ALERTS := 6
 const RES_SAMPLE_TICKS := 1250
 const RES_WINDOW_TICKS := 7500
-const COL_WIDTH := 226          # largeur de la colonne droite
+const COL_WIDTH := int(HudStyle.RIGHT_COL_W)   # largeur de la colonne droite (constante partagée avec HudStyle)
 const WEALTH_BUILDINGS_EVERY := 500   # ticks entre deux recomptes de la valeur des bâtiments
 
 # couleurs locales (gravité des alertes)
@@ -110,10 +110,10 @@ func _build_draft_bar() -> void:
 	## tant qu'au moins un colon est mobilisé (les portraits portent un badge épée).
 	hud.draft_bar = HBoxContainer.new()
 	hud.draft_bar.add_theme_constant_override("separation", 5)
-	hud._anchored(hud.draft_bar, 0.0, 0.0, 0.0, 0.0, 10, 80, 176, 108)
+	hud._anchored(hud.draft_bar, 0.0, 0.0, 0.0, 0.0, 10, 80, 186, 108)
 	hud.draft_bar.visible = false
-	_draft_btn = hud._button("Libérer tous (R)", func(): Game.draft_squad(false), 11)
-	_draft_btn.custom_minimum_size = Vector2(166, 28)
+	_draft_btn = hud._button("Libérer tous (R)", func(): Game.draft_squad(false), HudStyle.FS_SMALL)
+	_draft_btn.custom_minimum_size = Vector2(176, 28)
 	_draft_btn.icon = TexGen.ui_icon("sword")
 	_draft_btn.expand_icon = true
 	_draft_btn.add_theme_constant_override("icon_max_width", 14)
@@ -155,7 +155,7 @@ func _rebuild_colonist_bar(ids: Array) -> void:
 	_cb.clear()
 	_cb_ids = ids
 	var compact: bool = Game.pawns.size() > 11
-	var w := 56.0 if compact else 68.0
+	var w := 66.0 if compact else 76.0
 	for p in Game.pawns:
 		var e := _make_colonist_button(p, w)
 		_cb[p.get_instance_id()] = e
@@ -225,7 +225,7 @@ func _make_colonist_button(p: Pawn, w: float) -> Dictionary:
 	port_box.add_child(st)
 	vbox.add_child(port_box)
 
-	var name_l := hud._label(p.pname.split(" ")[0], 11, HUD.C_TEXT)
+	var name_l := hud._label(p.pname.split(" ")[0], HudStyle.FS_SMALL, HUD.C_TEXT)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.clip_text = true
 	vbox.add_child(name_l)
@@ -314,7 +314,7 @@ func _set_bar(bar: Panel, width: float, frac: float, col: Color) -> void:
 func _build_right_column() -> void:
 	hud.right_column = VBoxContainer.new()
 	hud.right_column.add_theme_constant_override("separation", 4)
-	hud._anchored(hud.right_column, 1.0, 0.0, 1.0, 0.0, -(COL_WIDTH + 10), 6, -10, 0)
+	hud._anchored(hud.right_column, 1.0, 0.0, 1.0, 0.0, -(COL_WIDTH + HudStyle.RIGHT_COL_MARGIN), 6, -HudStyle.RIGHT_COL_MARGIN, 0)
 	hud.ui_root.add_child(hud.right_column)
 
 	hud.resource_panel = PanelContainer.new()
@@ -325,18 +325,18 @@ func _build_right_column() -> void:
 	# Résumé de colonie : colons · jours de vivres · richesse
 	var sum := HBoxContainer.new()
 	sum.add_theme_constant_override("separation", 6)
-	_sum_colonists = hud._label("Colons : 0", 11, HUD.C_TEXT)
+	_sum_colonists = hud._label("Colons : 0", HudStyle.FS_SMALL, HUD.C_TEXT)
 	_sum_colonists.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_sum_colonists.mouse_filter = Control.MOUSE_FILTER_PASS
 	_sum_colonists.tooltip_text = "Colons vivants de la colonie"
 	sum.add_child(_sum_colonists)
-	_sum_food = hud._label("Vivres : — j", 11, HUD.C_TEXT)
+	_sum_food = hud._label("Vivres : — j", HudStyle.FS_SMALL, HUD.C_TEXT)
 	_sum_food.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_sum_food.mouse_filter = Control.MOUSE_FILTER_PASS
 	_sum_food.tooltip_text = "Jours de nourriture restants"
 	sum.add_child(_sum_food)
 	rows.add_child(sum)
-	_sum_wealth = hud._label("Richesse : 0", 10, HUD.C_MUTED)
+	_sum_wealth = hud._label("Richesse : 0", HudStyle.FS_SMALL, HUD.C_MUTED)
 	_sum_wealth.mouse_filter = Control.MOUSE_FILTER_PASS
 	_sum_wealth.tooltip_text = "Richesse de la colonie"
 	rows.add_child(_sum_wealth)
@@ -357,7 +357,7 @@ func _build_right_column() -> void:
 	_sec_toggle.flat = true
 	_sec_toggle.focus_mode = Control.FOCUS_NONE
 	_sec_toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_sec_toggle.add_theme_font_size_override("font_size", 10)
+	_sec_toggle.add_theme_font_size_override("font_size", HudStyle.FS_SMALL)
 	_sec_toggle.add_theme_color_override("font_color", HUD.C_MUTED)
 	_sec_toggle.add_theme_color_override("font_hover_color", HUD.C_GOLD)
 	_sec_toggle.tooltip_text = "Afficher / masquer les ressources secondaires (tissu, composants, munitions…)"
@@ -380,7 +380,7 @@ func _build_right_column() -> void:
 	hud.alert_panel = Button.new()
 	hud.alert_panel.focus_mode = Control.FOCUS_NONE
 	hud.alert_panel.visible = false
-	hud.alert_label = hud._label("", 12, Color(1.0, 0.85, 0.80))
+	hud.alert_label = hud._label("", HudStyle.FS_SMALL, Color(1.0, 0.85, 0.80))
 	hud.alert_panel.add_child(hud.alert_label)
 	hud.right_column.add_child(hud.alert_panel)
 
@@ -402,7 +402,7 @@ func _build_right_column() -> void:
 	lic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	lic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	lh.add_child(lic)
-	hud.lesson_title = hud._label("", 11, HUD.C_GOLD)
+	hud.lesson_title = hud._label("", HudStyle.FS_SMALL, HUD.C_GOLD)
 	hud.lesson_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud.lesson_title.clip_text = true
 	lh.add_child(hud.lesson_title)
@@ -411,7 +411,7 @@ func _build_right_column() -> void:
 	lb_close.text = "✓"
 	lb_close.tooltip_text = "Compris — masquer la leçon"
 	lb_close.custom_minimum_size = Vector2(22, 20)
-	lb_close.add_theme_font_size_override("font_size", 11)
+	lb_close.add_theme_font_size_override("font_size", HudStyle.FS_SMALL)
 	lb_close.add_theme_stylebox_override("normal", HUD.style_button(HUD.C_CARD, HUD.C_BORDER, 4, 1))
 	lb_close.add_theme_stylebox_override("hover", HUD.style_button(HUD.C_CARD_HOVER, HUD.C_GOLD, 4, 1))
 	lb_close.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -420,7 +420,7 @@ func _build_right_column() -> void:
 		_refresh_lesson())
 	lh.add_child(lb_close)
 	lv.add_child(lh)
-	hud.lesson_body = hud._label("", 10, HUD.C_TEXT)
+	hud.lesson_body = hud._label("", HudStyle.FS_SMALL, HUD.C_TEXT)
 	hud.lesson_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hud.lesson_body.custom_minimum_size = Vector2(COL_WIDTH - 20, 0)
 	lv.add_child(hud.lesson_body)
@@ -604,7 +604,7 @@ func _refresh_colony_alerts() -> void:
 		var rest := alerts.slice(MAX_ALERTS)
 		var n := rest.size()
 		var more := hud._label("+ %d autre%s alerte%s" % [n, "s" if n > 1 else "", "s" if n > 1 else ""],
-				10, HUD.C_MUTED)
+				HudStyle.FS_SMALL, HUD.C_MUTED)
 		more.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		more.mouse_filter = Control.MOUSE_FILTER_STOP
 		var lines := []
@@ -618,7 +618,7 @@ func _make_alert_button(a: Dictionary) -> Button:
 	var multi: bool = (a.targets as Array).size() > 1
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(COL_WIDTH, 28)
+	b.custom_minimum_size = Vector2(COL_WIDTH, 30)
 	var clickable: bool = not (a.targets as Array).is_empty()
 	b.tooltip_text = "%s\n%s" % [a.tip, "Clic : centrer sur la cible suivante (cycle)" if multi
 			else ("Clic : centrer la caméra" if clickable else "")]
@@ -643,13 +643,13 @@ func _make_alert_button(a: Dictionary) -> Button:
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(ic)
-	var l := hud._label(a.text, 11, SEV_TEXT[sev])
+	var l := hud._label(a.text, HudStyle.FS_SMALL, SEV_TEXT[sev])
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.clip_text = true
 	hb.add_child(l)
 	if multi:
-		var cyc := hud._label("(%d)" % (a.targets as Array).size(), 10, SEV_EDGE[sev])
+		var cyc := hud._label("(%d)" % (a.targets as Array).size(), HudStyle.FS_SMALL, SEV_EDGE[sev])
 		cyc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_child(cyc)
 	b.add_child(hb)
@@ -671,7 +671,7 @@ func _on_alert_pressed(key: String) -> void:
 
 func _make_res_row(id: String, label: String, primary: bool) -> HBoxContainer:
 	var hb := HBoxContainer.new()
-	hb.custom_minimum_size = Vector2(0, 18)
+	hb.custom_minimum_size = Vector2(0, 20)
 	hb.add_theme_constant_override("separation", 5)
 	hb.tooltip_text = label
 	var icon := TextureRect.new()
@@ -680,17 +680,17 @@ func _make_res_row(id: String, label: String, primary: bool) -> HBoxContainer:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	hb.add_child(icon)
-	var name_l := hud._label(label, 11, HUD.C_MUTED)
+	var name_l := hud._label(label, HudStyle.FS_BODY, HUD.C_MUTED)
 	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_l.clip_text = true
 	hb.add_child(name_l)
-	var trend_l := hud._label("", 9, HUD.C_MUTED)
+	var trend_l := hud._label("", HudStyle.FS_SMALL, HUD.C_MUTED)
 	trend_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	trend_l.custom_minimum_size = Vector2(14, 0)
+	trend_l.custom_minimum_size = Vector2(16, 0)
 	hb.add_child(trend_l)
-	var val_l := hud._label("0", 12, HUD.C_TEXT)
+	var val_l := hud._label("0", HudStyle.FS_BODY, HUD.C_TEXT)
 	val_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	val_l.custom_minimum_size = Vector2(40, 0)
+	val_l.custom_minimum_size = Vector2(46, 0)
 	hb.add_child(val_l)
 	if primary:
 		hud.resource_rows[id] = val_l

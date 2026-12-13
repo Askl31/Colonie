@@ -39,7 +39,8 @@ Godot_v4.7.2-stable_win64.exe --path .
 | Construire | 🔨 Architecte (bas-gauche) → clic pour poser, glisser pour les murs |
 | Défense active (pièges IED, mortier, éteigneur, console de comms) | Architecte → **Défense** ; mortier : inspecter → **Bombarder** puis clic gauche sur la zone (15–80 tuiles) |
 | Ordres (abattre, miner, récolter, démolir, chasser, apprivoiser, abattre bétail, fouiller) | Onglet ⛏ Ordres ; panneau ouvert : A Abattre, M Miner, R Récolter, D Démolir, C Chasser, T Apprivoiser, B Abattre bétail, F Fouiller, X Annuler (ces lettres priment alors sur la caméra et sur R/M) |
-| Raccourcis de l'onglet Ordres | A abattre, D démolir, C chasser, T apprivoiser, B abattre bétail, F fouiller, X annuler (Miner et Récolter : souris ; R et M restent réservés) |
+| Raccourcis de l'onglet Ordres | A abattre, **M miner**, **R récolter**, D démolir, C chasser, T apprivoiser, B abattre bétail, F fouiller, X annuler — tant que le panneau Ordres est ouvert, M et R priment sur la carte du monde et sur Mobiliser |
+| Ouvrir un onglet du bas au clavier | F2 Architecte, F3 Ordres, F4 Zones, F6 Travail, F7 Planning, F8 Recherche (H Historique, M Carte du monde) |
 | Annuler des désignations et plans (outil Annuler) | X (depuis n'importe quel onglet) |
 | Carte du monde (ouvrir / fermer) | M |
 | Sauvegarde / chargement rapide | F5 / F9 (aussi menu ouvert) |
@@ -407,6 +408,9 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_audit
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_save_roundtrip.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_minor_ai.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_minor_systems.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_order_hotkeys.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_hud_v3_alerts.tscn
+Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/test_bottom_bar.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/bench_sim.tscn
 Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/bench_big.tscn
 ```
@@ -415,6 +419,11 @@ Godot_v4.7.2-stable_win64_console.exe --headless --path . res://tests/bench_big.
   cuisine, chasse, raid naturel, sauvegarde/chargement.
 - `test_raid.tscn` : raid forcé de 4 pillards — la colonie doit survivre et soigner
   ses blessés.
+- `test_order_hotkeys.tscn` : lettres du panneau Ordres (A M R D C T B F X) actives uniquement panneau ouvert.
+- `test_hud_v3_alerts.tscn` : colonne droite (résumé, ressources secondaires), alertes triées, barre des colons,
+  libération de l'escouade, journal d'événements (dédoublonnage toast / historique, fondu) et flèches hors écran.
+- `test_bottom_bar.tscn` : barre du bas (Architecte, onglets groupés, raccourcis), Architecte à droite de
+  l'inspecteur, bandeau MODE.
 - `test_items.tscn` : piles d'objets (qualité, péremption, sérialisation).
 - `test_health.tscn` : corps détaillé (dégâts localisés, saignement, soins, mort).
 - `test_save_migration.tscn` : migrations des anciennes sauvegardes (v2 → v7)

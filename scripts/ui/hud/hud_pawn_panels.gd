@@ -51,7 +51,7 @@ func _rebuild_animals_panel() -> void:
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 5)
 	for hdr in ["Animal", "Espèce", "Santé", "Faim", "Dressage", "Statut", "Actions"]:
-		grid.add_child(hud._label(hdr, 11, HUD.C_MUTED))
+		grid.add_child(hud._label(hdr, HudStyle.FS_SMALL, HUD.C_MUTED))
 	for a: Animal in tamed_list:
 		var a_ref: Animal = a
 		var nhb := HBoxContainer.new()
@@ -65,21 +65,21 @@ func _rebuild_animals_panel() -> void:
 		var nb := hud._button(a.display_name(), func():
 			Game.select(a_ref)
 			if hud.view != null:
-				hud.view.get_viewport().get_camera_2d().position = a_ref.pos * Defs.TILE, 11)
+				hud.view.get_viewport().get_camera_2d().position = a_ref.pos * Defs.TILE, HudStyle.FS_SMALL)
 		nb.custom_minimum_size = Vector2(105, 24)
 		nhb.add_child(nb)
 		grid.add_child(nhb)
-		grid.add_child(hud._label(a.def().name + (" (petit)" if a.baby else ""), 11, HUD.C_TEXT))
-		grid.add_child(hud._label("%d%%" % roundi(a.hp / float(a.def().hp) * 100.0), 11,
+		grid.add_child(hud._label(a.def().name + (" (petit)" if a.baby else ""), HudStyle.FS_SMALL, HUD.C_TEXT))
+		grid.add_child(hud._label("%d%%" % roundi(a.hp / float(a.def().hp) * 100.0), HudStyle.FS_SMALL,
 			Color(0.45, 0.85, 0.45) if a.hp > float(a.def().hp) * 0.5 else Color(0.95, 0.45, 0.35)))
-		grid.add_child(hud._label("%d%%" % roundi(a.food), 11,
+		grid.add_child(hud._label("%d%%" % roundi(a.food), HudStyle.FS_SMALL,
 			Color(0.45, 0.72, 0.92) if a.food > 30.0 else Color(0.95, 0.52, 0.28)))
 		# dressage
 		var tr_parts: Array = []
 		for act in a.def().get("trainable", []):
 			var lv := roundi(a.train_level(act))
 			tr_parts.append("%s %d%%" % [Defs.TRAINABLE[act].name.substr(0, 5), lv])
-		grid.add_child(hud._label(", ".join(PackedStringArray(tr_parts)) if not tr_parts.is_empty() else "—", 11,
+		grid.add_child(hud._label(", ".join(PackedStringArray(tr_parts)) if not tr_parts.is_empty() else "—", HudStyle.FS_SMALL,
 			Color(0.70, 0.88, 1.0) if not tr_parts.is_empty() else HUD.C_MUTED))
 		# statut (gestation / produit / enclos)
 		var st_parts: Array = []
@@ -91,19 +91,19 @@ func _rebuild_animals_panel() -> void:
 				st_parts.append("%d %s" % [int(a.product_ready[pid]), Defs.ITEMS[pid].name])
 		if Game.world.pen_zone_at(a.tile()).has_area():
 			st_parts.append("Enclos")
-		grid.add_child(hud._label(", ".join(PackedStringArray(st_parts)) if not st_parts.is_empty() else "Libre", 11, HUD.C_TEXT))
+		grid.add_child(hud._label(", ".join(PackedStringArray(st_parts)) if not st_parts.is_empty() else "Libre", HudStyle.FS_SMALL, HUD.C_TEXT))
 		# actions
 		var ahb := HBoxContainer.new()
 		ahb.add_theme_constant_override("separation", 4)
 		var sb := hud._button("Annuler abatt." if a.slaughter_flag else "Abattre", func():
 			a_ref.slaughter_flag = not a_ref.slaughter_flag
-			_rebuild_animals_panel(), 10)
+			_rebuild_animals_panel(), HudStyle.FS_SMALL)
 		if a.slaughter_flag:
 			hud._apply_button_styles(sb, true)
 		ahb.add_child(sb)
 		var rb := hud._button("Relâcher", func():
 			a_ref.release_to_wild()
-			_rebuild_animals_panel(), 10)
+			_rebuild_animals_panel(), HudStyle.FS_SMALL)
 		ahb.add_child(rb)
 		grid.add_child(ahb)
 	hud.animals_content.add_child(grid)
@@ -142,25 +142,25 @@ func _rebuild_restrictions_panel() -> void:
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		hb.add_child(ic)
-		var nl := hud._label(p.pname, 12, HUD.C_TEXT)
+		var nl := hud._label(p.pname, HudStyle.FS_SMALL, HUD.C_TEXT)
 		nl.custom_minimum_size = Vector2(150, 0)
 		hb.add_child(nl)
 		var ztxt := "Partout" if p.allowed_zones.is_empty() else ("%d zone%s autorisée%s" % [
 			p.allowed_zones.size(), "s" if p.allowed_zones.size() > 1 else "",
 			"s" if p.allowed_zones.size() > 1 else ""])
-		var zl := hud._label(ztxt, 11, HUD.C_MUTED if p.allowed_zones.is_empty() else Color(0.55, 0.85, 1.0))
+		var zl := hud._label(ztxt, HudStyle.FS_SMALL, HUD.C_MUTED if p.allowed_zones.is_empty() else Color(0.55, 0.85, 1.0))
 		zl.custom_minimum_size = Vector2(145, 0)
 		hb.add_child(zl)
 		var set_b := hud._button("+ Zone autorisée", func():
 			Game.select(p_ref)
 			hud._set_tool({"kind": "zone_restrict", "pawn": p_ref})
-			hud._toggle_menu("restrictions"), 11)
+			hud._toggle_menu("restrictions"), HudStyle.FS_SMALL)
 		hb.add_child(set_b)
 		var clr_b := hud._button("Tout autoriser", func():
 			p_ref.allowed_zones.clear()
 			_rebuild_restrictions_panel()
 			if hud.view != null:
-				hud.view.zones_layer.queue_redraw(), 11)
+				hud.view.zones_layer.queue_redraw(), HudStyle.FS_SMALL)
 		clr_b.disabled = p.allowed_zones.is_empty()
 		hb.add_child(clr_b)
 		hud.restrictions_content.add_child(hb)
@@ -183,10 +183,10 @@ func _rebuild_assign_panel() -> void:
 	grid.columns = 2 + oids.size()
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 4)
-	grid.add_child(hud._label("Colon", 11, HUD.C_MUTED))
+	grid.add_child(hud._label("Colon", HudStyle.FS_SMALL, HUD.C_MUTED))
 	for oid in oids:
-		grid.add_child(hud._label(Game.outfits[oid].name, 11, HUD.C_GOLD))
-	grid.add_child(hud._label("État", 11, HUD.C_MUTED))
+		grid.add_child(hud._label(Game.outfits[oid].name, HudStyle.FS_SMALL, HUD.C_GOLD))
+	grid.add_child(hud._label("État", HudStyle.FS_SMALL, HUD.C_MUTED))
 	for p: Pawn in Game.pawns:
 		if p.dead:
 			continue
@@ -199,7 +199,7 @@ func _rebuild_assign_panel() -> void:
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		nhb.add_child(ic)
-		var nl := hud._label(p.pname.split(" ")[0], 12, HUD.C_TEXT)
+		var nl := hud._label(p.pname.split(" ")[0], HudStyle.FS_SMALL, HUD.C_TEXT)
 		nl.custom_minimum_size = Vector2(85, 0)
 		nhb.add_child(nl)
 		grid.add_child(nhb)
@@ -210,19 +210,19 @@ func _rebuild_assign_panel() -> void:
 				p_ref.outfit = oid_ref
 				_rebuild_assign_panel()
 				if hud.work_panel.visible:
-					hud._rebuild_work_panel(), 11)
+					hud._rebuild_work_panel(), HudStyle.FS_SMALL)
 			b.custom_minimum_size = Vector2(72, 24)
 			b.tooltip_text = Game.outfits[oid].get("desc", "")
 			if active:
 				hud._apply_button_styles(b, true)
 			grid.add_child(b)
 		var ok := p.outfit_satisfied()
-		var st_l := hud._label("Conforme" if ok else "Incomplet", 11,
+		var st_l := hud._label("Conforme" if ok else "Incomplet", HudStyle.FS_SMALL,
 			Color(0.45, 0.88, 0.48) if ok else Color(0.95, 0.62, 0.28))
 		grid.add_child(st_l)
 	hud.assign_content.add_child(grid)
 	hud.assign_content.add_child(hud._divider())
-	hud.assign_content.add_child(hud._label("ÉDITION DES TENUES (PIÈCES REQUISES)", 12, HUD.C_GOLD))
+	hud.assign_content.add_child(hud._label("ÉDITION DES TENUES (PIÈCES REQUISES)", HudStyle.FS_SMALL, HUD.C_GOLD))
 	var piece_ids := ["shirt_cloth", "pants_cloth", "cap_leather", "vest_leather"]
 	for oid in oids:
 		if oid == "anything":
@@ -231,7 +231,7 @@ func _rebuild_assign_panel() -> void:
 		var od: Dictionary = Game.outfits[oid]
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 6)
-		var ol := hud._label(od.name, 11, HUD.C_TEXT)
+		var ol := hud._label(od.name, HudStyle.FS_SMALL, HUD.C_TEXT)
 		ol.custom_minimum_size = Vector2(95, 0)
 		hb.add_child(ol)
 		for pid in piece_ids:
@@ -244,13 +244,13 @@ func _rebuild_assign_panel() -> void:
 				else:
 					req.append(pid_ref)
 				Game.outfits[oid_ref]["req"] = req
-				_rebuild_assign_panel(), 10)
+				_rebuild_assign_panel(), HudStyle.FS_SMALL)
 			if has_p:
 				hud._apply_button_styles(pb, true)
 			hb.add_child(pb)
 		var gw: String = od.get("gate_work", "")
 		if not gw.is_empty():
-			hb.add_child(hud._label("→ %s" % Defs.WORKS.get(gw, {}).get("name", gw), 10, HUD.C_MUTED))
+			hb.add_child(hud._label("→ %s" % Defs.WORKS.get(gw, {}).get("name", gw), HudStyle.FS_SMALL, HUD.C_MUTED))
 		hud.assign_content.add_child(hb)
 	if Game.world != null:
 		var eq_btn := hud._button("Équiper les tenues depuis le stock", func():
@@ -258,12 +258,12 @@ func _rebuild_assign_panel() -> void:
 			for p: Pawn in Game.pawns:
 				tot += Game.equip_outfit_from_stock(p)
 			hud.show_toast("%d vêtement(s) équipé(s) depuis le stock." % tot if tot > 0 else "Aucune pièce disponible en stock.")
-			_rebuild_assign_panel(), 11)
+			_rebuild_assign_panel(), HudStyle.FS_SMALL)
 		hud.assign_content.add_child(eq_btn)
 
 	# vague 14 : politique de drogues par colon (usage automatique)
 	hud.assign_content.add_child(hud._divider())
-	hud.assign_content.add_child(hud._label("POLITIQUE DE DROGUES", 12, HUD.C_GOLD))
+	hud.assign_content.add_child(hud._label("POLITIQUE DE DROGUES", HudStyle.FS_SMALL, HUD.C_GOLD))
 	var dhint := hud._hint("Cochez les drogues que chaque colon peut consommer de lui-même (manque, humeur). Les produits marqués « dépendance » créent un sevrage.")
 	dhint.custom_minimum_size = Vector2.ZERO
 	hud.assign_content.add_child(dhint)
@@ -273,7 +273,7 @@ func _rebuild_assign_panel() -> void:
 		var p_ref: Pawn = p
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 5)
-		var nl := hud._label(p.pname.split(" ")[0], 11, HUD.C_TEXT)
+		var nl := hud._label(p.pname.split(" ")[0], HudStyle.FS_SMALL, HUD.C_TEXT)
 		nl.custom_minimum_size = Vector2(85, 0)
 		hb.add_child(nl)
 		var flow := HFlowContainer.new()
@@ -284,7 +284,7 @@ func _rebuild_assign_panel() -> void:
 			var active: bool = p_ref.drug_policy.get(did, false)
 			var pb := hud._button(("✓ " if active else "") + Defs.DRUGS[did].name, func():
 				p_ref.drug_policy[did] = not p_ref.drug_policy.get(did, false)
-				_rebuild_assign_panel(), 10)
+				_rebuild_assign_panel(), HudStyle.FS_SMALL)
 			if active:
 				hud._apply_button_styles(pb, true)
 			pb.tooltip_text = "%s — dépendance : %s" % [Defs.DRUGS[did].name,

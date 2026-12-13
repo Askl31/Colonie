@@ -7,7 +7,9 @@ extends RefCounted
 var hud: HUD
 
 
-const PANEL_W := 600.0
+const PANEL_W := 660.0
+const LIST_MIN_H := 110.0          # hauteur mini de la liste (catégorie pauvre)
+const LIST_MAX_H := 300.0          # hauteur maxi de la liste (au-delà : défilement)
 const INSPECT_RIGHT := 332.0   # bord droit de l'inspecteur + marge : l'Architecte s'affiche à sa droite
 const C_MISSING := Color(0.95, 0.42, 0.36)
 const C_COST_OK := Color(0.84, 0.80, 0.70)
@@ -15,6 +17,7 @@ const C_COST_OK := Color(0.84, 0.80, 0.70)
 var arch_cat := 0                  # catégorie affichée (index dans Defs.BUILD_MENU)
 var _tabs_row: HFlowContainer = null
 var _footer: Label = null
+var _arch_scroll: ScrollContainer = null
 var _inspect_linked := false
 
 
@@ -44,11 +47,13 @@ func _build_architect_panel() -> void:
 	arch_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	arch_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	arch_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	arch_scroll.custom_minimum_size = Vector2(PANEL_W - 22.0, 250)
+	arch_scroll.custom_minimum_size = Vector2(PANEL_W - 22.0, LIST_MIN_H)
+	_arch_scroll = arch_scroll
 	hud.arch_list = VBoxContainer.new()
 	hud.arch_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud.arch_list.add_theme_constant_override("separation", 8)
 	arch_scroll.add_child(hud.arch_list)
+	hud.arch_list.minimum_size_changed.connect(_fit_list_height.call_deferred)
 	outer.add_child(arch_scroll)
 	_footer = hud._hint("")
 	_footer.custom_minimum_size = Vector2(PANEL_W - 22.0, 0)
@@ -69,7 +74,21 @@ func _place_architect() -> void:
 			hud.inspect_panel.visibility_changed.connect(_place_architect)
 		if hud.inspect_panel.visible:
 			left = INSPECT_RIGHT
-	hud._anchored(hud.architect_panel, 0.0, 1.0, 0.0, 1.0, left, -456, left + PANEL_W, -58)
+	# bas ancré au-dessus de la barre d'onglets ; la hauteur suit le contenu (voir _fit_list_height)
+	var h := hud.architect_panel.get_combined_minimum_size().y
+	hud._anchored(hud.architect_panel, 0.0, 1.0, 0.0, 1.0, left, -58 - h, left + PANEL_W, -58)
+
+## Hauteur de la liste = hauteur de son contenu, bornée [LIST_MIN_H, LIST_MAX_H] : plus de vide
+## pour les catégories peu fournies, défilement pour les riches.
+func _fit_list_height() -> void:
+	if _arch_scroll == null or not is_instance_valid(_arch_scroll) or hud.arch_list == null:
+		return
+	var want := clampf(hud.arch_list.get_combined_minimum_size().y, LIST_MIN_H, LIST_MAX_H)
+	if absf(_arch_scroll.custom_minimum_size.y - want) > 0.5:
+		_arch_scroll.custom_minimum_size.y = want
+		hud.architect_panel.reset_size()
+		_place_architect()
+		hud._refresh_tool_hint()   # le bandeau MODE suit le bord haut du panneau
 
 ## Entrées d'une catégorie : [{kind: "b"|"f", id, name, locked, node}], filtrées par la recherche.
 func _category_entries(cat: Dictionary, q: String) -> Array:
@@ -124,7 +143,7 @@ func _rebuild_architect_menu() -> void:
 			# recherche : résultats de toutes les catégories, groupés avec leur titre
 			var hdr := HBoxContainer.new()
 			hdr.add_theme_constant_override("separation", 8)
-			hdr.add_child(hud._label(cat.label.to_upper(), 11, HUD.C_GOLD))
+			hdr.add_child(hud._label(cat.label.to_upper(), HudStyle.FS_SMALL, HUD.C_GOLD))
 			var line := ColorRect.new()
 			line.custom_minimum_size = Vector2(0, 1)
 			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -147,14 +166,15 @@ func _rebuild_architect_menu() -> void:
 	if shown == 0:
 		hud.arch_list.add_child(hud._hint("Aucun bâtiment ne correspond à « %s »." % hud.arch_filter.strip_edges()))
 	_refresh_footer()
+	_fit_list_height.call_deferred()
 
 func _build_category_tab(ci: int, cat: Dictionary, total: int, free_n: int, q: String) -> Button:
 	var all_locked := total > 0 and free_n == 0
 	var active := q.is_empty() and ci == arch_cat
 	var b := Button.new()
 	b.text = cat.label if q.is_empty() else "%s (%d)" % [cat.label, total]
-	b.add_theme_font_size_override("font_size", 12)
-	b.set_meta("pad_x", 9)
+	b.add_theme_font_size_override("font_size", HudStyle.FS_SMALL)
+	b.set_meta("pad_x", 7)
 	b.set_meta("pad_y", 4)
 	b.add_theme_color_override("font_color", HUD.C_MUTED if (all_locked or (not q.is_empty() and total == 0)) else HUD.C_TEXT)
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
@@ -174,7 +194,8 @@ func _build_category_tab(ci: int, cat: Dictionary, total: int, free_n: int, q: S
 		_rebuild_architect_menu())
 	return b
 
-## Pied de panneau : outil sélectionné (coût, manque) ou aide.
+## Pied de panneau : coût de l'outil sélectionné (et manque éventuel). Les consignes d'usage
+## (clic, glisser, annuler) sont dans le bandeau MODE : une seule source.
 func _refresh_footer() -> void:
 	if _footer == null:
 		return
@@ -193,11 +214,14 @@ func _refresh_footer() -> void:
 			cost = fd.cost
 		var counts := Game.resource_counts()
 		var miss := _missing_text(cost, counts)
-		_footer.text = "Sélection : %s — clic pour placer, glisser pour un périmètre/zone · Clic droit / Échap : annuler%s" % [
-				nm, ("\nManque : " + miss) if not miss.is_empty() else ""]
+		var parts: Array[String] = []
+		for item_id in cost:
+			parts.append("%d %s" % [cost[item_id], Defs.ITEMS[item_id].name])
+		_footer.text = "%s — coût : %s%s" % [nm, ", ".join(parts) if not parts.is_empty() else "aucun",
+				("  ·  manque : " + miss) if not miss.is_empty() else ""]
 		_footer.add_theme_color_override("font_color", C_MISSING if not miss.is_empty() else HUD.C_GOLD)
 	else:
-		_footer.text = "Choisissez un bâtiment · Clic : placer · Glisser : périmètre pour les murs · Clic droit : annuler"
+		_footer.text = "Choisissez un bâtiment pour afficher son coût."
 		_footer.add_theme_color_override("font_color", HUD.C_MUTED)
 
 func _missing_text(cost: Dictionary, counts: Dictionary) -> String:
@@ -310,7 +334,7 @@ func _card(tex: Texture2D, swatch: Color, item_name: String, cost: Dictionary, c
 		sw.custom_minimum_size = Vector2(22, 22)
 		sw.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		v.add_child(sw)
-	var name_l := hud._label(item_name, 11, HUD.C_GOLD if is_cur else (HUD.C_MUTED if locked else HUD.C_TEXT))
+	var name_l := hud._label(item_name, HudStyle.FS_SMALL, HUD.C_GOLD if is_cur else (HUD.C_MUTED if locked else HUD.C_TEXT))
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # nom complet sur 2 lignes si besoin, jamais rogné
 	name_l.custom_minimum_size = Vector2(100, 0)
@@ -327,7 +351,7 @@ func _card(tex: Texture2D, swatch: Color, item_name: String, cost: Dictionary, c
 		li.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		li.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		cost_hb.add_child(li)
-		cost_hb.add_child(hud._label("Recherche", 10, HUD.C_MUTED))
+		cost_hb.add_child(hud._label("Recherche", HudStyle.FS_SMALL, HUD.C_MUTED))
 	else:
 		for item_id in cost:
 			var ci := TextureRect.new()
@@ -338,7 +362,7 @@ func _card(tex: Texture2D, swatch: Color, item_name: String, cost: Dictionary, c
 			ci.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			cost_hb.add_child(ci)
 			var short: bool = counts.get(item_id, 0) < int(cost[item_id])
-			cost_hb.add_child(hud._label(str(cost[item_id]), 10, C_MISSING if short else C_COST_OK))
+			cost_hb.add_child(hud._label(str(cost[item_id]), HudStyle.FS_SMALL, C_MISSING if short else C_COST_OK))
 	v.add_child(cost_hb)
 	b.add_child(v)
 	return b
@@ -357,19 +381,19 @@ func _build_sub_panel() -> void:
 	hud.ui_root.add_child(hud.sub_panel)
 
 func _build_zones_menu() -> void:
-	hud.sub_content.add_child(hud._label("ZONES", 13, HUD.C_GOLD))
+	hud.sub_content.add_child(hud._label("ZONES", HudStyle.FS_BODY, HUD.C_GOLD))
 	hud.sub_content.add_child(hud._divider())
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
 	var b1 := hud._tab_button("Zone de stock", "stock", func():
 		hud._set_tool({"kind": "zone_stock"})
-		hud._rebuild_panels(), 13)
+		hud._rebuild_panels(), HudStyle.FS_BODY)
 	b1.custom_minimum_size = Vector2(160, 38)
 	hud._apply_button_styles(b1, hud.tool.get("kind", "") == "zone_stock")
 	hb.add_child(b1)
 	var b_pen := hud._tab_button("Enclos", "pen", func():
 		hud._set_tool({"kind": "zone_pen"})
-		hud._rebuild_panels(), 13)
+		hud._rebuild_panels(), HudStyle.FS_BODY)
 	b_pen.custom_minimum_size = Vector2(130, 38)
 	hud._apply_button_styles(b_pen, hud.tool.get("kind", "") == "zone_pen")
 	hb.add_child(b_pen)
@@ -382,7 +406,7 @@ func _build_zones_menu() -> void:
 		grow_btns.append([Defs.P_COTTON, "Zone coton"])
 	var b_erase := hud._tab_button("Effacer zone", "cancel", func():
 		hud._set_tool({"kind": "zone_erase"})
-		hud._rebuild_panels(), 13)
+		hud._rebuild_panels(), HudStyle.FS_BODY)
 	b_erase.custom_minimum_size = Vector2(145, 38)
 	hud._apply_button_styles(b_erase, hud.tool.get("kind", "") == "zone_erase")
 	hb.add_child(b_erase)
@@ -391,7 +415,7 @@ func _build_zones_menu() -> void:
 		var plant_id: String = g[0]
 		var b := hud._tab_button(g[1], "grow", func():
 			hud._set_tool({"kind": "zone_grow", "plant": plant_id})
-			hud._rebuild_panels(), 13)
+			hud._rebuild_panels(), HudStyle.FS_BODY)
 		b.custom_minimum_size = Vector2(180, 38)
 		hud._apply_button_styles(b, hud.tool.get("kind", "") == "zone_grow" and hud.tool.get("plant", "") == plant_id)
 		hb.add_child(b)
@@ -408,7 +432,7 @@ func _build_zones_menu() -> void:
 	hud.sub_content.add_child(hud._hint("Glissez un rectangle sur la carte. Les colons y rangeront les objets, sèmeront ou y garderont le bétail."))
 
 func _build_orders_menu() -> void:
-	hud.sub_content.add_child(hud._label("ORDRES DE COLONIE", 13, HUD.C_GOLD))
+	hud.sub_content.add_child(hud._label("ORDRES DE COLONIE", HudStyle.FS_BODY, HUD.C_GOLD))
 	hud.sub_content.add_child(hud._divider())
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -447,10 +471,10 @@ func _build_orders_menu() -> void:
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		hb.add_child(ic)
-		var lbl := hud._label(e[2], 13, HUD.C_GOLD if active else HUD.C_TEXT)
+		var lbl := hud._label(e[2], HudStyle.FS_BODY, HUD.C_GOLD if active else HUD.C_TEXT)
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(lbl)
-		var badge := hud._label(e[1], 11, HUD.C_MUTED)
+		var badge := hud._label(e[1], HudStyle.FS_SMALL, HUD.C_MUTED)
 		hb.add_child(badge)
 		b.add_child(hb)
 		b.pressed.connect(func():
