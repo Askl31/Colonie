@@ -12,48 +12,40 @@ func _init(h: HUD) -> void:
 
 
 func _build_animals_panel() -> void:
-	hud.animals_panel = PanelContainer.new()
-	hud.animals_panel.add_theme_stylebox_override("panel", HUD.style_panel(HUD.C_BG, HUD.C_BORDER, 6, 12))
-	hud._anchored(hud.animals_panel, 0.5, 1.0, 0.5, 1.0, -450, -430, 450, -54)
-	hud.animals_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hud.animals_panel.visible = false
-	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation", 6)
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 10)
-	hdr.add_child(hud._label("ANIMAUX DE LA COLONIE", 14, HUD.C_GOLD))
+	var t := HudStyle.tab_panel(hud, "animals", "ANIMAUX DE LA COLONIE", "L")
+	hud.animals_panel = t.panel
+	hud.animals_content = t.content
 	hud.animals_search = hud._search_box("Filtrer par nom ou espèce…", hud.animals_filter, func(txt: String):
 		hud.animals_filter = txt
 		_rebuild_animals_panel())
 	hud.animals_search.custom_minimum_size = Vector2(240, 26)
-	hdr.add_child(hud.animals_search)
-	outer.add_child(hdr)
-	hud.animals_content = VBoxContainer.new()
-	hud.animals_content.add_theme_constant_override("separation", 6)
-	outer.add_child(hud.animals_content)
-	hud.animals_panel.add_child(outer)
-	hud.ui_root.add_child(hud.animals_panel)
+	t.extra.add_child(hud.animals_search)
 
 func _rebuild_animals_panel() -> void:
 	if not hud.animals_panel.visible:
 		return
-	for c in hud.animals_content.get_children():
-		c.queue_free()
+	HudStyle.clear_children(hud.animals_content)
 	var q := hud.animals_filter.strip_edges().to_lower()
+	var tamed_all := 0
 	var tamed_list: Array = []
 	for a: Animal in Game.animals:
 		if not a.dead and a.tamed:
+			tamed_all += 1
 			if q.is_empty() or a.display_name().to_lower().find(q) >= 0 or a.def().name.to_lower().find(q) >= 0:
 				tamed_list.append(a)
 	if tamed_list.is_empty():
-		var hint := hud._hint("Aucun animal correspondant — utilisez Ordres → Apprivoiser sur la faune sauvage ou achetez du bétail aux caravanes.")
-		hint.custom_minimum_size = Vector2(820, 0)
-		hud.animals_content.add_child(hint)
+		HudStyle.tab_set_mode(hud.animals_panel, "S", true)
+		HudStyle.tab_set_subtitle(hud.animals_panel, "")
+		if tamed_all == 0:
+			hud.animals_content.add_child(HudStyle.empty_state(hud, "Aucun animal apprivoisé.",
+				"Utilisez Ordres → Apprivoiser sur la faune sauvage, ou achetez du bétail aux caravanes."))
+		else:
+			hud.animals_content.add_child(HudStyle.empty_state(hud, "Aucun animal ne correspond au filtre.",
+				"Effacez le champ de recherche pour revoir les %d animaux." % tamed_all))
 		return
-	hud.animals_content.add_child(hud._hint("Bétail & compagnons (%d) — les animaux de garde protègent le camp ; créez un Enclos (Zones) pour contenir les troupeaux." % tamed_list.size()))
-	hud.animals_content.add_child(hud._divider())
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(860, 260)
+	HudStyle.tab_set_mode(hud.animals_panel, "L", false)
+	HudStyle.tab_set_subtitle(hud.animals_panel,
+		"Bétail & compagnons (%d) — les animaux de garde protègent le camp ; créez un Enclos (Zones) pour contenir les troupeaux." % tamed_list.size())
 	var grid := GridContainer.new()
 	grid.columns = 7
 	grid.add_theme_constant_override("h_separation", 10)
@@ -114,32 +106,30 @@ func _rebuild_animals_panel() -> void:
 			_rebuild_animals_panel(), 10)
 		ahb.add_child(rb)
 		grid.add_child(ahb)
-	scroll.add_child(grid)
-	hud.animals_content.add_child(scroll)
+	hud.animals_content.add_child(grid)
 
 # ---------------------------------------------------------------- Restrictions de zones (vague 6)
 
 func _build_restrictions_panel() -> void:
-	hud.restrictions_panel = PanelContainer.new()
-	hud.restrictions_panel.add_theme_stylebox_override("panel", HUD.style_panel(HUD.C_BG, HUD.C_BORDER, 6, 12))
-	hud._anchored(hud.restrictions_panel, 0.5, 1.0, 0.5, 1.0, -340, -340, 340, -54)
-	hud.restrictions_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hud.restrictions_panel.visible = false
-	hud.restrictions_content = VBoxContainer.new()
-	hud.restrictions_content.add_theme_constant_override("separation", 6)
-	hud.restrictions_panel.add_child(hud.restrictions_content)
-	hud.ui_root.add_child(hud.restrictions_panel)
+	var t := HudStyle.tab_panel(hud, "restrictions", "RESTRICTIONS DE ZONES", "M")
+	hud.restrictions_panel = t.panel
+	hud.restrictions_content = t.content
+	HudStyle.tab_set_subtitle(hud.restrictions_panel,
+		"Définissez une zone autorisée pour confiner le travail d'un colon (dormir, manger et défendre restent prioritaires).")
 
 func _rebuild_restrictions_panel() -> void:
 	if not hud.restrictions_panel.visible:
 		return
-	for c in hud.restrictions_content.get_children():
-		c.queue_free()
-	hud.restrictions_content.add_child(hud._label("RESTRICTIONS DE ZONES", 14, HUD.C_GOLD))
-	var hint := hud._hint("Définissez une zone autorisée pour confiner le travail d'un colon (dormir, manger et défendre restent prioritaires).")
-	hint.custom_minimum_size = Vector2(620, 0)
-	hud.restrictions_content.add_child(hint)
-	hud.restrictions_content.add_child(hud._divider())
+	HudStyle.clear_children(hud.restrictions_content)
+	var alive_n := 0
+	for p: Pawn in Game.pawns:
+		if not p.dead:
+			alive_n += 1
+	HudStyle.tab_set_mode(hud.restrictions_panel, "M" if alive_n > 0 else "S", alive_n == 0)
+	if alive_n == 0:
+		hud.restrictions_content.add_child(HudStyle.empty_state(hud, "Aucun colon à restreindre.",
+			"Les colons vivants apparaîtront ici : choisissez-leur une zone autorisée."))
+		return
 	for p: Pawn in Game.pawns:
 		if p.dead:
 			continue
@@ -178,26 +168,16 @@ func _rebuild_restrictions_panel() -> void:
 # ---------------------------------------------------------------- Assign / Tenues (vague 8)
 
 func _build_assign_panel() -> void:
-	hud.assign_panel = PanelContainer.new()
-	hud.assign_panel.add_theme_stylebox_override("panel", HUD.style_panel(HUD.C_BG, HUD.C_BORDER, 6, 12))
-	hud._anchored(hud.assign_panel, 0.5, 1.0, 0.5, 1.0, -420, -420, 420, -54)
-	hud.assign_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hud.assign_panel.visible = false
-	hud.assign_content = VBoxContainer.new()
-	hud.assign_content.add_theme_constant_override("separation", 6)
-	hud.assign_panel.add_child(hud.assign_content)
-	hud.ui_root.add_child(hud.assign_panel)
+	var t := HudStyle.tab_panel(hud, "assign", "TENUES & UNIFORMES (ASSIGN)", "L", 0.45)
+	hud.assign_panel = t.panel
+	hud.assign_content = t.content
+	HudStyle.tab_set_subtitle(hud.assign_panel,
+		"Assignez une tenue à chaque colon. Certains profils bloquent un métier si les pièces requises manquent.")
 
 func _rebuild_assign_panel() -> void:
 	if not hud.assign_panel.visible:
 		return
-	for c in hud.assign_content.get_children():
-		c.queue_free()
-	hud.assign_content.add_child(hud._label("TENUES & UNIFORMES (ASSIGN)", 14, HUD.C_GOLD))
-	var hint := hud._hint("Assignez une tenue à chaque colon. Certains profils bloquent un métier si les pièces requises manquent.")
-	hint.custom_minimum_size = Vector2(780, 0)
-	hud.assign_content.add_child(hint)
-	hud.assign_content.add_child(hud._divider())
+	HudStyle.clear_children(hud.assign_content)
 	var oids := Game.outfits.keys()
 	var grid := GridContainer.new()
 	grid.columns = 2 + oids.size()
@@ -285,7 +265,7 @@ func _rebuild_assign_panel() -> void:
 	hud.assign_content.add_child(hud._divider())
 	hud.assign_content.add_child(hud._label("POLITIQUE DE DROGUES", 12, HUD.C_GOLD))
 	var dhint := hud._hint("Cochez les drogues que chaque colon peut consommer de lui-même (manque, humeur). Les produits marqués « dépendance » créent un sevrage.")
-	dhint.custom_minimum_size = Vector2(780, 0)
+	dhint.custom_minimum_size = Vector2.ZERO
 	hud.assign_content.add_child(dhint)
 	for p: Pawn in Game.pawns:
 		if p.dead:

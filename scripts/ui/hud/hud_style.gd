@@ -11,6 +11,13 @@ const C_BAD := Color(0.90, 0.34, 0.28)
 const C_INFO := Color(0.55, 0.72, 0.98)
 const C_PAUSE := Color(0.98, 0.78, 0.30)
 
+## Échelle typographique du HUD (px). Plus rien en dessous de FS_SMALL.
+const FS_SMALL := 12     # infos secondaires, badges, légendes
+const FS_BODY := 13      # texte courant, boutons, lignes de liste
+const FS_LABEL := 14     # libellés importants, valeurs clés
+const FS_TITLE := 15     # titres de panneau / section
+const FS_HEADER := 17    # en-têtes (nom du colon sélectionné)
+
 var hud: HUD
 
 ## Panneau « pastille » (bannières légères : pause, mode d'outil) : bord coloré, halo discret.
@@ -108,3 +115,166 @@ func _search_box(placeholder: String, initial: String, on_changed: Callable) -> 
 	le.add_theme_stylebox_override("focus", HUD.style_button(Color(0.08, 0.09, 0.11), HUD.C_GOLD, 8, 4))
 	le.text_changed.connect(on_changed)
 	return le
+
+# ================================================================ panneaux d'onglets (bas)
+## Fabrique commune des panneaux centraux : même ancrage bas, zone horizontale entre
+## l'inspecteur (gauche) et la colonne de ressources (droite), 3 largeurs standard,
+## hauteur plafonnée à TAB_MAX_H_RATIO de la fenêtre, contenu défilant, en-tête uniforme.
+
+const TAB_LEFT := 352.0            # bord droit de l'inspecteur + marge
+const TAB_RIGHT_RESERVE := 206.0   # colonne droite (ressources, alertes)
+const TAB_BOTTOM := 54.0           # au-dessus de la barre d'onglets
+const TAB_MAX_H_RATIO := 0.55
+const TAB_PAD := 12
+const TAB_WIDTHS := {"S": 600.0, "M": 800.0, "L": 1040.0}
+
+## Crée un panneau d'onglet. Retourne {panel, content, extra, subtitle}.
+## `content` est un VBoxContainer à vider/remplir par les `_rebuild_*` ; `extra` est une
+## zone d'en-tête (boutons) à gauche du bouton ✕ ; `min_ratio` = hauteur minimale du
+## panneau (part de la fenêtre) pour que le bord haut reste stable entre onglets.
+static func tab_panel(hud: HUD, menu: String, title: String, width_class := "M",
+		min_ratio := 0.0, on_close := Callable()) -> Dictionary:
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", HUD.style_panel(HUD.C_BG, HUD.C_BORDER, 6, TAB_PAD))
+	panel.anchor_left = 0.0
+	panel.anchor_right = 0.0
+	panel.anchor_top = 1.0
+	panel.anchor_bottom = 1.0
+	panel.offset_top = -TAB_BOTTOM
+	panel.offset_bottom = -TAB_BOTTOM
+	panel.offset_left = TAB_LEFT
+	panel.offset_right = TAB_LEFT + float(TAB_WIDTHS[width_class])
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	panel.visible = false
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 6)
+	panel.add_child(outer)
+	var head := VBoxContainer.new()
+	head.add_theme_constant_override("separation", 4)
+	outer.add_child(head)
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 10)
+	var tl := hud._label(title, 14, HUD.C_GOLD)
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tl.clip_text = true
+	hdr.add_child(tl)
+	var extra := HBoxContainer.new()
+	extra.add_theme_constant_override("separation", 8)
+	hdr.add_child(extra)
+	var close_cb: Callable = on_close if on_close.is_valid() else func():
+		if hud.active_menu == menu:
+			hud._toggle_menu(menu)
+	var close_b := hud._button("✕", close_cb, 12)
+	close_b.set_meta("pad_x", 8)
+	close_b.set_meta("pad_y", 2)
+	hud._apply_button_styles(close_b, false)
+	close_b.tooltip_text = "Fermer"
+	hdr.add_child(close_b)
+	head.add_child(hdr)
+	var sub := hud._label("", 12, HUD.C_MUTED)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.visible = false
+	head.add_child(sub)
+	head.add_child(hud._divider())
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	outer.add_child(scroll)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 6)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+	panel.set_meta("scroll", scroll)
+	panel.set_meta("content", content)
+	panel.set_meta("head", head)
+	panel.set_meta("subtitle", sub)
+	panel.set_meta("title", tl)
+	panel.set_meta("width_class", width_class)
+	panel.set_meta("min_ratio", min_ratio)
+	panel.set_meta("empty", false)
+	hud.ui_root.add_child(panel)
+	var refit := func():
+		if is_instance_valid(panel):
+			tab_fit.call_deferred(panel)
+	content.minimum_size_changed.connect(refit)
+	head.minimum_size_changed.connect(refit)
+	panel.visibility_changed.connect(func():
+		if panel.visible:
+			tab_layout(panel))
+	var vp := hud.get_viewport()
+	if vp != null:
+		vp.size_changed.connect(func():
+			if is_instance_valid(panel):
+				tab_layout(panel))
+	tab_layout(panel)
+	return {"panel": panel, "content": content, "extra": extra, "subtitle": sub}
+
+## Positionne horizontalement (largeur standard centrée dans la zone libre) et ajuste la hauteur.
+static func tab_layout(panel: PanelContainer) -> void:
+	var vp := panel.get_viewport()
+	if vp == null:
+		return
+	var vs := vp.get_visible_rect().size
+	var avail := maxf(320.0, vs.x - TAB_LEFT - TAB_RIGHT_RESERVE)
+	var w := minf(float(TAB_WIDTHS[panel.get_meta("width_class", "M")]), avail)
+	var x := TAB_LEFT + (avail - w) * 0.5
+	panel.offset_left = x
+	panel.offset_right = x + w
+	tab_fit(panel)
+
+## Hauteur du contenu : celle du contenu, bornée par [part min. de fenêtre, 55 % de la fenêtre].
+static func tab_fit(panel: PanelContainer) -> void:
+	if not is_instance_valid(panel):
+		return
+	var vp := panel.get_viewport()
+	if vp == null:
+		return
+	var vs := vp.get_visible_rect().size
+	var scroll: ScrollContainer = panel.get_meta("scroll")
+	var content: Control = panel.get_meta("content")
+	var head: Control = panel.get_meta("head")
+	var chrome := head.get_combined_minimum_size().y + 6.0 + TAB_PAD * 2.0 + 4.0
+	var avail_h := maxf(80.0, vs.y * TAB_MAX_H_RATIO - chrome)
+	var cmin := content.get_combined_minimum_size()
+	var want := cmin.y
+	if cmin.x > panel.offset_right - panel.offset_left - TAB_PAD * 2.0:
+		want += 14.0   # barre de défilement horizontale
+	var floor_h := 0.0
+	if not bool(panel.get_meta("empty", false)):
+		floor_h = float(panel.get_meta("min_ratio", 0.0)) * vs.y - chrome
+	var h := clampf(maxf(want, floor_h), 36.0, avail_h)
+	if absf(scroll.custom_minimum_size.y - h) > 0.5:
+		scroll.custom_minimum_size.y = h
+
+static func tab_set_title(panel: PanelContainer, text: String) -> void:
+	(panel.get_meta("title") as Label).text = text
+
+static func tab_set_subtitle(panel: PanelContainer, text: String) -> void:
+	var sub: Label = panel.get_meta("subtitle")
+	sub.text = text
+	sub.visible = not text.is_empty()
+
+## Change la largeur standard ("S"/"M"/"L") et l'état « vide » (panneau compact, sans hauteur mini).
+static func tab_set_mode(panel: PanelContainer, width_class: String, empty := false) -> void:
+	panel.set_meta("width_class", width_class)
+	panel.set_meta("empty", empty)
+	tab_layout(panel)
+
+## Vide un conteneur immédiatement (les enfants ne comptent plus dans la taille minimale).
+static func clear_children(node: Node) -> void:
+	for c in node.get_children():
+		node.remove_child(c)
+		c.queue_free()
+
+## Bloc « état vide » : message clair + indication d'action.
+static func empty_state(hud: HUD, message: String, action: String) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	var m := hud._label(message, 13, HUD.C_TEXT)
+	m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(m)
+	var a := hud._label(action, 12, HUD.C_MUTED)
+	a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(a)
+	return v

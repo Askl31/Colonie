@@ -35,7 +35,7 @@ func _refresh_inspect() -> void:
 	if sel == null or Game.world == null:
 		hud.inspect_panel.visible = false
 		return
-	hud.inspect_panel.visible = not hud.architect_panel.visible
+	hud.inspect_panel.visible = true   # coexiste avec l'Architecte (placé à sa droite)
 	if sel is Pawn:
 		_inspect_pawn(sel)
 	elif sel is Animal:

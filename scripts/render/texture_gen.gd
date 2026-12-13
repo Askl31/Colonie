@@ -2193,6 +2193,35 @@ static func ui_icon(icon_name: String) -> Texture2D:
 				_aa_rrect(im, kx, 10, 2.5, 2.5, 0.5, Color("#20242a"))
 				_aa_rrect(im, kx, 14, 2.5, 2.5, 0.5, Color("#20242a"))
 			_aa_rrect(im, 9, 18, 10, 2, 0.5, Color("#20242a"))
+		"lock":
+			# Cadenas : anse + corps
+			_aa_arc(im, Vector2(14, 12), 5.0, PI, TAU, 10, steel, 2.4)
+			_aa_capsule(im, Vector2(9, 12), Vector2(9, 15), 1.2, steel)
+			_aa_capsule(im, Vector2(19, 12), Vector2(19, 15), 1.2, steel)
+			_aa_rrect(im, 6, 14, 16, 11, 2.5, gold)
+			_aa_circle(im, 14, 19, 1.8, Color("#3a2e14"))
+		"globe":
+			# Globe terrestre : sphère, continents, méridien et équateur
+			_aa_circle(im, 14, 14, 11.0, Color("#2f5f8f"))
+			_aa_circle(im, 14, 14, 9.6, Color("#4c82b8"))
+			_aa_ellipse(im, 11, 12, 3.6, 4.4, Color("#85ab64"))
+			_aa_ellipse(im, 18, 17, 3.0, 3.6, Color("#85ab64"))
+			_aa_capsule(im, Vector2(4.5, 14), Vector2(23.5, 14), 0.6, Color(0.92, 0.95, 1.0, 0.55))
+			_aa_capsule(im, Vector2(14, 4.5), Vector2(14, 23.5), 0.6, Color(0.92, 0.95, 1.0, 0.55))
+		"flag":
+			# Bannière de faction : hampe + fanion rouge
+			_aa_capsule(im, Vector2(7, 5), Vector2(7, 24), 1.3, steel)
+			_aa_rrect(im, 8, 6, 14, 10, 1.2, red)
+			_aa_rrect(im, 8, 6, 14, 3, 1.0, Color("#f08a7c"))
+			_aa_circle(im, 7, 4.5, 1.8, gold)
+		"scroll":
+			# Parchemin de quête : rouleau + lignes + sceau
+			_aa_rrect(im, 7, 5, 15, 19, 2.0, Color("#e8dcb8"))
+			_aa_rrect(im, 5, 4, 19, 3.5, 1.7, Color("#b5834b"))
+			_aa_rrect(im, 5, 21, 19, 3.5, 1.7, Color("#b5834b"))
+			_aa_capsule(im, Vector2(10, 11), Vector2(19, 11), 0.8, Color("#8a7a58"))
+			_aa_capsule(im, Vector2(10, 14), Vector2(19, 14), 0.8, Color("#8a7a58"))
+			_aa_circle(im, 17, 18, 2.2, red)
 		"map":
 			_aa_rrect(im, 5, 6, 18, 16, 2.5, Color("#85ab64"))
 			_aa_capsule(im, Vector2(6, 16), Vector2(16, 10), 1.6, Color("#4c82b8"))

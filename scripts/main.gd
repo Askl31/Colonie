@@ -454,6 +454,13 @@ const ORDER_KEYS := {
 	KEY_C: "hunt", KEY_T: "tame", KEY_B: "slaughter", KEY_F: "loot", KEY_X: "cancel",
 }
 
+## Raccourcis des onglets du bas (touches libres : F2-F4, F6-F8) ; H et M existent déjà plus bas.
+## Affichés dans les badges/infobulles via HUD.TAB_KEYS.
+const TAB_HOTKEYS := {
+	KEY_F2: "architect", KEY_F3: "orders", KEY_F4: "zones",
+	KEY_F6: "work", KEY_F7: "schedule", KEY_F8: "research",
+}
+
 ## Vrai si le panneau Ordres est ouvert et qu'aucune saisie de texte n'a le focus.
 func _orders_hotkeys_active() -> bool:
 	return hud != null and hud.active_menu == "orders" \
@@ -525,6 +532,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				and not kev.ctrl_pressed and not kev.alt_pressed and not kev.meta_pressed:
 			hud._set_tool({"kind": ORDER_KEYS[kev.keycode]})
 			hud._rebuild_panels()
+			get_viewport().set_input_as_handled()
+			return
+		if TAB_HOTKEYS.has(kev.keycode) and not kev.ctrl_pressed and not kev.alt_pressed \
+				and not kev.meta_pressed:
+			hud._toggle_menu(TAB_HOTKEYS[kev.keycode])
 			get_viewport().set_input_as_handled()
 			return
 		match kev.keycode:

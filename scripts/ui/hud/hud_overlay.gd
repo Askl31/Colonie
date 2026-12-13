@@ -57,16 +57,10 @@ func _refresh_tool_hint() -> void:
 			or (hud.history_panel != null and hud.history_panel.visible) \
 			or (hud.stats_panel != null and hud.stats_panel.visible) \
 			or (hud.trade_panel != null and hud.trade_panel.visible)
-	if hud.tool.is_empty() or panel_blocks_center:
+	if hud.tool.is_empty():
 		hud.hint_panel.visible = false
 		return
-	if hud.architect_panel != null and hud.architect_panel.visible:
-		hud._anchored(hud.hint_panel, 0.0, 1.0, 0.0, 1.0, 636, -118, 636, -90)
-		hud.hint_panel.grow_horizontal = Control.GROW_DIRECTION_END
-	else:
-		hud._anchored(hud.hint_panel, 0.5, 1.0, 0.5, 1.0, 0, -118, 0, -90)
-		hud.hint_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	hud.hint_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_place_tool_hint(panel_blocks_center)
 	hud.hint_panel.visible = true
 	match hud.tool.get("kind", ""):
 		"build":
@@ -112,8 +106,35 @@ func _refresh_tool_hint() -> void:
 		# bandeau de mode : préfixe explicite + sortie par Clic droit ET Échap
 		var t: String = hud.tool_hint.text.replace("Clic droit : annuler", "Clic droit / Échap : annuler") \
 				.replace("Clic droit : quitter", "Clic droit / Échap : quitter")
+		if panel_blocks_center:
+			# version compacte : seul le nom du mode + la sortie
+			t = t.split(" — ")[0] + "  ·  Échap : quitter"
 		hud.tool_hint.text = "MODE  ▸  " + t
 		hud.hint_panel.reset_size()
+
+## Position calculée du bandeau MODE : au-dessus de la barre du bas, décalé selon le panneau
+## ouvert (à droite de l'Architecte, au-dessus des panneaux Ordres/Zones) ; en version
+## compacte en haut de l'écran quand un grand panneau central masque le bas.
+func _place_tool_hint(panel_blocks_center: bool) -> void:
+	var hp: PanelContainer = hud.hint_panel
+	var bar_top: float = hud.bottom_bar.offset_top if hud.bottom_bar != null else -52.0
+	var bottom := bar_top - 38.0   # 38 px au-dessus de la barre d'onglets
+	var h := 28.0
+	hp.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	if panel_blocks_center:
+		var top := 156.0 if Game.pawns.size() >= 8 else 84.0
+		hud._anchored(hp, 0.5, 0.0, 0.5, 0.0, 0, top, 0, top + h)
+		hp.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		hp.grow_vertical = Control.GROW_DIRECTION_END
+	elif hud.architect_panel != null and hud.architect_panel.visible:
+		var left: float = hud.architect_panel.offset_right + 12.0
+		hud._anchored(hp, 0.0, 1.0, 0.0, 1.0, left, bottom - h, left, bottom)
+		hp.grow_horizontal = Control.GROW_DIRECTION_END
+	else:
+		if hud.sub_panel != null and hud.sub_panel.visible:
+			bottom = hud.sub_panel.offset_top - 8.0   # au-dessus du panneau Ordres / Zones
+		hud._anchored(hp, 0.5, 1.0, 0.5, 1.0, 0, bottom - h, 0, bottom)
+		hp.grow_horizontal = Control.GROW_DIRECTION_BOTH
 
 func _build_hover_readout() -> void:
 	hud.hover_panel = PanelContainer.new()
@@ -228,14 +249,15 @@ func _build_time_panel() -> void:
 		hud.speed_buttons.append(b)
 		hb.add_child(b)
 
-	# libellé de vitesse courant (lisible d'un coup d'œil)
+	# libellé de vitesse : conservé (texte tenu à jour) mais masqué — les boutons de vitesse
+	# surlignés et la bannière PAUSE / ×N disent déjà la même chose (redondance retirée)
 	_speed_label = hud._label("PAUSE", 11, HudStyle.C_PAUSE)
 	_speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_speed_label.custom_minimum_size = Vector2(42, 0)
 	_speed_label.tooltip_text = "Vitesse de jeu : Espace = pause · 1 / 2 / 3 = ×1 / ×2 / ×3"
 	_speed_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_speed_label.visible = false
 	hb.add_child(_speed_label)
-
 	hb.add_child(VSeparator.new())
 
 	var b_help := Button.new()

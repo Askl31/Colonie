@@ -60,24 +60,17 @@ class StatsGraph extends Control:
 # ================================================================ fabrique de style
 
 func _build_history_panel() -> void:
-	hud.history_panel = PanelContainer.new()
-	hud.history_panel.add_theme_stylebox_override("panel", HUD.style_panel(HUD.C_BG, HUD.C_BORDER, 6, 12))
-	hud._anchored(hud.history_panel, 0.5, 1.0, 0.5, 1.0, -420, -420, 420, -54)
-	hud.history_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hud.history_panel.visible = false
-	hud.history_content = VBoxContainer.new()
-	hud.history_content.add_theme_constant_override("separation", 6)
-	hud.history_panel.add_child(hud.history_content)
-	hud.ui_root.add_child(hud.history_panel)
+	var t := HudStyle.tab_panel(hud, "history", "HISTORIQUE DE LA COLONIE (H)", "M", 0.40)
+	hud.history_panel = t.panel
+	hud.history_content = t.content
 
 func _rebuild_history_panel() -> void:
 	if not hud.history_panel.visible:
 		return
-	for c in hud.history_content.get_children():
-		c.queue_free()
-	hud.history_content.add_child(hud._label("HISTORIQUE DE LA COLONIE (H)", 14, HUD.C_GOLD))
-	var fbar := HBoxContainer.new()
-	fbar.add_theme_constant_override("separation", 5)
+	HudStyle.clear_children(hud.history_content)
+	var fbar := HFlowContainer.new()
+	fbar.add_theme_constant_override("h_separation", 5)
+	fbar.add_theme_constant_override("v_separation", 4)
 	for fe in [["all", "Tout"], ["raid", "Raids"], ["death", "Morts"], ["quest", "Quêtes"],
 			["research", "Recherche"], ["animal", "Animaux"], ["trade", "Commerce"], ["info", "Colonie"]]:
 		var fid: String = fe[0]
@@ -88,11 +81,9 @@ func _rebuild_history_panel() -> void:
 			hud._apply_button_styles(fb, true)
 		fbar.add_child(fb)
 	hud.history_content.add_child(fbar)
-	hud.history_content.add_child(hud._divider())
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(780, 270)
 	var lv := VBoxContainer.new()
 	lv.add_theme_constant_override("separation", 4)
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var shown := 0
 	for i in range(Game.history.size() - 1, -1, -1):
 		var e: Dictionary = Game.history[i]
@@ -115,79 +106,72 @@ func _rebuild_history_panel() -> void:
 				tcol = Color(0.90, 0.78, 0.45)
 		var rl := hud._label("Jour %d · %s" % [d_num, e.get("text", "")], 12, tcol)
 		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		rl.custom_minimum_size = Vector2(750, 0)
 		lv.add_child(rl)
 		shown += 1
 	if shown == 0:
-		lv.add_child(hud._hint("Aucun événement enregistré dans cette catégorie."))
-	scroll.add_child(lv)
-	hud.history_content.add_child(scroll)
+		lv.add_child(HudStyle.empty_state(hud, "Aucun événement dans cette catégorie.",
+			"Choisissez « Tout » pour voir l'ensemble du journal."))
+	hud.history_content.add_child(lv)
 
 # ---------------------------------------------------------------- Stats (vague 8)
 
 func _build_stats_panel() -> void:
-	hud.stats_panel = PanelContainer.new()
-	hud.stats_panel.add_theme_stylebox_override("panel", HUD.style_panel(HUD.C_BG, HUD.C_BORDER, 6, 12))
-	hud._anchored(hud.stats_panel, 0.5, 1.0, 0.5, 1.0, -420, -410, 420, -54)
-	hud.stats_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hud.stats_panel.visible = false
-	hud.stats_content = VBoxContainer.new()
-	hud.stats_content.add_theme_constant_override("separation", 6)
-	hud.stats_panel.add_child(hud.stats_content)
-	hud.ui_root.add_child(hud.stats_panel)
+	var t := HudStyle.tab_panel(hud, "stats", "STATISTIQUES DANS LE TEMPS", "M")
+	hud.stats_panel = t.panel
+	hud.stats_content = t.content
 
 func _rebuild_stats_panel() -> void:
 	if not hud.stats_panel.visible:
 		return
-	for c in hud.stats_content.get_children():
-		c.queue_free()
-	hud.stats_content.add_child(hud._label("STATISTIQUES DANS LE TEMPS", 14, HUD.C_GOLD))
+	HudStyle.clear_children(hud.stats_content)
+	HudStyle.tab_set_subtitle(hud.stats_panel,
+		"Échantillons relevés toutes les 6 heures (%d points enregistrés)." % Game.stats_history.size())
 	var rc := Game.resource_counts()
 	var gw := 0.0
 	if Game.factions != null:
 		for fid in ["tribe", "merchants", "empire"]:
 			gw += float(Game.factions.goodwill.get(fid, 0.0))
 		gw /= 3.0
-	var legend := HBoxContainer.new()
-	legend.add_theme_constant_override("separation", 16)
+	var legend := HFlowContainer.new()
+	legend.add_theme_constant_override("h_separation", 16)
 	legend.add_child(hud._label("● Nourriture : %d" % int(rc.get("food", 0)), 12, Color(0.42, 0.86, 0.46)))
 	legend.add_child(hud._label("● Population : %d" % Game.pawns.size(), 12, Color(0.45, 0.78, 0.98)))
 	legend.add_child(hud._label("● Argent : %d" % Game.silver_count(), 12, Color(0.95, 0.80, 0.34)))
 	legend.add_child(hud._label("● Réputation : %+d" % roundi(gw), 12, Color(0.94, 0.52, 0.48)))
 	hud.stats_content.add_child(legend)
-	hud.stats_content.add_child(hud._divider())
 	var graph := StatsGraph.new()
-	graph.custom_minimum_size = Vector2(780, 230)
+	graph.custom_minimum_size = Vector2(0, 230)
+	graph.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud.stats_content.add_child(graph)
 	graph.queue_redraw()
-	hud.stats_content.add_child(hud._hint("Échantillons relevés toutes les 6 heures (%d points enregistrés)." % Game.stats_history.size()))
 
 # ---------------------------------------------------------------- Recherche
 
 func _build_research_panel() -> void:
-	hud.research_panel = PanelContainer.new()
-	hud.research_panel.add_theme_stylebox_override("panel", HUD.style_panel(HUD.C_BG, HUD.C_BORDER, 6, 12))
-	hud._anchored(hud.research_panel, 0.5, 1.0, 0.5, 1.0, -420, -430, 420, -54)
-	hud.research_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hud.research_panel.visible = false
-	hud.research_content = VBoxContainer.new()
-	hud.research_content.add_theme_constant_override("separation", 5)
-	hud.research_panel.add_child(hud.research_content)
-	hud.ui_root.add_child(hud.research_panel)
+	var t := HudStyle.tab_panel(hud, "research", "RECHERCHE", "L", 0.30)
+	hud.research_panel = t.panel
+	hud.research_content = t.content
+	hud.research_panel.set_meta("branch", "")
+
+func _research_branches() -> Dictionary:
+	var branches := {}
+	for nid in Defs.RESEARCH_TREE:
+		var br: String = Defs.RESEARCH_TREE[nid].branch
+		if not branches.has(br):
+			branches[br] = []
+		branches[br].append(nid)
+	return branches
 
 func _rebuild_research_panel() -> void:
 	if not hud.research_panel.visible or Game.research == null:
 		return
-	for c in hud.research_content.get_children():
-		c.queue_free()
-	hud.research_content.add_child(hud._label("RECHERCHE", 14, HUD.C_GOLD))
+	HudStyle.clear_children(hud.research_content)
 	# projet en cours
 	if Game.research.current.is_empty():
-		var hint := hud._hint("Sélectionnez un projet : un colon au métier Recherche y travaillera sur un Banc de recherche.")
-		hint.custom_minimum_size = Vector2(800, 0)
-		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hud.research_content.add_child(hint)
+		HudStyle.tab_set_subtitle(hud.research_panel,
+			"Sélectionnez un projet : un colon au métier Recherche y travaillera sur un Banc de recherche.")
 	else:
+		HudStyle.tab_set_subtitle(hud.research_panel, "")
 		var node: Dictionary = Defs.RESEARCH_TREE[Game.research.current]
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 8)
@@ -197,49 +181,95 @@ func _rebuild_research_panel() -> void:
 		var pct := hud._label("%d %%" % roundi(frac * 100.0), 12, HUD.C_GOLD)
 		pct.custom_minimum_size = Vector2(48, 0)
 		hb.add_child(pct)
+		hb.add_child(hud._label("%d / %d points" % [roundi(Game.research.progress), int(node.cost)], 12, HUD.C_MUTED))
 		hud.research_content.add_child(hb)
-	hud.research_content.add_child(hud._divider())
+	var branches := _research_branches()
+	var sel: String = hud.research_panel.get_meta("branch", "")
+	if sel != "" and not branches.has(sel):
+		sel = ""
+	# sélecteur de branche (évite de tout faire défiler)
+	var fbar := HFlowContainer.new()
+	fbar.add_theme_constant_override("h_separation", 5)
+	fbar.add_theme_constant_override("v_separation", 4)
+	var tot_done := 0
+	var tot_all := 0
+	for br in branches:
+		for nid in branches[br]:
+			tot_all += 1
+			if Game.research.is_done(nid):
+				tot_done += 1
+	var all_b := hud._button("Toutes %d/%d" % [tot_done, tot_all], func():
+		hud.research_panel.set_meta("branch", "")
+		_rebuild_research_panel(), 11)
+	if sel == "":
+		hud._apply_button_styles(all_b, true)
+	fbar.add_child(all_b)
+	for br in branches:
+		var done_n := 0
+		for nid in branches[br]:
+			if Game.research.is_done(nid):
+				done_n += 1
+		var br_ref: String = br
+		var bb := hud._button("%s %d/%d" % [br, done_n, branches[br].size()], func():
+			hud.research_panel.set_meta("branch", br_ref)
+			_rebuild_research_panel(), 11)
+		if sel == br:
+			hud._apply_button_styles(bb, true)
+		fbar.add_child(bb)
+	hud.research_content.add_child(fbar)
 	# arbre par branches
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(820, 300)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 4 if sel == "" else 3
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 6)
-	var branches := {}
-	for nid in Defs.RESEARCH_TREE:
-		var br: String = Defs.RESEARCH_TREE[nid].branch
-		if not branches.has(br):
-			branches[br] = []
-		branches[br].append(nid)
 	for br in branches:
+		if sel != "" and br != sel:
+			continue
 		var col := VBoxContainer.new()
 		col.add_theme_constant_override("separation", 5)
 		col.add_child(hud._label(br.to_upper(), 11, HUD.C_GOLD))
 		for nid in branches[br]:
 			col.add_child(_research_node_button(nid))
-		grid.add_child(col)
-	scroll.add_child(grid)
-	hud.research_content.add_child(scroll)
+		if sel != "":
+			# branche unique : nœuds répartis sur 3 colonnes
+			for ch in col.get_children():
+				if ch is Button:
+					col.remove_child(ch)
+					grid.add_child(ch)
+			col.queue_free()
+		else:
+			grid.add_child(col)
+	hud.research_content.add_child(grid)
 
 func _research_node_button(nid: String) -> Button:
 	var node: Dictionary = Defs.RESEARCH_TREE[nid]
 	var done_n: bool = Game.research.is_done(nid)
 	var avail: bool = Game.research.can_research(nid)
 	var cur: bool = Game.research.current == nid
+	var req_names: Array[String] = []
+	for req in node.get("requires", []):
+		req_names.append(str(Defs.RESEARCH_TREE.get(req, {}).get("name", req)))
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	var txt := "✔ " if done_n else ("▶ " if cur else "• ")
-	txt += node.name
-	b.text = txt
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = false
+	b.custom_minimum_size = Vector2(190, 0)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var marker := "✔ " if done_n else ("▶ " if cur else ("• " if avail else "○ "))
+	var line2 := "Terminé" if done_n else ("%d points" % int(node.cost))
+	if not done_n and not avail and not req_names.is_empty():
+		line2 += " · requiert " + ", ".join(PackedStringArray(req_names))
+	b.text = marker + node.name + "\n" + line2
 	b.tooltip_text = "%s\nCoût : %d points%s\n%s" % [node.name, node.cost,
-		("\nRequiert : %s" % ", ".join(PackedStringArray(node.get("requires", [])))) if node.has("requires") else "",
+		("\nRequiert : %s" % ", ".join(PackedStringArray(req_names))) if not req_names.is_empty() else "",
 		node.get("desc", "")]
 	b.add_theme_font_size_override("font_size", 12)
-	var col := HUD.C_MUTED if done_n else (Color(0.62, 0.84, 1.0) if avail else Color(0.40, 0.38, 0.35))
+	var col := Color(0.62, 0.80, 0.62) if done_n else (Color(0.62, 0.84, 1.0) if avail else Color(0.66, 0.62, 0.56))
 	b.add_theme_color_override("font_color", HUD.C_GOLD if cur else col)
 	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	b.add_theme_stylebox_override("normal", HUD.style_button(Color(0.075, 0.085, 0.10, 0.95), HUD.C_BORDER, 6, 3))
+	b.add_theme_color_override("font_disabled_color", col)
+	b.add_theme_stylebox_override("normal", HUD.style_button(Color(0.075, 0.085, 0.10, 0.95),
+			HUD.C_GOLD if cur else HUD.C_BORDER, 6, 3))
 	b.add_theme_stylebox_override("hover", HUD.style_button(HUD.C_CARD_HOVER, HUD.C_GOLD if avail else HUD.C_BORDER, 6, 3))
 	b.add_theme_stylebox_override("pressed", HUD.style_button(HUD.C_CARD_ACT, HUD.C_GOLD, 6, 3))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
@@ -253,24 +283,15 @@ func _research_node_button(nid: String) -> Button:
 # ---------------------------------------------------------------- Factions
 
 func _build_faction_panel() -> void:
-	hud.faction_panel = PanelContainer.new()
-	hud.faction_panel.add_theme_stylebox_override("panel", HUD.style_panel(HUD.C_BG, HUD.C_BORDER, 6, 12))
-	hud._anchored(hud.faction_panel, 0.5, 1.0, 0.5, 1.0, -330, -340, 330, -54)
-	hud.faction_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hud.faction_panel.visible = false
-	hud.faction_content = VBoxContainer.new()
-	hud.faction_content.add_theme_constant_override("separation", 6)
-	hud.faction_panel.add_child(hud.faction_content)
-	hud.ui_root.add_child(hud.faction_panel)
+	var t := HudStyle.tab_panel(hud, "factions", "FACTIONS & DIPLOMATIE", "S")
+	hud.faction_panel = t.panel
+	hud.faction_content = t.content
 
 func _rebuild_faction_panel() -> void:
 	if not hud.faction_panel.visible or Game.factions == null:
 		return
-	for c in hud.faction_content.get_children():
-		c.queue_free()
-	hud.faction_content.add_child(hud._label("FACTIONS & DIPLOMATIE", 14, HUD.C_GOLD))
-	hud.faction_content.add_child(hud._label("Trésorerie : %d argent" % Game.silver_count(), 12, HUD.C_GOLD))
-	hud.faction_content.add_child(hud._divider())
+	HudStyle.clear_children(hud.faction_content)
+	HudStyle.tab_set_subtitle(hud.faction_panel, "Trésorerie : %d argent" % Game.silver_count())
 	for fid in Defs.FACTIONS:
 		var d: Dictionary = Defs.FACTIONS[fid]
 		var gw: float = Game.factions.get_goodwill(fid)
@@ -284,6 +305,7 @@ func _rebuild_faction_panel() -> void:
 		var dot := ColorRect.new()
 		dot.color = d.c
 		dot.custom_minimum_size = Vector2(12, 12)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(dot)
 		hb.add_child(hud._label(d.name, 13, HUD.C_TEXT))
 		var tag := "HOSTILE" if hostile else ("Alliée" if gw > 60 else "Neutre")
@@ -291,12 +313,12 @@ func _rebuild_faction_panel() -> void:
 		v.add_child(hb)
 		var gwb := HBoxContainer.new()
 		gwb.add_theme_constant_override("separation", 6)
-		var gl := hud._label("Opinion", 10, HUD.C_MUTED)
-		gl.custom_minimum_size = Vector2(50, 0)
+		var gl := hud._label("Opinion", 11, HUD.C_MUTED)
+		gl.custom_minimum_size = Vector2(54, 0)
 		gwb.add_child(gl)
 		gwb.add_child(hud._mini_bar(140, 8, clampf((gw + 100.0) / 200.0, 0.0, 1.0),
 			Color(0.94, 0.42, 0.36) if gw < 0 else Color(0.55, 0.85, 0.55)))
-		gwb.add_child(hud._label("%+.0f" % gw, 10, HUD.C_TEXT))
+		gwb.add_child(hud._label("%+.0f" % gw, 11, HUD.C_TEXT))
 		v.add_child(gwb)
 		if not hostile:
 			var hb2 := HBoxContainer.new()
@@ -331,28 +353,19 @@ func _rebuild_faction_panel() -> void:
 # ---------------------------------------------------------------- Quêtes
 
 func _build_quest_panel() -> void:
-	hud.quest_panel = PanelContainer.new()
-	hud.quest_panel.add_theme_stylebox_override("panel", HUD.style_panel(HUD.C_BG, HUD.C_BORDER, 6, 12))
-	hud._anchored(hud.quest_panel, 0.5, 1.0, 0.5, 1.0, -330, -340, 330, -54)
-	hud.quest_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hud.quest_panel.visible = false
-	hud.quest_content = VBoxContainer.new()
-	hud.quest_content.add_theme_constant_override("separation", 6)
-	hud.quest_panel.add_child(hud.quest_content)
-	hud.ui_root.add_child(hud.quest_panel)
+	var t := HudStyle.tab_panel(hud, "quests", "QUÊTES", "S")
+	hud.quest_panel = t.panel
+	hud.quest_content = t.content
 
 func _rebuild_quest_panel() -> void:
 	if not hud.quest_panel.visible or Game.quests == null:
 		return
-	for c in hud.quest_content.get_children():
-		c.queue_free()
-	hud.quest_content.add_child(hud._label("QUÊTES", 14, HUD.C_GOLD))
+	HudStyle.clear_children(hud.quest_content)
+	HudStyle.tab_set_mode(hud.quest_panel, "S", Game.quests.active.is_empty())
 	if Game.quests.active.is_empty():
-		var hint := hud._hint("Aucune quête en cours — de nouvelles offres arrivent tous les 2 à 4 jours.")
-		hint.custom_minimum_size = Vector2(600, 0)
-		hud.quest_content.add_child(hint)
+		hud.quest_content.add_child(HudStyle.empty_state(hud, "Aucune quête active.",
+			"De nouvelles offres arrivent via les factions tous les 2 à 4 jours — gardez de bonnes relations (onglet Fact.)."))
 		return
-	hud.quest_content.add_child(hud._divider())
 	for q in Game.quests.active:
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", HUD.style_panel(Color(0.13, 0.14, 0.165, 0.95), HUD.C_BORDER, 4, 7))
@@ -361,7 +374,7 @@ func _rebuild_quest_panel() -> void:
 		v.add_child(hud._label(q.title, 13, HUD.C_GOLD))
 		var desc := hud._label(q.desc, 11, HUD.C_MUTED)
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		desc.custom_minimum_size = Vector2(580, 0)
+		desc.custom_minimum_size = Vector2.ZERO
 		v.add_child(desc)
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 8)

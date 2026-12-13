@@ -101,6 +101,8 @@ var _last_work_sig := ""
 # Modules (code déplacé dans scripts/ui/hud/ ; l'état partagé reste ici)
 var _m_style: HudStyle = HudStyle.new(self)
 var _m_bars: HudBars = HudBars.new(self)
+var offscreen: HudOffscreen   # flèches hors écran (pillards, incendies)
+var event_log: HudLog         # journal d'événements en direct
 var _m_overlay: HudOverlay = HudOverlay.new(self)
 var _m_architect: HudArchitect = HudArchitect.new(self)
 var _m_work_panels: HudWorkPanels = HudWorkPanels.new(self)
@@ -157,6 +159,12 @@ func _ready() -> void:
 	_build_colonist_bar()
 	_build_draft_bar()
 	_build_right_column()
+	offscreen = HudOffscreen.new()
+	offscreen.setup(self)
+	ui_root.add_child(offscreen)
+	event_log = HudLog.new()
+	event_log.setup(self)
+	ui_root.add_child(event_log)
 	_build_toast()
 	_build_tool_hint()
 	_build_hover_readout()
@@ -292,12 +300,40 @@ func _on_raid_changed() -> void:
 
 func refresh_alert() -> void:
 	var count := Game.raiders.size()
-	alert_panel.visible = count > 0
+	alert_panel.visible = false   # le raid est fusionné dans colony_alerts_box (HudBars)
 	if count > 0:
 		alert_label.text = "RAID : %d pillard%s" % [count, "s" if count > 1 else ""]
 	_refresh_colony_alerts()
 
 # ---------------------------------------------------------------- barre des colons (haut-gauche)
+
+## Raccourcis clavier des onglets (touche affichée -> menu). Aucune touche déjà prise :
+## F2/F3/F4/F6/F7/F8 sont libres ; H (historique) et M (monde) existaient déjà.
+const TAB_KEYS := {"architect": "F2", "orders": "F3", "zones": "F4", "work": "F6",
+		"schedule": "F7", "research": "F8", "history": "H", "world": "M"}
+## Onglets groupés : Carte | Colons | Colonie  [clé, nom complet, icône, infobulle]
+const TAB_GROUPS := [
+	[["orders", "Ordres", "orders", "Ordres de colonie : abattre, miner, récolter, chasser… (lettres A D C T B F X panneau ouvert)"],
+		["zones", "Zones", "zones", "Zones de stockage, culture et enclos (glisser un rectangle sur la carte)"]],
+	[["work", "Travail", "work", "Priorités des métiers et arborescence"],
+		["schedule", "Planning", "schedule", "Planning horaire 24 h"],
+		["assign", "Tenues", "assign", "Tenues / uniformes des colons"],
+		["restrictions", "Accès", "restrictions", "Restrictions de zones autorisées par colon"],
+		["animals", "Animaux", "animals", "Bétail apprivoisé, dressage et production"]],
+	[["research", "Recherche", "target", "Arbre de recherche"],
+		["factions", "Factions", "flag", "Relations et diplomatie"],
+		["quests", "Quêtes", "scroll", "Quêtes actives"],
+		["history", "Historique", "history", "Journal historique de la colonie"],
+		["stats", "Stats", "stats", "Courbes et statistiques dans le temps"],
+		["world", "Monde", "globe", "Carte du monde et caravanes"]],
+]
+const TAB_FS := 11
+var _tab_compact := false
+var _tab_laid := false
+var _tab_badges: Array = []   # Labels de raccourci superposés aux onglets (masqués en mode compact)
+
+func _tab_tip(menu: String, tip: String) -> String:
+	return tip + (" [%s]" % TAB_KEYS[menu] if TAB_KEYS.has(menu) else "")
 
 func _build_bottom_tabs() -> void:
 	bottom_bar = HBoxContainer.new()
@@ -307,14 +343,15 @@ func _build_bottom_tabs() -> void:
 
 	architect_button = _tab_button("Architecte", "architect", func(): _toggle_menu("architect"), 12)
 	architect_button.toggle_mode = true
-	architect_button.tooltip_text = "Architecte : murs, sols, mobilier, production… (clic pour ouvrir/fermer)"
+	architect_button.tooltip_text = _tab_tip("architect", "Architecte : murs, sols, mobilier, production… (clic pour ouvrir/fermer)")
 	architect_button.set_meta("pad_x", 6)
 	architect_button.expand_icon = true
 	architect_button.add_theme_constant_override("icon_max_width", 18)
 	architect_button.add_theme_constant_override("h_separation", 4)
 	_apply_button_styles(architect_button, false)
-	architect_button.custom_minimum_size = Vector2(106, 44)
+	architect_button.custom_minimum_size = Vector2(112, 44)
 	architect_button.size_flags_vertical = Control.SIZE_FILL
+	_add_tab_badge(architect_button, "architect")
 	bottom_bar.add_child(architect_button)
 
 	tab_dock = PanelContainer.new()
@@ -328,33 +365,82 @@ func _build_bottom_tabs() -> void:
 	tab_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tab_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tab_dock.add_child(tab_bar)
-	for entry in [["orders", "Ordres", "orders", "Ordres de colonie : abattre, miner, récolter, chasser… (lettres A M R D C T B F X panneau ouvert)"],
-			["zones", "Zones", "zones", "Zones de stockage, culture et enclos (glisser un rectangle sur la carte)"],
-			["work", "Travail", "work", "Priorités des métiers et arborescence"],
-			["schedule", "Plan.", "schedule", "Planning horaire 24 h"],
-			["assign", "Tenues", "assign", "Tenues / uniformes des colons"],
-			["animals", "Animaux", "animals", "Bétail apprivoisé, dressage et production"],
-			["restrictions", "Accès", "restrictions", "Restrictions de zones autorisées par colon"],
-			["research", "Rech.", "target", "Arbre de recherche"],
-			["factions", "Fact.", "map", "Relations et diplomatie"],
-			["quests", "Quêtes", "help", "Quêtes actives"],
-			["history", "Hist.", "history", "Journal historique de la colonie (H)"],
-			["stats", "Stats", "stats", "Courbes et statistiques dans le temps"],
-			["world", "Monde", "map", "Carte du monde et caravanes (M)"]]:
-		var b := _tab_button(entry[1], entry[2], func(): _toggle_menu(entry[0]), 11)
-		b.toggle_mode = true
-		b.tooltip_text = entry[3]
-		b.clip_text = true
-		b.set_meta("pad_x", 3)
-		b.set_meta("pad_y", 4)
-		b.expand_icon = true
-		b.add_theme_constant_override("icon_max_width", 14)
-		b.add_theme_constant_override("h_separation", 2)
-		_apply_button_styles(b, false)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for gi in TAB_GROUPS.size():
+		if gi > 0:
+			var sep := VSeparator.new()
+			sep.add_theme_constant_override("separation", 12)
+			sep.modulate = Color(1, 1, 1, 0.8)
+			tab_bar.add_child(sep)
+		for entry in TAB_GROUPS[gi]:
+			var key: String = entry[0]
+			var b := _tab_button(entry[1], entry[2], func(): _toggle_menu(key), TAB_FS)
+			b.toggle_mode = true
+			b.tooltip_text = _tab_tip(key, entry[3])
+			b.set_meta("pad_x", 4)
+			b.set_meta("pad_y", 4)
+			b.expand_icon = true
+			b.add_theme_constant_override("icon_max_width", 14)
+			b.add_theme_constant_override("h_separation", 3)
+			_apply_button_styles(b, false)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.custom_minimum_size = Vector2(38, 36)
+			_add_tab_badge(b, key)
+			menu_buttons[key] = b
+			tab_bar.add_child(b)
+	bottom_bar.resized.connect(_layout_tabs)
+	_layout_tabs.call_deferred()
+
+## Petit badge de raccourci en haut à droite de l'onglet (si une touche lui est associée).
+func _add_tab_badge(b: Button, menu: String) -> void:
+	if not TAB_KEYS.has(menu):
+		return
+	var l := _label(TAB_KEYS[menu], 8, C_MUTED)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchored(l, 1.0, 0.0, 1.0, 0.0, -22, 1, -3, 11)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	b.add_child(l)
+	_tab_badges.append(l)
+
+## Largeur à plat (une ligne) des onglets : bascule en mode compact (icône au-dessus du nom,
+## sur deux lignes) si elle dépasse la place disponible ; le nom reste toujours complet.
+func _layout_tabs() -> void:
+	if tab_bar == null or bottom_bar == null or time_panel == null or menu_buttons.is_empty():
+		return
+	var font := architect_button.get_theme_font("font", "Button")
+	var need := 0.0
+	for k in menu_buttons:
+		var b: Button = menu_buttons[k]
+		need += font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, TAB_FS).x + 14 + 3 + 2 * 4 + 6
+	need += (TAB_GROUPS.size() - 1) * 14.0 + (menu_buttons.size() - 1) * 2.0 + 14.0
+	var avail := bottom_bar.size.x - architect_button.get_combined_minimum_size().x \
+			- time_panel.get_combined_minimum_size().x - 12.0
+	var compact := need > avail
+	if _tab_laid and compact == _tab_compact:
+		return
+	_tab_compact = compact
+	_tab_laid = true
+	for k in menu_buttons:
+		var b: Button = menu_buttons[k]
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP if compact else VERTICAL_ALIGNMENT_CENTER
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if compact else HORIZONTAL_ALIGNMENT_LEFT
+		b.set_meta("pad_y", 2 if compact else 4)
 		b.custom_minimum_size = Vector2(38, 36)
-		menu_buttons[entry[0]] = b
-		tab_bar.add_child(b)
+		_style_tab(b, k == active_menu)
+	for l: Label in _tab_badges:
+		if l.get_parent() != architect_button:
+			l.visible = not compact
+
+## Style d'un onglet : l'onglet actif a un fond chaud, un cadre doré et un filet inférieur épais.
+func _style_tab(b: Button, active: bool) -> void:
+	_apply_button_styles(b, active)
+	if not active:
+		return
+	for st in ["normal", "hover", "pressed"]:
+		var sb := b.get_theme_stylebox(st) as StyleBoxFlat
+		if sb != null:
+			sb.bg_color = Color(0.32, 0.26, 0.13, 0.99)
+			sb.border_color = C_GOLD
+			sb.border_width_bottom = 4
 
 func _toggle_menu(menu: String) -> void:
 	if active_menu == menu:
@@ -384,10 +470,10 @@ func _toggle_menu(menu: String) -> void:
 	elif not want_world and world_map_panel.is_open():
 		world_map_panel.close()
 	architect_button.button_pressed = active_menu == "architect"
-	_apply_button_styles(architect_button, active_menu == "architect")
+	_style_tab(architect_button, active_menu == "architect")
 	for m in menu_buttons:
 		menu_buttons[m].button_pressed = m == active_menu
-		_apply_button_styles(menu_buttons[m], m == active_menu)
+		_style_tab(menu_buttons[m], m == active_menu)
 	_rebuild_panels()
 	_refresh_tool_hint()
 

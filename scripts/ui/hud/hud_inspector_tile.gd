@@ -6,6 +6,9 @@ extends RefCounted
 
 var hud: HUD
 
+## Au-delà, la « salle » est une zone ouverte (non fermée par des murs) : bloc SALLE masqué.
+const ROOM_MAX_DISPLAY := 400
+
 
 func _init(h: HUD) -> void:
 	hud = h
@@ -270,7 +273,8 @@ func _inspect_tile(v: Vector2i) -> void:
 
 	# vague 11 : salle (rôle + statistiques), sol construit, saleté
 	var room: Room = w.room_at(v)
-	if room != null:
+	# une « salle » énorme n'est pas une pièce fermée (zone ouverte cernée de reliefs) : on la masque
+	if room != null and room.size_tiles() <= ROOM_MAX_DISPLAY:
 		hud.inspect_content.add_child(hud._divider())
 		hud.inspect_content.add_child(hud._label("SALLE", 11, HUD.C_GOLD))
 		var role_opt := OptionButton.new()

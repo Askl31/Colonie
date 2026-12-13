@@ -12,22 +12,17 @@ func _init(h: HUD) -> void:
 
 
 func _build_trade_panel() -> void:
-	hud.trade_panel = PanelContainer.new()
-	hud.trade_panel.add_theme_stylebox_override("panel", HUD.style_panel(HUD.C_BG, HUD.C_BORDER, 6, 12))
-	hud._anchored(hud.trade_panel, 0.5, 1.0, 0.5, 1.0, -420, -445, 420, -54)
-	hud.trade_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	hud.trade_panel.visible = false
-	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation", 5)
-	hud.trade_search = hud._search_box("Filtrer les articles à acheter ou vendre…", hud.trade_filter, func(txt: String):
+	var t := HudStyle.tab_panel(hud, "trade", "COMMERCE", "L", 0.50, func():
+		hud.trade_panel.visible = false
+		hud.trade_caravan = null
+		hud.active_menu = "")
+	hud.trade_panel = t.panel
+	hud.trade_content = t.content
+	hud.trade_search = hud._search_box("Filtrer les articles…", hud.trade_filter, func(txt: String):
 		hud.trade_filter = txt
 		_rebuild_trade_panel())
-	outer.add_child(hud.trade_search)
-	hud.trade_content = VBoxContainer.new()
-	hud.trade_content.add_theme_constant_override("separation", 5)
-	outer.add_child(hud.trade_content)
-	hud.trade_panel.add_child(outer)
-	hud.ui_root.add_child(hud.trade_panel)
+	hud.trade_search.custom_minimum_size = Vector2(240, 26)
+	t.extra.add_child(hud.trade_search)
 
 func open_trade(caravan: Caravan) -> void:
 	## Panneau d'échange avec une caravane présente (appelé depuis l'inspection).
@@ -55,28 +50,25 @@ func open_trade(caravan: Caravan) -> void:
 func _rebuild_trade_panel() -> void:
 	if not hud.trade_panel.visible:
 		return
-	for c in hud.trade_content.get_children():
-		c.queue_free()
+	HudStyle.clear_children(hud.trade_content)
 	var c := hud.trade_caravan
 	if c == null or not c.is_trading():
 		hud.trade_panel.visible = false
 		return
 	var q := hud.trade_filter.strip_edges().to_lower()
-	hud.trade_content.add_child(hud._label("COMMERCE — %s" % Defs.FACTIONS[c.faction].name, 14, HUD.C_GOLD))
+	HudStyle.tab_set_title(hud.trade_panel, "COMMERCE — %s" % Defs.FACTIONS[c.faction].name)
 	var gw: float = Game.factions.get_goodwill(c.faction)
 	hud.trade_content.add_child(hud._label("Trésorerie de la colonie : %d argent · opinion de la faction : %+.0f"
 		% [Game.silver_count(), gw], 12, HUD.C_TEXT))
 	var left_label := hud._label("En caisse du marchand : %d argent" % int(c.silver), 11, HUD.C_MUTED)
 	hud.trade_content.add_child(left_label)
-	hud.trade_content.add_child(hud._divider())
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 12)
 	# colonne achat
 	var buy_col := VBoxContainer.new()
+	buy_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buy_col.add_theme_constant_override("separation", 4)
 	buy_col.add_child(hud._label("ACHAT (stock du marchand)", 12, HUD.C_GOLD))
-	var buy_scroll := ScrollContainer.new()
-	buy_scroll.custom_minimum_size = Vector2(400, 260)
 	var buy_v := VBoxContainer.new()
 	buy_v.add_theme_constant_override("separation", 3)
 	for s: ItemStack in c.stock:
@@ -115,15 +107,13 @@ func _rebuild_trade_panel() -> void:
 		ahb.add_child(abuy)
 		arow.add_child(ahb)
 		buy_v.add_child(arow)
-	buy_scroll.add_child(buy_v)
-	buy_col.add_child(buy_scroll)
+	buy_col.add_child(buy_v)
 	cols.add_child(buy_col)
 	# colonne vente
 	var sell_col := VBoxContainer.new()
+	sell_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sell_col.add_theme_constant_override("separation", 4)
 	sell_col.add_child(hud._label("VENTE (stock de la colonie)", 12, HUD.C_GOLD))
-	var sell_scroll := ScrollContainer.new()
-	sell_scroll.custom_minimum_size = Vector2(400, 260)
 	var sell_v := VBoxContainer.new()
 	sell_v.add_theme_constant_override("separation", 3)
 	for item_id in _sellable_items():
@@ -137,17 +127,9 @@ func _rebuild_trade_panel() -> void:
 		fake.n = n
 		fake.quality = -1
 		sell_v.add_child(_trade_row(fake, c, false))
-	sell_scroll.add_child(sell_v)
-	sell_col.add_child(sell_scroll)
+	sell_col.add_child(sell_v)
 	cols.add_child(sell_col)
 	hud.trade_content.add_child(cols)
-	hud.trade_content.add_child(hud._divider())
-	var close_b := hud._button("Fermer le comptoir", func():
-		hud.trade_panel.visible = false
-		hud.trade_caravan = null
-		hud.active_menu = ""
-	, 12)
-	hud.trade_content.add_child(close_b)
 
 func _sellable_items() -> Array:
 	## Objets de la colonie négociables (par valeur décroissante d'intérêt).
@@ -175,8 +157,9 @@ func _trade_row(s: ItemStack, c: Caravan, is_buy: bool) -> PanelContainer:
 	if s.quality >= 0:
 		name_txt += " (%s)" % Defs.quality_name(s.quality)
 	var lbl := hud._label("%d × %s" % [s.n, name_txt], 11, HUD.C_TEXT)
-	lbl.custom_minimum_size = Vector2(160, 0)
-	lbl.clip_text = true
+	lbl.custom_minimum_size = Vector2(130, 0)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.tooltip_text = lbl.text
 	hb.add_child(lbl)
 	var unit: float = c.price_of(s.id, s.quality) if is_buy else c.sale_price(s.id, s.quality)
 	var price := hud._label("%d ⟡" % maxi(1, roundi(unit)), 11, HUD.C_GOLD)
