@@ -186,9 +186,18 @@ static func _extras(world: GWorld, rng: RandomNumberGenerator, forest: FastNoise
 					continue
 				if t == Defs.MARSH and str(e[0]) in ["cactus", "dry_shrub"]:
 					continue
-				if erng.randf() < float(e[1]) and _has_space(world, v):
+				var dens: float = float(e[1])
+				if str(e[0]) == "reeds":   # roseaux : bords d'eau et marais surtout
+					dens = dens * 6.0 if (t == Defs.MARSH or _near_water(world, v)) else dens * 0.15
+				if erng.randf() < dens and _has_space(world, v):
 					world.add_plant(v, str(e[0]), erng.randf_range(0.5, 1.0))
 					break
+
+static func _near_water(world: GWorld, v: Vector2i) -> bool:
+	for d in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
+		if world.t_at(v + d) == Defs.WATER:
+			return true
+	return false
 
 static func _has_space(world: GWorld, v: Vector2i) -> bool:
 	## Espacement minimal entre arbres/buissons (pas deux sur des cases adjacentes).

@@ -28,6 +28,11 @@ var terrain_mat: ShaderMaterial
 var tree_sway_mat: ShaderMaterial
 
 var tile_sprites := {}           # tile_idx -> Array[Sprite2D]
+var seasonal_sprites := {}          # tile_idx -> [Sprite2D, def_id, variante] : arbres caducs (feuillage saisonnier)
+var _plant_season := -1          # saison dont les textures sont affichées
+var _pregen_sig := ""            # signature de la dernière pré-génération terminée
+var _seasonal_kinds := {}        # "def|variante" -> [def_id, variante] : textures à pré-générer
+var last_season_refresh_ms := 0.0   # durée du dernier rafraîchissement saisonnier (mesure)
 var fires := {}                  # tile_idx -> {"flame": Sprite2D, "light": PointLight2D, "pos": Vector2}
 var vapors := {}                 # tile_idx -> Sprite2D (panaches de geyser, vague 12)
 # Braises : tableaux parallèles (bien plus rapides que des Dictionary par particule)
@@ -463,6 +468,9 @@ func _rebuild_all() -> void:
 	if Game.world == null:
 		return
 	tile_sprites.clear()
+	seasonal_sprites.clear()
+	_seasonal_kinds.clear()
+	_pregen_sig = ""
 	fires.clear()
 	vapors.clear()
 	lamp_lights.clear()
@@ -485,6 +493,8 @@ func _rebuild_all() -> void:
 	var b_idx: int = int(Defs.BIOMES.get(Game.biome, {}).get("shader", 0))
 	terrain_mat.set_shader_parameter("biome_id", b_idx)
 	FloraArt.ground_style = b_idx   # herbes/fleurs du sol propres au biome
+	FloraArtExt.cold_winter = float(Defs.BIOMES.get(Game.biome, {}).get("temp", [10.0, 20.0, 10.0, 0.0])[3]) <= 1.0
+	_plant_season = Game.season()
 	_snow_cover = -1.0
 	_update_snow_cover()
 
@@ -526,6 +536,37 @@ func _snow_target() -> float:
 		0: return 0.3 * depth if winter < -8.0 else 0.0
 	return 0.0
 
+## Feuillage saisonnier : change la texture des arbres caducs déjà posés (une seule fois par
+## saison, sans aucune génération d'image : la saison suivante est pré-générée en tâche de fond).
+func _refresh_seasonal_plants(season: int) -> void:
+	var t0 := Time.get_ticks_usec()
+	_plant_season = season
+	for idx in seasonal_sprites.keys():
+		var e: Array = seasonal_sprites[idx]
+		var s: Sprite2D = e[0]
+		if not is_instance_valid(s):
+			seasonal_sprites.erase(idx)
+			continue
+		s.texture = TexGen.plant(e[1], 4, e[2], season)
+	last_season_refresh_ms = float(Time.get_ticks_usec() - t0) / 1000.0
+
+## Pré-génère (budget ~2 ms par frame) les textures de la saison suivante pour les essences
+## présentes sur la carte, afin que le changement de saison ne provoque aucun à-coup.
+func _pregen_next_season() -> void:
+	var sig := "%d:%d" % [_plant_season, _seasonal_kinds.size()]
+	if sig == _pregen_sig:
+		return
+	var nxt := (_plant_season + 1) % 4
+	var t0 := Time.get_ticks_usec()
+	for k in _seasonal_kinds:
+		var e: Array = _seasonal_kinds[k]
+		if TexGen.plant_cached(e[0], 4, e[1], nxt):
+			continue
+		TexGen.plant(e[0], 4, e[1], nxt)
+		if Time.get_ticks_usec() - t0 > 2000:
+			return
+	_pregen_sig = sig
+
 func _update_snow_cover(d := 0.0) -> void:
 	var tgt := _snow_target()
 	if _snow_cover < 0.0 or d <= 0.0:
@@ -561,6 +602,10 @@ func _process_body(d: float) -> void:
 		return
 	if terrain_mat != null and absf(_snow_cover - _snow_target()) > 0.001:
 		_update_snow_cover(d)
+	if Game.season() != _plant_season:
+		_refresh_seasonal_plants(Game.season())
+	else:
+		_pregen_next_season()
 	var w := Game.world
 	# Mise à jour incrémentale de la carte de terrain
 	if not w.dirty_terrain.is_empty() and terrain_img != null:
@@ -752,6 +797,7 @@ func _wall_mask(w: GWorld, v: Vector2i, def_id: String) -> int:
 func _sync_tile(idx: int) -> void:
 	var w := Game.world
 	var v := w.xy(idx)
+	seasonal_sprites.erase(idx)
 	if tile_sprites.has(idx):
 		for s in tile_sprites[idx]:
 			s.queue_free()
@@ -794,7 +840,10 @@ func _sync_tile(idx: int) -> void:
 			variant = hsh % 5
 		else:
 			variant = hsh % 3
-		s.texture = TexGen.plant(p.def_id, stage, variant)
+		s.texture = TexGen.plant(p.def_id, stage, variant, _plant_season)
+		if p.def_id in FloraArtExt.DECIDUOUS:
+			seasonal_sprites[idx] = [s, p.def_id, variant]
+			_seasonal_kinds[p.def_id + "|" + str(variant)] = [p.def_id, variant]
 		var tw: float = s.texture.get_width()
 		var th: float = s.texture.get_height()
 		var ox := float((hsh % 5) - 2) * 0.7

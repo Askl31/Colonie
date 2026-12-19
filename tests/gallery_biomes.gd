@@ -5,7 +5,7 @@ extends Node
 ## Produit dans OUT : biome_<id>.png (vue du camp, rendu réel), biome_<id>_map.png
 ## (carte entière), biome_<id>_winter.png (biomes froids), plants_gallery.png.
 
-const OUT := "user://gallery/"
+var OUT := "user://gallery/"
 const SEED := 4242
 
 var vp: SubViewport
@@ -13,7 +13,19 @@ var cam: Camera2D
 var view: WorldView
 
 func _ready() -> void:
+	var seasons_mode := false
+	for a in OS.get_cmdline_user_args():
+		if a == "--seasons":
+			seasons_mode = true
+		elif a.begins_with("--out="):
+			OUT = a.substr(6).rstrip("/") + "/"
 	DirAccess.make_dir_recursive_absolute(OUT)
+	if seasons_mode:
+		_trees_seasons_board()
+		if DisplayServer.get_name() != "headless":
+			await _seasons_temperate()
+		get_tree().quit()
+		return
 	_plants_gallery()
 	if DisplayServer.get_name() == "headless":
 		print("headless : pas de capture du rendu réel (seule la planche de plantes est produite)")
@@ -81,7 +93,7 @@ func _plants_gallery() -> void:
 	var order: Array = []
 	for pid in Defs.PLANTS:
 		var kind: String = Defs.PLANTS[pid].kind
-		var nv := 5 if (kind == "tree" or pid == Defs.P_GRASS) else 3
+		var nv := 5 if (kind == "tree" or kind == "grass") else 3
 		for v in nv:
 			var tex := TexGen.plant(pid, 4, v)
 			var im := tex.get_image() if tex != null else null
@@ -124,3 +136,54 @@ func _plants_gallery() -> void:
 		sheet.blend_rect(big, Rect2i(Vector2i.ZERO, big.get_size()), pl[1] + Vector2i(3, 3))
 	sheet.save_png(OUT + "plants_gallery.png")
 	print("écrit ", OUT + "plants_gallery.png")
+
+# ------------------------------------------------------------ feuillage saisonnier
+# Usage (fenêtré) : godot --path . res://tests/gallery_biomes.tscn -- --seasons --out=<dossier>
+# Produit trees_seasons.png (+ _cold avec neige), temperate_<saison>.png (rendu réel).
+
+const SEASON_IDS := ["spring", "summer", "autumn", "winter"]
+
+func _trees_seasons_board() -> void:
+	for cold in [false, true]:
+		FloraArtExt.cold_winter = cold
+		var scale := 3
+		var cell := Vector2i(68 * scale + 6, 88 * scale + 6)
+		var nv := 3
+		var species: Array = FloraArtExt.DECIDUOUS
+		var sheet := Image.create(cell.x * nv * 4 + 40, cell.y * species.size() + 8, false, Image.FORMAT_RGBA8)
+		sheet.fill(Color("#4a5a3a"))
+		for r in species.size():
+			for s in 4:
+				for v in nv:
+					var im: Image = TexGen.plant(species[r], 4, v, s).get_image()
+					im.convert(Image.FORMAT_RGBA8)
+					im.resize(im.get_width() * scale, im.get_height() * scale, Image.INTERPOLATE_NEAREST)
+					sheet.blend_rect(im, Rect2i(Vector2i.ZERO, im.get_size()),
+						Vector2i((s * nv + v) * cell.x + s * 10 + 3, r * cell.y + 4))
+		var path := OUT + ("trees_seasons_cold.png" if cold else "trees_seasons.png")
+		sheet.save_png(path)
+		print("écrit ", path)
+	FloraArtExt.cold_winter = false
+
+func _seasons_temperate() -> void:
+	vp = SubViewport.new()
+	vp.size = Vector2i(1600, 1000)
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	cam = Camera2D.new()
+	vp.add_child(cam)
+	view = WorldView.new()
+	vp.add_child(view)
+	cam.make_current()
+	Game.new_game(SEED, "temperate")
+	var w := Game.world
+	for s in 4:
+		Game.tick = (s * Defs.DAYS_PER_SEASON + 4) * Defs.TICKS_PER_DAY + 9 * Defs.TICKS_PER_HOUR
+		Game.weather_sys.set_current("clear", 30 * Defs.TICKS_PER_DAY)
+		Game.weather_sys.until_tick = Game.tick + 30 * Defs.TICKS_PER_DAY
+		await _frames(10)
+		view._update_snow_cover(0.0)
+		cam.zoom = Vector2(2.0, 2.0)
+		cam.position = Vector2(w.cam_start) * Defs.TILE + Vector2(8, 8)
+		await _frames(4)
+		await _snap(OUT + "temperate_%s.png" % SEASON_IDS[s])

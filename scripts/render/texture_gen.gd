@@ -226,10 +226,46 @@ static func terrain(id: int, variant: int) -> Texture2D:
 
 # ================================================================ PLANTES
 
-static func plant(def_id: String, stage: int = 4, variant: int = 0) -> Texture2D:
+## Feuillage multi-couches du chêne / bouleau (ombre profonde, médiane, corps, lumière, grain).
+static func _deciduous_foliage(im: Image, blobs: Array, cx: float, is_oak: bool, leaf_deep: Color,
+		leaf_d: Color, leaf_m: Color, leaf_l: Color, leaf_hi: Color, rng: RandomNumberGenerator) -> void:
+	for b in blobs:   # 1) sous-ombre profonde
+		_aa_circle(im, b[0] + 0.8, b[1] + 2.8, b[2], leaf_deep)
+	for b in blobs:   # 2) ombre médiane
+		_aa_circle(im, b[0], b[1] + 1.1, b[2] * 0.94, leaf_d)
+	for b in blobs:   # 3) corps feuillu
+		_aa_circle(im, b[0] - 0.7, b[1] - 0.3, b[2] * 0.85, leaf_m)
+	for b in blobs:   # 4) touffes éclairées haut-gauche
+		if b[1] < 29.0:
+			_aa_circle(im, b[0] - 2.2, b[1] - 2.2, b[2] * 0.62, leaf_l)
+	_aa_circle(im, cx - 4.0, 12.5, 6.2 if is_oak else 5.2, leaf_hi)
+	_aa_circle(im, cx - 10.5, 19.0, 4.6 if is_oak else 3.8, leaf_hi)
+	for i in 24:   # 5) texture de feuilles discrète
+		var fx := cx + rng.randf_range(-16.0, 16.0)
+		var fy := 24.0 + rng.randf_range(-13.0, 11.0)
+		_aa_circle(im, fx, fy, rng.randf_range(1.2, 2.3),
+				leaf_hi if (fy < 22.0 and fx < cx + 4.0) else leaf_d)
+
+## Clé de cache d'une plante. La saison n'y figure que pour les essences caduques
+## (FloraArtExt.DECIDUOUS) : les autres gardent une seule texture toute l'année.
+static func plant_key(def_id: String, stage: int, variant: int, season: int) -> String:
 	var key := "p_hd2_%s_%d_%d" % [def_id, stage, variant]
 	if def_id == Defs.P_GRASS and FloraArt.ground_style != 0:
 		key += "_s%d" % FloraArt.ground_style   # herbe propre au biome (flora_art.gd)
+	elif def_id in FloraArtExt.DECIDUOUS:
+		var sea := clampi(season, 0, 3) if season >= 0 else 1   # défaut : été
+		key += "_q%d" % sea
+		if sea == 3 and FloraArtExt.cold_winter:
+			key += "n"   # neige sur les branches nues
+	return key
+
+static func plant_cached(def_id: String, stage: int, variant: int, season: int) -> bool:
+	return _cache.has(plant_key(def_id, stage, variant, season))
+
+## season : 0 printemps .. 3 hiver (Game.season()) ; sans effet hors essences caduques.
+static func plant(def_id: String, stage: int = 4, variant: int = 0, season: int = -1) -> Texture2D:
+	var key := plant_key(def_id, stage, variant, season)
+	var sea := clampi(season, 0, 3) if season >= 0 else 1
 	if _cache.has(key):
 		return _cache[key]
 	var im: Image
@@ -249,7 +285,7 @@ static func plant(def_id: String, stage: int = 4, variant: int = 0) -> Texture2D
 			var bark := Color("#5c3d24") if is_oak else Color("#e5dfd2")
 			var bark_d := bark.darkened(0.30)
 			var bark_l := bark.lightened(0.15)
-			var base_leaf := Color("#3d6d29") if is_oak else Color("#669842")
+			var base_leaf := FloraArtExt.leaf_color(def_id, v5, mini(sea, 2))
 			var leaf := Color.from_hsv(
 				clampf(base_leaf.h + hue_shift, 0.0, 1.0),
 				clampf(base_leaf.s + (0.04 if v5 % 2 == 0 else -0.03), 0.0, 1.0),
@@ -261,6 +297,8 @@ static func plant(def_id: String, stage: int = 4, variant: int = 0) -> Texture2D
 			var leaf_l := leaf.lightened(0.18)
 			var leaf_hi := leaf.lightened(0.32)
 
+			if sea == 2:   # feuilles mortes au pied
+				FloraArtExt._fallen(im, base_leaf, 10, rng)
 			# Racines ancrées et tronc organique
 			_aa_capsule(im, Vector2(29.0, 79.0), Vector2(33.5 + lean * 0.35, 65.0), 3.6 if is_oak else 2.8, bark_d)
 			_aa_capsule(im, Vector2(39.0, 79.0), Vector2(34.5 + lean * 0.35, 65.0), 3.4 if is_oak else 2.6, bark_d)
@@ -315,27 +353,29 @@ static func plant(def_id: String, stage: int = 4, variant: int = 0) -> Texture2D
 						blobs = [[cx - 10, 33, 10.8], [cx + 9, 32, 10.5], [cx, 24, 14.2],
 							[cx - 11, 21, 9.6], [cx + 11, 21, 9.6], [cx, 12, 11.0]]
 
-			# 1) Sous-ombre profonde du feuillage
-			for b in blobs:
-				_aa_circle(im, b[0] + 0.8, b[1] + 2.8, b[2], leaf_deep)
-			# 2) Ombre médiane
-			for b in blobs:
-				_aa_circle(im, b[0], b[1] + 1.1, b[2] * 0.94, leaf_d)
-			# 3) Corps feuillu
-			for b in blobs:
-				_aa_circle(im, b[0] - 0.7, b[1] - 0.3, b[2] * 0.85, leaf_m)
-			# 4) Touffes éclairées haut-gauche
-			for b in blobs:
-				if b[1] < 29.0:
-					_aa_circle(im, b[0] - 2.2, b[1] - 2.2, b[2] * 0.62, leaf_l)
-			_aa_circle(im, cx - 4.0, 12.5, 6.2 if is_oak else 5.2, leaf_hi)
-			_aa_circle(im, cx - 10.5, 19.0, 4.6 if is_oak else 3.8, leaf_hi)
-			# 5) Texture de feuilles discrète
-			for i in 24:
-				var fx := cx + rng.randf_range(-16.0, 16.0)
-				var fy := 24.0 + rng.randf_range(-13.0, 11.0)
-				_aa_circle(im, fx, fy, rng.randf_range(1.2, 2.3),
-						leaf_hi if (fy < 22.0 and fx < cx + 4.0) else leaf_d)
+			if sea == 3:   # hiver : couronne nue
+				FloraArtExt.bare_crown(im, blobs, cx, bark, rng)
+			else:
+				_deciduous_foliage(im, blobs, cx, is_oak, leaf_deep, leaf_d, leaf_m, leaf_l, leaf_hi, rng)
+				if sea == 0:
+					FloraArtExt._buds(im, blobs, rng)
+			# 6) Détails : écorce striée, racines moussues, grappes de feuilles, fruits / chatons
+			FloraArtExt._bark_marks(im, Vector2(34.0, 77.0), Vector2(cx, 40.0), 4.2 if is_oak else 3.0,
+					bark, 16 if is_oak else 7, rng)
+			if is_oak:
+				FloraArtExt._moss(im, 34.0, 77.0, 6.0, rng)
+				if sea == 1 or sea == 2:
+					for i in 5:   # glands
+						_aa_circle(im, cx + rng.randf_range(-15.0, 15.0), 30.0 + rng.randf_range(-8.0, 10.0), 0.9, Color("#c8a050"))
+			elif sea == 0:
+				for i in 6:   # chatons dorés
+					var kx := cx + rng.randf_range(-13.0, 13.0)
+					var ky := 26.0 + rng.randf_range(-8.0, 10.0)
+					_aa_capsule(im, Vector2(kx, ky), Vector2(kx + 0.3, ky + 3.4), 0.55, Color("#d8c870"))
+			if sea != 3:
+				for b in blobs:   # sous-feuillage sombre en bas de chaque grappe
+					_aa_ellipse(im, float(b[0]) + 0.6, float(b[1]) + float(b[2]) * 0.72, float(b[2]) * 0.5, 1.4, leaf_deep)
+			FloraArt.polish(im)
 			_aa_outline(im, Color(0.09, 0.08, 0.05, 0.70), 1.1)
 
 		Defs.P_BERRY:
@@ -359,6 +399,7 @@ static func plant(def_id: String, stage: int = 4, variant: int = 0) -> Texture2D
 				_aa_circle(im, bx, by, 2.3, Color("#a82838"))
 				_aa_circle(im, bx - 0.5, by - 0.5, 1.5, Color("#db4252"))
 				_aa_circle(im, bx - 0.9, by - 0.9, 0.65, Color(1, 0.9, 0.92, 0.85))
+			FloraArt.polish(im)
 			_aa_outline(im, Color(0.10, 0.11, 0.06, 0.68), 1.0)
 
 		Defs.P_HEAL:
@@ -459,7 +500,7 @@ static func plant(def_id: String, stage: int = 4, variant: int = 0) -> Texture2D
 					_aa_capsule(im, top + Vector2(0.2, 2.0), top + Vector2(1.4, 4.0), 1.2, Color("#f2dc7a"))
 			_aa_outline(im, Color(0.11, 0.13, 0.06, 0.6), 1.0)
 		_:
-			im = FloraArt.draw(def_id, stage, variant, rng)   # flore des biomes
+			im = FloraArt.draw(def_id, stage, variant, rng, sea)   # flore des biomes
 			if im == null:
 				im = _img(32, 32)
 				im.fill(Color.MAGENTA)

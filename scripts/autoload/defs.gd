@@ -44,8 +44,8 @@ const BIOMES := {
 		"gen": {"lake": -0.52, "marsh": -0.40, "sand": 0.42, "tree": 0.55,
 			"rock": 0.38, "rich": 8, "fauna": 24},
 			"shader": 0,
-			"flora": {"trees": [["oak", 0.6], ["birch", 0.4]], "bush": "berry_bush",
-				"extras": [["mushroom", 0.006, "forest"], ["fern", 0.004, "forest"]]}},
+			"flora": {"trees": [["oak", 0.34], ["birch", 0.28], ["maple", 0.16], ["beech", 0.22]], "bush": "berry_bush",
+				"extras": [["mushroom", 0.006, "forest"], ["fern", 0.004, "forest"], ["flower_shrub", 0.010, "any"], ["wildflowers", 0.030, "open"], ["wildflowers", 0.006, "forest"]]}},
 	BIOME_DESERT: {"name": "Désert brûlant", "desc": "Sable à perte de vue, chaleur accablante, eau rare.",
 		"temp": [22.0, 36.0, 18.0, 6.0],
 		"weather": [
@@ -56,8 +56,8 @@ const BIOMES := {
 		"gen": {"lake": -0.78, "marsh": -0.70, "sand": -0.02, "tree": 0.06,
 			"rock": 0.32, "rich": 1, "fauna": 12},
 			"shader": 1,
-			"flora": {"trees": [["dead_tree", 0.45], ["palm", 0.35], ["acacia", 0.20]], "bush": "dry_shrub",
-				"extras": [["cactus", 0.014, "any"], ["dry_shrub", 0.012, "any"]]}},
+			"flora": {"trees": [["joshua", 0.30], ["dead_tree", 0.30], ["palm", 0.25], ["acacia", 0.15]], "bush": "dry_shrub",
+				"extras": [["saguaro", 0.006, "any"], ["cactus", 0.010, "any"], ["dry_shrub", 0.012, "any"], ["wildflowers", 0.002, "any"]]}},
 	BIOME_ARID: {"name": "Brousse aride", "desc": "Plaines sèches, maigres bosquets, étés rudes.",
 		"temp": [18.0, 30.0, 12.0, 0.0],
 		"weather": [
@@ -68,8 +68,8 @@ const BIOMES := {
 		"gen": {"lake": -0.66, "marsh": -0.56, "sand": 0.25, "tree": 0.18,
 			"rock": 0.34, "rich": 3, "fauna": 16},
 			"shader": 2,
-			"flora": {"trees": [["acacia", 0.45], ["oak", 0.30], ["dead_tree", 0.25]], "bush": "berry_bush",
-				"extras": [["dry_shrub", 0.025, "open"], ["cactus", 0.004, "open"]]}},
+			"flora": {"trees": [["acacia", 0.30], ["joshua", 0.20], ["oak", 0.15], ["baobab", 0.10], ["dead_tree", 0.25]], "bush": "berry_bush",
+				"extras": [["dry_shrub", 0.020, "open"], ["cactus", 0.004, "open"], ["saguaro", 0.003, "open"], ["tall_grass", 0.030, "open"], ["flower_shrub", 0.004, "any"]]}},
 	BIOME_JUNGLE: {"name": "Jungle humide", "desc": "Végétation exubérante, pluies quasi quotidiennes.",
 		"temp": [24.0, 27.0, 23.0, 20.0],
 		"weather": [
@@ -80,8 +80,8 @@ const BIOMES := {
 		"gen": {"lake": -0.42, "marsh": -0.30, "sand": 0.55, "tree": 0.85,
 			"rock": 0.45, "rich": 12, "fauna": 30},
 			"shader": 3,
-			"flora": {"trees": [["oak", 0.30], ["palm", 0.30], ["bamboo", 0.40]], "bush": "berry_bush",
-				"extras": [["fern", 0.06, "forest"], ["mushroom", 0.012, "forest"], ["fern", 0.012, "open"]]}},
+			"flora": {"trees": [["kapok", 0.22], ["palm", 0.26], ["bamboo", 0.34], ["oak", 0.18]], "bush": "berry_bush",
+				"extras": [["fern", 0.05, "forest"], ["mushroom", 0.012, "forest"], ["fern", 0.012, "open"], ["flower_shrub", 0.016, "any"], ["wildflowers", 0.020, "open"]]}},
 	BIOME_TUNDRA: {"name": "Toundra gelée", "desc": "Permafrost, arbres rares, hivers polaires meurtriers.",
 		"temp": [-2.0, 10.0, -8.0, -22.0],
 		"weather": [
@@ -92,8 +92,8 @@ const BIOMES := {
 		"gen": {"lake": -0.60, "marsh": -0.50, "sand": 0.60, "tree": 0.07,
 			"rock": 0.35, "rich": 2, "fauna": 10},
 			"shader": 4,
-			"flora": {"trees": [["pine", 0.45], ["spruce", 0.30], ["dead_tree", 0.25]], "bush": "berry_bush",
-				"extras": [["dry_shrub", 0.012, "open"], ["mushroom", 0.004, "any"]]}},
+			"flora": {"trees": [["pine", 0.30], ["larch", 0.22], ["spruce", 0.18], ["snow_fir", 0.08], ["dead_tree", 0.22]], "bush": "berry_bush",
+				"extras": [["lichen", 0.040, "open"], ["dry_shrub", 0.010, "open"], ["mushroom", 0.004, "any"], ["wildflowers", 0.006, "open"]]}},
 	BIOME_BOREAL: {"name": "Forêt boréale", "desc": "Taïga de sapins et de pins, hivers longs et neigeux, étés frais.",
 		"temp": [3.0, 16.0, 1.0, -14.0],
 		"weather": [
@@ -104,8 +104,8 @@ const BIOMES := {
 		"gen": {"lake": -0.50, "marsh": -0.38, "sand": 0.56, "tree": 0.62,
 			"rock": 0.37, "rich": 4, "fauna": 18},
 		"shader": 5,
-		"flora": {"trees": [["spruce", 0.45], ["pine", 0.35], ["birch", 0.20]], "bush": "berry_bush",
-			"extras": [["fern", 0.03, "forest"], ["mushroom", 0.012, "forest"], ["dry_shrub", 0.004, "open"]]},
+		"flora": {"trees": [["spruce", 0.30], ["pine", 0.24], ["larch", 0.16], ["birch", 0.14], ["snow_fir", 0.16]], "bush": "berry_bush",
+			"extras": [["fern", 0.03, "forest"], ["mushroom", 0.012, "forest"], ["dry_shrub", 0.004, "open"], ["lichen", 0.015, "forest"], ["wildflowers", 0.008, "open"]]},
 		"fauna_mix": ["deer", "deer", "rabbit", "rabbit", "wolf", "fox", "boar", "muskox"]},
 	BIOME_SWAMP: {"name": "Marécage", "desc": "Terres détrempées, saules et cyprès, brouillards et fièvres.",
 		"temp": [14.0, 25.0, 12.0, 4.0],
@@ -117,8 +117,8 @@ const BIOMES := {
 		"gen": {"lake": -0.40, "marsh": -0.30, "sand": 0.70, "tree": 0.48,
 			"rock": 0.44, "rich": 5, "fauna": 18, "marsh_band": 0.20, "gravel": 0.05},
 		"shader": 6,
-		"flora": {"trees": [["willow", 0.50], ["cypress", 0.50]], "bush": "berry_bush",
-			"extras": [["mushroom", 0.018, "forest"], ["fern", 0.03, "forest"], ["fern", 0.01, "open"]]},
+		"flora": {"trees": [["willow", 0.36], ["cypress", 0.30], ["mangrove", 0.34]], "bush": "berry_bush",
+			"extras": [["mushroom", 0.018, "forest"], ["fern", 0.03, "forest"], ["fern", 0.01, "open"], ["reeds", 0.030, "any"], ["flower_shrub", 0.006, "any"]]},
 		"fauna_mix": ["deer", "boar", "boar", "chicken", "rabbit", "fox"]},
 	BIOME_SAVANNA: {"name": "Savane", "desc": "Hautes herbes dorées, acacias isolés, saison sèche écrasante.",
 		"temp": [23.0, 31.0, 21.0, 15.0],
@@ -130,8 +130,8 @@ const BIOMES := {
 		"gen": {"lake": -0.60, "marsh": -0.52, "sand": 0.60, "tree": 0.14,
 			"rock": 0.40, "rich": 4, "fauna": 22, "marsh_band": 0.08, "grass_thr": -0.25, "grass_p": 0.78},
 		"shader": 7,
-		"flora": {"trees": [["acacia", 0.72], ["palm", 0.08], ["dead_tree", 0.10], ["oak", 0.10]], "bush": "berry_bush",
-			"extras": [["dry_shrub", 0.03, "open"], ["cactus", 0.002, "open"]]},
+		"flora": {"trees": [["acacia", 0.54], ["baobab", 0.12], ["palm", 0.07], ["dead_tree", 0.10], ["oak", 0.09], ["joshua", 0.08]], "bush": "berry_bush",
+			"extras": [["tall_grass", 0.060, "open"], ["dry_shrub", 0.022, "open"], ["cactus", 0.002, "open"], ["wildflowers", 0.012, "open"], ["flower_shrub", 0.004, "any"]]},
 		"fauna_mix": ["deer", "deer", "rabbit", "boar", "camel", "horse", "chicken"]},
 	BIOME_GLACIER: {"name": "Glacier", "desc": "Étendue de glace et de neige, résineux rabougris, froid mortel.",
 		"temp": [-10.0, 2.0, -15.0, -30.0],
@@ -143,8 +143,8 @@ const BIOMES := {
 		"gen": {"lake": -0.58, "marsh": -0.50, "sand": 0.80, "tree": 0.045,
 			"rock": 0.33, "rich": 1, "fauna": 8, "marsh_band": 0.05},
 		"shader": 8,
-		"flora": {"trees": [["spruce", 0.45], ["pine", 0.30], ["dead_tree", 0.25]], "bush": "dry_shrub",
-			"extras": [["dry_shrub", 0.008, "open"]]},
+		"flora": {"trees": [["snow_fir", 0.32], ["spruce", 0.24], ["pine", 0.14], ["dead_tree", 0.18], ["larch", 0.12]], "bush": "dry_shrub",
+			"extras": [["dry_shrub", 0.008, "open"], ["lichen", 0.030, "open"]]},
 		"fauna_mix": ["rabbit", "rabbit", "muskox", "wolf", "bear"]},
 }
 
@@ -589,6 +589,21 @@ const P_CACTUS := "cactus"
 const P_DRY_SHRUB := "dry_shrub"
 const P_FERN := "fern"
 const P_MUSHROOM := "mushroom"
+# diversité de la flore (arbres à bois, buissons, décors herbacés)
+const P_MAPLE := "maple"
+const P_BEECH := "beech"
+const P_LARCH := "larch"
+const P_SNOW_FIR := "snow_fir"
+const P_BAOBAB := "baobab"
+const P_MANGROVE := "mangrove"
+const P_KAPOK := "kapok"
+const P_JOSHUA := "joshua"
+const P_FLOWER_SHRUB := "flower_shrub"
+const P_SAGUARO := "saguaro"
+const P_WILDFLOWERS := "wildflowers"
+const P_TALL_GRASS := "tall_grass"
+const P_REEDS := "reeds"
+const P_LICHEN := "lichen"
 
 ## kind: grass | tree | bush | crop | wild. days: jours pour croissance complète.
 ## yield: objets récoltés à maturité. blocks: bloque le passage.
@@ -616,6 +631,21 @@ const PLANTS := {
 	P_DRY_SHRUB: {"name": "Arbuste sec", "kind": "bush", "days": 7.0, "yield": {WOOD: 3}, "blocks": false},
 	P_FERN: {"name": "Fougère géante", "kind": "bush", "days": 8.0, "yield": {MED: 1}, "blocks": false, "regrow": true},
 	P_MUSHROOM: {"name": "Champignons", "kind": "wild", "days": 6.0, "yield": {BERRIES: 3}, "blocks": false, "regrow": true},
+	# --- diversité : arbres supplémentaires, buissons et décors (kind "grass" = herbe décorative)
+	P_MAPLE: {"name": "Érable", "kind": "tree", "days": 20.0, "yield": {WOOD: 28}, "blocks": false},
+	P_BEECH: {"name": "Hêtre", "kind": "tree", "days": 24.0, "yield": {WOOD: 34}, "blocks": false},
+	P_LARCH: {"name": "Mélèze", "kind": "tree", "days": 19.0, "yield": {WOOD: 25}, "blocks": false},
+	P_SNOW_FIR: {"name": "Sapin enneigé", "kind": "tree", "days": 21.0, "yield": {WOOD: 26}, "blocks": false},
+	P_BAOBAB: {"name": "Baobab", "kind": "tree", "days": 30.0, "yield": {WOOD: 44}, "blocks": false},
+	P_MANGROVE: {"name": "Palétuvier", "kind": "tree", "days": 16.0, "yield": {WOOD: 22}, "blocks": false},
+	P_KAPOK: {"name": "Kapokier", "kind": "tree", "days": 26.0, "yield": {WOOD: 38}, "blocks": false},
+	P_JOSHUA: {"name": "Arbre de Josué", "kind": "tree", "days": 13.0, "yield": {WOOD: 16}, "blocks": false},
+	P_FLOWER_SHRUB: {"name": "Arbuste fleuri", "kind": "bush", "days": 8.0, "yield": {BERRIES: 5}, "blocks": false, "regrow": true},
+	P_SAGUARO: {"name": "Saguaro", "kind": "bush", "days": 11.0, "yield": {BERRIES: 7}, "blocks": false, "regrow": true},
+	P_WILDFLOWERS: {"name": "Fleurs sauvages", "kind": "grass", "days": 6.0, "yield": {}, "blocks": false},
+	P_TALL_GRASS: {"name": "Hautes herbes", "kind": "grass", "days": 6.0, "yield": {}, "blocks": false},
+	P_REEDS: {"name": "Roseaux", "kind": "grass", "days": 6.0, "yield": {}, "blocks": false},
+	P_LICHEN: {"name": "Lichens", "kind": "grass", "days": 6.0, "yield": {}, "blocks": false},
 }
 
 # ---------------------------------------------------------------- bâtiments

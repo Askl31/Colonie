@@ -8,7 +8,7 @@ static var ground_style := 0
 
 const TREE_IDS := ["pine", "spruce", "palm", "acacia", "willow", "cypress", "bamboo", "dead_tree"]
 
-static func draw(def_id: String, _stage: int, variant: int, rng: RandomNumberGenerator) -> Image:
+static func draw(def_id: String, _stage: int, variant: int, rng: RandomNumberGenerator, season := 1) -> Image:
 	## Image de la plante demandée ou null si l'id n'est pas de ce module.
 	var v5 := posmod(variant, 5)
 	match def_id:
@@ -25,11 +25,37 @@ static func draw(def_id: String, _stage: int, variant: int, rng: RandomNumberGen
 		"fern": return _fern(posmod(variant, 3), rng)
 		"mushroom": return _mushroom(posmod(variant, 3), rng)
 		"cotton": return _cotton(_stage, rng)
-	return null
+		_: return FloraArtExt.draw(def_id, variant, rng, season)
 
 # ---------------------------------------------------------------- outils
 
+static func polish(im: Image) -> void:
+	## Volume final : liseré de lumière sur les bords haut/gauche des masses opaques
+	## et bord d'ombre bas/droite (lumière venant d'en haut à gauche, comme le reste du jeu).
+	var w := im.get_width()
+	var h := im.get_height()
+	var src: Image = im.duplicate()
+	for y in h:
+		for x in w:
+			var c := src.get_pixel(x, y)
+			if c.a < 0.9:
+				continue
+			var lit := _alpha_at(src, x - 1, y - 1) < 0.3 or _alpha_at(src, x, y - 1) < 0.3 \
+				or _alpha_at(src, x - 1, y) < 0.3
+			var shade := _alpha_at(src, x + 1, y + 1) < 0.3 or _alpha_at(src, x, y + 1) < 0.3 \
+				or _alpha_at(src, x + 1, y) < 0.3
+			if lit and not shade:
+				im.set_pixel(x, y, Color(c.r, c.g, c.b, c.a).lightened(0.14))
+			elif shade and not lit:
+				im.set_pixel(x, y, Color(c.r, c.g, c.b, c.a).darkened(0.2))
+
+static func _alpha_at(im: Image, x: int, y: int) -> float:
+	if x < 0 or y < 0 or x >= im.get_width() or y >= im.get_height():
+		return 0.0
+	return im.get_pixel(x, y).a
+
 static func _ol(im: Image) -> void:
+	polish(im)
 	TexGen._aa_outline(im, Color(0.09, 0.08, 0.05, 0.70), 1.1)
 
 static func _leafy(im: Image, blobs: Array, leaf: Color, rng: RandomNumberGenerator,
