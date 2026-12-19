@@ -404,7 +404,7 @@ func _add_tab_badge(b: Button, menu: String) -> void:
 	var bw := int(ceil(l.get_theme_font("font").get_string_size(TAB_KEYS[menu],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, HudStyle.FS_SMALL).x)) + 3
 	b.set_meta("badge_w", bw)
-	_anchored(l, 1.0, 0.0, 1.0, 0.0, -bw - 4, -2, -4, 13)
+	_anchored(l, 1.0, 0.0, 1.0, 0.0, -bw - 5, 1, -5, 15)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 	b.add_child(l)

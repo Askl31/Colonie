@@ -146,24 +146,34 @@ const SEASON_IDS := ["spring", "summer", "autumn", "winter"]
 func _trees_seasons_board() -> void:
 	for cold in [false, true]:
 		FloraArtExt.cold_winter = cold
-		var scale := 3
-		var cell := Vector2i(68 * scale + 6, 88 * scale + 6)
-		var nv := 3
-		var species: Array = FloraArtExt.DECIDUOUS
-		var sheet := Image.create(cell.x * nv * 4 + 40, cell.y * species.size() + 8, false, Image.FORMAT_RGBA8)
-		sheet.fill(Color("#4a5a3a"))
-		for r in species.size():
-			for s in 4:
-				for v in nv:
-					var im: Image = TexGen.plant(species[r], 4, v, s).get_image()
-					im.convert(Image.FORMAT_RGBA8)
-					im.resize(im.get_width() * scale, im.get_height() * scale, Image.INTERPOLATE_NEAREST)
-					sheet.blend_rect(im, Rect2i(Vector2i.ZERO, im.get_size()),
-						Vector2i((s * nv + v) * cell.x + s * 10 + 3, r * cell.y + 4))
-		var path := OUT + ("trees_seasons_cold.png" if cold else "trees_seasons.png")
-		sheet.save_png(path)
-		print("écrit ", path)
+		var sfx := "_cold" if cold else ""
+		_board(FloraArtExt.DECIDUOUS, 3, 3, OUT + "trees_seasons%s.png" % sfx)
+		_board(["berry_bush", "flower_shrub"], 3, 4, OUT + "bushes_seasons%s.png" % sfx)
 	FloraArtExt.cold_winter = false
+	_board(["baobab"], 5, 3, OUT + "baobab.png", false)
+
+## Planche : une ligne par espèce, 4 saisons x nv variantes (ou nv variantes seules si seasonal = false).
+func _board(species: Array, nv: int, scale: int, path: String, seasonal := true) -> void:
+	var ns := 4 if seasonal else 1
+	var tw := 0
+	var th := 0
+	for pid in species:
+		var im0: Image = TexGen.plant(pid, 4, 0, 1).get_image()
+		tw = maxi(tw, im0.get_width())
+		th = maxi(th, im0.get_height())
+	var cell := Vector2i(tw * scale + 6, th * scale + 6)
+	var sheet := Image.create(cell.x * nv * ns + 10 * ns + 10, cell.y * species.size() + 8, false, Image.FORMAT_RGBA8)
+	sheet.fill(Color("#4a5a3a"))
+	for r in species.size():
+		for s in ns:
+			for v in nv:
+				var im: Image = TexGen.plant(species[r], 4, v, s if seasonal else 1).get_image()
+				im.convert(Image.FORMAT_RGBA8)
+				im.resize(im.get_width() * scale, im.get_height() * scale, Image.INTERPOLATE_NEAREST)
+				sheet.blend_rect(im, Rect2i(Vector2i.ZERO, im.get_size()),
+					Vector2i((s * nv + v) * cell.x + s * 10 + 3, r * cell.y + 4))
+	sheet.save_png(path)
+	print("écrit ", path)
 
 func _seasons_temperate() -> void:
 	vp = SubViewport.new()

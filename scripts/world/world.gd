@@ -26,6 +26,20 @@ var _bcat: Dictionary = {"bp": {}, "bed": {}, "prison": {}, "joy": {}, "hive": {
 ## caches qui dépendent de la liste des plans (tri par distance des bâtisseurs).
 var bp_ver := 0
 var items: Dictionary[int, Array] = {}     # tile_idx -> Array[ItemStack]
+## Index des piles (perf, session 35) : item_id -> {tile_idx: true} (tuiles ayant au moins
+## une pile de cet id ; n / forbidden sont re-vérifiés par les appelants). `_item_seq` donne
+## le rang de chaque clé dans `items` (ordre d'insertion du dictionnaire) pour que les
+## requêtes retrouvent EXACTEMENT l'ordre d'un scan complet. Maintenu par add_item /
+## take_items / tick_items / set_item_stacks ; tout accès direct à `items` doit appeler
+## rebuild_item_index().
+var _item_ids: Dictionary = {}
+var _item_seq: Dictionary = {}
+var _item_seq_n := 0
+var _tile_ids: Dictionary = {}     # tile_idx -> Array[String] des ids indexés
+## Rang des bâtiments dans `buildings` (ordre d'insertion), pour des parcours spatiaux
+## dans le même ordre qu'un scan complet.
+var _bseq: Dictionary = {}
+var _bseq_n := 0
 var designations: Dictionary[String, Dictionary] = {}  # type -> Dictionary(tile_idx -> true)
 var stock_zones: Array[Rect2i] = []   # Array[Rect2i]
 var grow_zones: Array[Dictionary] = []    # Array[{rect: Rect2i, plant: String}]
@@ -71,6 +85,8 @@ func setup() -> void:
 func _index_building(tile_idx: int, b: Building) -> void:
 	## Range un bâtiment dans les index de catégories.
 	var d: Dictionary = b.def()
+	_bseq[tile_idx] = _bseq_n
+	_bseq_n += 1
 	if not b.natural:
 		_bcat["bench"][tile_idx] = true
 		if d.blocks:
@@ -104,6 +120,8 @@ func _index_building(tile_idx: int, b: Building) -> void:
 func rebuild_bcat() -> void:
 	## Reconstruit tous les index depuis `buildings` (chargement, écrasement).
 	bp_ver += 1
+	_bseq = {}
+	_bseq_n = 0
 	for c in BCATS:
 		_bcat[c] = {}
 	for tile_idx in buildings:
@@ -224,6 +242,7 @@ func add_building(v: Vector2i, def_id: String, blueprint := false, natural := fa
 func remove_building(v: Vector2i) -> void:
 	var old: Building = buildings.get(idx_of(v))
 	if buildings.erase(idx_of(v)):
+		_bseq.erase(idx_of(v))
 		for c in BCATS:
 			if _bcat[c].erase(idx_of(v)) and c == "bp":
 				bp_ver += 1
@@ -320,6 +339,7 @@ func add_item(v: Vector2i, item_id: String, count: int, quality := -1) -> void:
 		stacks.append(s)
 		remaining -= n
 	items[i] = stacks
+	_reindex_tile(i)
 	dirty[i] = true
 
 func take_items(v: Vector2i, item_id: String, count: int) -> int:
@@ -343,9 +363,87 @@ func take_items(v: Vector2i, item_id: String, count: int) -> int:
 		items.erase(i)
 	else:
 		items[i] = stacks
+	_reindex_tile(i)
 	if got > 0:
 		dirty[i] = true
 	return got
+
+func set_item_stacks(i: int, stacks: Array) -> void:
+	## Pose directement la liste de piles d'une tuile (chargement de sauvegarde).
+	items[i] = stacks
+	_reindex_tile(i)
+
+func _reindex_tile(i: int) -> void:
+	## Resynchronise l'index des piles pour la tuile i (après toute mutation de items[i]).
+	var old: Array = _tile_ids.get(i, [])
+	var stacks: Array = items.get(i, [])
+	var now: Array = []
+	for s: ItemStack in stacks:
+		if not now.has(s.id):
+			now.append(s.id)
+	for id: String in old:
+		if not now.has(id):
+			var m: Dictionary = _item_ids.get(id, {})
+			m.erase(i)
+	for id: String in now:
+		if not _item_ids.has(id):
+			_item_ids[id] = {}
+		_item_ids[id][i] = true
+	if now.is_empty():
+		_tile_ids.erase(i)
+	else:
+		_tile_ids[i] = now
+	if items.has(i):
+		if not _item_seq.has(i):
+			_item_seq[i] = _item_seq_n
+			_item_seq_n += 1
+	else:
+		_item_seq.erase(i)
+
+func rebuild_item_index() -> void:
+	## Reconstruit l'index des piles depuis `items` (après un accès direct au dictionnaire).
+	_item_ids = {}
+	_item_seq = {}
+	_item_seq_n = 0
+	_tile_ids = {}
+	for i in items:
+		_reindex_tile(i)
+
+func item_tiles_ordered(item_ids: Array) -> Array[int]:
+	## Indices de tuiles contenant au moins une pile d'un des ids donnés, dans l'ordre des
+	## clés de `items` (identique à un scan complet). Les appelants re-vérifient les piles.
+	var seen: Dictionary = {}
+	for id: String in item_ids:
+		for i in _item_ids.get(id, {}):
+			if items.has(i):
+				seen[i] = true
+	var keyed: Array = []
+	for i in seen:
+		keyed.append([_item_seq.get(i, 0), i])
+	keyed.sort_custom(func(a, b): return a[0] < b[0])
+	var out: Array[int] = []
+	for e in keyed:
+		out.append(e[1])
+	return out
+
+func buildings_in_radius(c: Vector2, radius: float) -> Array[int]:
+	## Indices des bâtiments dont le centre est à <= radius de c, dans l'ordre des clés de
+	## `buildings` (identique à un scan complet).
+	var x0 := maxi(0, int(floor(c.x - radius - 0.5)))
+	var x1 := mini(w - 1, int(ceil(c.x + radius - 0.5)))
+	var y0 := maxi(0, int(floor(c.y - radius - 0.5)))
+	var y1 := mini(h - 1, int(ceil(c.y + radius - 0.5)))
+	var keyed: Array = []
+	for y in range(y0, y1 + 1):
+		for x in range(x0, x1 + 1):
+			var idx := y * w + x
+			if buildings.has(idx) and Vector2(x + 0.5, y + 0.5).distance_to(c) <= radius:
+				keyed.append([_bseq.get(idx, 0), idx])
+	keyed.sort_custom(func(a, b): return a[0] < b[0])
+	var out: Array[int] = []
+	for e in keyed:
+		out.append(e[1])
+	return out
 
 func total_item(item_id: String) -> int:
 	var total := 0
@@ -416,6 +514,7 @@ func tick_items() -> void:
 				changed = true
 		if changed:
 			dirty[tile_idx] = true
+			_reindex_tile(tile_idx)
 
 # ------------------------------------------------------------- circulation
 

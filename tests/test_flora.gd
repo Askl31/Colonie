@@ -101,6 +101,38 @@ func _ready() -> void:
 			print("  manquant : ", all_new[i])
 	check(ok, "toutes les nouvelles plantes restaurées")
 	DirAccess.remove_absolute("user://_t_flora.json")
+	# 3b) coupe réelle : un colon désigné « couper » abat chaque nouvelle essence
+	Game.new_game(21, "temperate")
+	Game.set_speed(3)
+	var w2 := Game.world
+	var cb := w2.cam_start + Vector2i(4, -6)
+	var chop_spots: Array = []
+	for i in NEW_TREES.size():
+		var v := cb + Vector2i((i % 4) * 2, (i / 4) * 2)
+		w2.remove_plant(v)
+		w2.remove_building(v)
+		w2.set_terrain(v, Defs.SOIL)
+		w2.add_plant(v, NEW_TREES[i], 1.0)
+		w2.designate("chop", v)
+		chop_spots.append(v)
+	var wood0 := w2.total_item(Defs.WOOD)
+	var ticks := 0
+	while ticks < 90000:
+		Game.sim_tick()
+		ticks += 1
+		var left := 0
+		for v in chop_spots:
+			if w2.plant_at(v) != null:
+				left += 1
+		if left == 0:
+			break
+	var cut := 0
+	for i in NEW_TREES.size():
+		var gone: bool = w2.plant_at(chop_spots[i]) == null
+		cut += 1 if gone else 0
+		check(gone, "%s : abattu par un colon (%d ticks max)" % [NEW_TREES[i], ticks])
+	var wood1 := w2.total_item(Defs.WOOD)
+	check(wood1 - wood0 > 20 * cut, "du bois est apparu après la coupe réelle (+%d bois pour %d arbres, %d ticks)" % [wood1 - wood0, cut, ticks])
 	# 4) cartes : chaque biome produit plusieurs arbres différents près du camp
 	for bid in Defs.BIOMES:
 		Game.new_game(5, bid)

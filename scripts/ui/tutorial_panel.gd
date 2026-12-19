@@ -224,17 +224,38 @@ class TutorialHighlight extends Control:
 	var target: Control = null
 	var _t := 0.0
 
+	var redraw_count := 0
+	var _acc := 0.0
+	var _was_shown := false
+
 	func _init() -> void:
 		set_anchors_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	func _ready() -> void:
+		set_process(target != null)   # _process s'active seul à l'entrée dans l'arbre
+
 	func set_target(t: Control) -> void:
 		target = t
+		_was_shown = false
+		set_process(t != null)   # sans cible : aucun redraw
+		redraw_count += 1
 		queue_redraw()
 
+	## Clignotement : redessin à ~20 Hz seulement tant que la cible est visible ;
+	## un dernier redraw efface le cadre quand elle disparaît.
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		_acc += delta
+		if _acc < 0.05:
+			return
+		_acc = 0.0
+		var shown: bool = target != null and is_instance_valid(target) \
+				and target.is_visible_in_tree() and is_visible_in_tree()
+		if shown or _was_shown:
+			redraw_count += 1
+			queue_redraw()
+		_was_shown = shown
 
 	func _draw() -> void:
 		if target == null or not is_instance_valid(target) \

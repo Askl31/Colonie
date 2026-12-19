@@ -247,12 +247,12 @@ static func _deciduous_foliage(im: Image, blobs: Array, cx: float, is_oak: bool,
 				leaf_hi if (fy < 22.0 and fx < cx + 4.0) else leaf_d)
 
 ## Clé de cache d'une plante. La saison n'y figure que pour les essences caduques
-## (FloraArtExt.DECIDUOUS) : les autres gardent une seule texture toute l'année.
+## (FloraArtExt.SEASONAL : arbres caducs et buissons) : les autres gardent une seule texture toute l'année.
 static func plant_key(def_id: String, stage: int, variant: int, season: int) -> String:
 	var key := "p_hd2_%s_%d_%d" % [def_id, stage, variant]
 	if def_id == Defs.P_GRASS and FloraArt.ground_style != 0:
 		key += "_s%d" % FloraArt.ground_style   # herbe propre au biome (flora_art.gd)
-	elif def_id in FloraArtExt.DECIDUOUS:
+	elif def_id in FloraArtExt.SEASONAL:
 		var sea := clampi(season, 0, 3) if season >= 0 else 1   # défaut : été
 		key += "_q%d" % sea
 		if sea == 3 and FloraArtExt.cold_winter:
@@ -262,7 +262,7 @@ static func plant_key(def_id: String, stage: int, variant: int, season: int) -> 
 static func plant_cached(def_id: String, stage: int, variant: int, season: int) -> bool:
 	return _cache.has(plant_key(def_id, stage, variant, season))
 
-## season : 0 printemps .. 3 hiver (Game.season()) ; sans effet hors essences caduques.
+## season : 0 printemps .. 3 hiver (Game.season()) ; sans effet hors essences caduques et buissons saisonniers.
 static func plant(def_id: String, stage: int = 4, variant: int = 0, season: int = -1) -> Texture2D:
 	var key := plant_key(def_id, stage, variant, season)
 	var sea := clampi(season, 0, 3) if season >= 0 else 1
@@ -379,28 +379,7 @@ static func plant(def_id: String, stage: int = 4, variant: int = 0, season: int 
 			_aa_outline(im, Color(0.09, 0.08, 0.05, 0.70), 1.1)
 
 		Defs.P_BERRY:
-			im = _img(48, 40)
-			var d := Color("#2a4d1b")
-			var m := Color("#3d6d29")
-			var l := Color("#58903e")
-			_aa_ellipse(im, 24, 26, 17.5, 10.5, d)
-			_aa_circle(im, 14, 22, 8.5, d)
-			_aa_circle(im, 34, 22, 8.5, d)
-			_aa_ellipse(im, 23, 22, 15.0, 8.5, m)
-			_aa_circle(im, 15, 19, 7.0, m)
-			_aa_circle(im, 32, 19, 7.0, m)
-			_aa_ellipse(im, 21, 16, 10.0, 6.0, l)
-			_aa_circle(im, 15, 16, 4.5, l)
-			for i in 10:
-				var a := TAU * i / 10.0 + rng.randf_range(-0.2, 0.2)
-				var rr := rng.randf_range(0.35, 0.85)
-				var bx := 24.0 + cos(a) * 12.0 * rr
-				var by := 21.0 + sin(a) * 7.0 * rr
-				_aa_circle(im, bx, by, 2.3, Color("#a82838"))
-				_aa_circle(im, bx - 0.5, by - 0.5, 1.5, Color("#db4252"))
-				_aa_circle(im, bx - 0.9, by - 0.9, 0.65, Color(1, 0.9, 0.92, 0.85))
-			FloraArt.polish(im)
-			_aa_outline(im, Color(0.10, 0.11, 0.06, 0.68), 1.0)
+			im = FloraArtExt.berry_bush(posmod(variant, 3), sea, rng)   # saisonnier (flora_art_ext.gd)
 
 		Defs.P_HEAL:
 			im = _img(44, 44)

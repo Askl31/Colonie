@@ -10,6 +10,9 @@ const TREE_IDS := ["maple", "beech", "larch", "snow_fir", "baobab", "mangrove", 
 ## 3 hiver). Les autres plantes ignorent la saison (même texture toute l'année).
 const DECIDUOUS := ["oak", "birch", "maple", "beech", "larch"]
 
+## Plantes dont le sprite change avec la saison : arbres caducs + buissons (baies, fleurs).
+const SEASONAL := ["oak", "birch", "maple", "beech", "larch", "berry_bush", "flower_shrub"]
+
 ## Biome à hiver froid : les branches nues portent un peu de neige (fixé par WorldView).
 static var cold_winter := false
 
@@ -24,7 +27,8 @@ static func draw(def_id: String, variant: int, rng: RandomNumberGenerator, seaso
 		"mangrove": return _mangrove(v5, rng)
 		"kapok": return _kapok(v5, rng)
 		"joshua": return _joshua(v5, rng)
-		"flower_shrub": return _flower_shrub(posmod(variant, 3), rng)
+		"flower_shrub": return _flower_shrub(posmod(variant, 3), clampi(season, 0, 3), rng)
+		"berry_bush": return berry_bush(posmod(variant, 3), clampi(season, 0, 3), rng)
 		"saguaro": return _saguaro(posmod(variant, 3), rng)
 		"wildflowers": return _wildflowers(v5, rng)
 		"tall_grass": return _tall_grass(v5, rng)
@@ -308,47 +312,110 @@ static func _snow_fir(v5: int, rng: RandomNumberGenerator) -> Image:
 	return im
 
 static func _baobab(v5: int, rng: RandomNumberGenerator) -> Image:
-	## Baobab : tronc-bouteille énorme, branches courtes en racines dressées, maigre couronne.
+	## Baobab : tronc massif évasé à l'écorce sillonnée, grosses branches tortueuses qui
+	## partent du sommet, couronne plate et clairsemée en paquets de feuilles.
 	var im := TexGen._img(68, 88)
 	var lean := (v5 - 2) * 0.8
 	var cx := 34.0 + lean
 	var bark := Color("#8c7458") if v5 % 2 == 0 else Color("#7d6a52")
-	for y in range(79, 30, -1):
-		var t := float(79 - y) / 49.0
-		var w := 6.5 + 8.5 * pow(1.0 - t, 0.55) - 3.0 * t * t
-		w = maxf(w, 4.4)
-		var yc := float(y)
+	var phase := rng.randf_range(0.0, TAU)
+	var xs := {}
+	var ws := {}
+	# racines-contreforts
+	for sx in [-1.0, 1.0]:
+		TexGen._aa_capsule(im, Vector2(34.0 + sx * 17.0, 81.0), Vector2(34.0 + sx * 10.0, 70.0), 2.6, bark.darkened(0.42))
+	# tronc évasé : silhouette ligne par ligne
+	for y in range(80, 37, -1):
+		var t := float(79 - y) / 41.0
+		var w := 9.0 + 6.8 * pow(maxf(1.0 - t, 0.0), 2.4) + 1.3 * sin(clampf(t, 0.0, 1.0) * PI) + 0.5 * sin(y * 0.4 + phase)
 		var xc := lerpf(34.0, cx, t)
-		TexGen._aa_ellipse(im, xc, yc, w, 1.5, bark.darkened(0.38))
-		TexGen._aa_ellipse(im, xc - w * 0.08, yc, w * 0.88, 1.4, bark)
-		TexGen._aa_ellipse(im, xc - w * 0.42, yc, w * 0.32, 1.3, bark.lightened(0.16))
-	# plis verticaux de l'écorce
-	for i in 10:
-		var x := 34.0 + rng.randf_range(-11.0, 11.0)
-		var y0 := rng.randf_range(44.0, 70.0)
-		TexGen._aa_capsule(im, Vector2(x, y0), Vector2(x + rng.randf_range(-1.0, 1.0), y0 + rng.randf_range(4.0, 9.0)),
-			0.45, bark.darkened(0.4))
-	# branches sinueuses
-	var tips := [Vector2(cx - 21, 20), Vector2(cx - 8, 14), Vector2(cx + 7, 13), Vector2(cx + 21, 21)]
-	for tp in tips:
-		var tip: Vector2 = tp
-		var mid := Vector2(cx, 40).lerp(tip, 0.5) + Vector2(0, -2)
-		TexGen._aa_capsule(im, Vector2(cx, 38), mid, 2.6, bark.darkened(0.35))
-		TexGen._aa_capsule(im, mid, tip, 1.8, bark.darkened(0.3))
-		TexGen._aa_capsule(im, Vector2(cx, 37), mid - Vector2(0, 0.5), 1.6, bark)
+		xs[y] = xc
+		ws[y] = w
+		TexGen._aa_ellipse(im, xc, float(y), w, 1.5, bark.darkened(0.4))
+	# ombrage (haut-gauche) et écorce : sillons verticaux sinueux, éclats, mouchetures
+	for y in range(80, 37, -1):
+		var xc: float = xs[y]
+		var w: float = ws[y]
+		for x in range(int(xc - w) - 1, int(xc + w) + 2):
+			var c := im.get_pixel(x, y)
+			if c.a < 0.6:
+				continue
+			var u := clampf((float(x) - xc) / w, -1.0, 1.0)
+			var k := (u + 1.0) * 0.5
+			var col := bark.lightened(0.20).lerp(bark.darkened(0.40), pow(k, 0.85))
+			var fur := sin(float(x) * 0.95 + sin(float(y) * 0.13 + phase) * 2.4 + phase * 0.7)
+			if fur > 0.62:
+				col = col.darkened(0.30)
+			elif fur < -0.88:
+				col = col.lightened(0.12)
+			var h := fmod(absf(sin(float(x) * 12.9898 + float(y) * 78.233 + phase) * 43758.5453), 1.0)
+			if h > 0.9:
+				col = col.darkened(0.14)
+			elif h < 0.05:
+				col = col.lightened(0.1)
+			im.set_pixel(x, y, Color(col.r, col.g, col.b, c.a))
+	# bourrelets horizontaux et crevasses
+	for i in 3:
+		var y := 47 + i * 11 + rng.randi_range(-2, 2)
+		var xc: float = xs[y]
+		var w: float = ws[y]
+		TexGen._aa_capsule(im, Vector2(xc - w * 0.7, float(y)), Vector2(xc + w * rng.randf_range(0.2, 0.7), float(y) + 0.8),
+			0.55, bark.darkened(0.45))
+	for i in 7:
+		var y0 := rng.randf_range(50.0, 74.0)
+		var xc: float = xs[int(y0)]
+		var w: float = ws[int(y0)]
+		var x0 := xc + rng.randf_range(-0.8, 0.5) * w
+		TexGen._aa_capsule(im, Vector2(x0, y0), Vector2(x0 + rng.randf_range(-1.2, 1.2), y0 + rng.randf_range(5.0, 10.0)),
+			0.5, bark.darkened(0.5))
+	# grosses branches tortueuses depuis le sommet du tronc
+	var top := Vector2(cx, 41.0)
+	var ends := [Vector2(cx - 21, 22), Vector2(cx - 12, 14), Vector2(cx + 1, 18), Vector2(cx + 12, 13), Vector2(cx + 21, 21)]
+	var tips: Array = []
+	for i in ends.size():
+		var e: Vector2 = ends[i]
+		e += Vector2(rng.randf_range(-2.0, 2.0), rng.randf_range(-1.5, 2.0))
+		var p0 := top + Vector2((e.x - top.x) * 0.1, -1.0)
+		var p1 := p0.lerp(e, 0.38) + Vector2(rng.randf_range(-3.0, 3.0), rng.randf_range(1.0, 4.0))
+		var p2 := p0.lerp(e, 0.72) + Vector2(rng.randf_range(-2.5, 2.5), rng.randf_range(-3.5, 0.5))
+		var r0 := 3.9 if (i == 1 or i == 3) else 3.2
+		for pass_i in 2:
+			var dark := pass_i == 0
+			var col := bark.darkened(0.38) if dark else bark.darkened(0.08)
+			var dr := 0.0 if dark else -0.8
+			TexGen._aa_capsule(im, p0, p1, r0 + dr + (0.5 if dark else 0.0), col)
+			TexGen._aa_capsule(im, p1, p2, r0 * 0.68 + dr + (0.4 if dark else 0.0), col)
+			TexGen._aa_capsule(im, p2, e, r0 * 0.42 + dr * 0.5 + (0.3 if dark else 0.0), col)
+		TexGen._aa_capsule(im, p0 + Vector2(-0.8, -0.8), p1 + Vector2(-0.8, -0.8), r0 * 0.28, bark.lightened(0.22))
+		# fourche terminale
+		var fa := (e - p2).angle()
+		for sgn in [-1.0, 1.0]:
+			var fe: Vector2 = e + Vector2(cos(fa + sgn * 0.7), sin(fa + sgn * 0.7)) * rng.randf_range(4.0, 6.5)
+			TexGen._aa_capsule(im, e, fe, 1.1, bark.darkened(0.3))
+			tips.append(fe)
+		tips.append(e)
+	# couronne plate et clairsemée : paquets de feuilles posés sur les extrémités
 	var leaf := Color("#6f9a34") if v5 < 3 else Color("#8aa83a")
 	var blobs: Array = []
 	for tp in tips:
 		var tip: Vector2 = tp
-		blobs.append([tip.x, tip.y - 1.0, 8.5 + rng.randf_range(0.0, 2.0)])
-	blobs.append([cx, 16.0, 9.5])
-	_crown(im, blobs, leaf, rng, 0.40, 18)
+		if rng.randf() < 0.22:
+			continue   # trous : on voit le ciel entre les paquets
+		blobs.append([tip.x + rng.randf_range(-1.0, 1.0), tip.y - 2.0, rng.randf_range(4.2, 6.0)])
+		if rng.randf() < 0.6:
+			blobs.append([tip.x + rng.randf_range(-5.0, 5.0), tip.y - 3.5 + rng.randf_range(-1.0, 1.0), rng.randf_range(3.2, 4.6)])
+	_crown(im, blobs, leaf, rng, 0.40, 16)
+	# petits paquets de feuilles isolés sur la couronne
+	for i in 10:
+		var b: Array = blobs[rng.randi() % blobs.size()]
+		TexGen._aa_circle(im, float(b[0]) + rng.randf_range(-5.0, 5.0), float(b[1]) + rng.randf_range(-3.0, 3.0),
+			rng.randf_range(1.2, 2.0), leaf.lightened(0.12) if i % 2 == 0 else leaf.darkened(0.2))
 	# gros fruits pendants
 	for i in 3:
-		var tip: Vector2 = tips[(i * 2) % 4]
-		TexGen._aa_capsule(im, tip + Vector2(0, 5), tip + Vector2(0, 9), 0.4, bark)
-		TexGen._aa_ellipse(im, tip.x, tip.y + 11.0, 2.0, 3.0, Color("#b09060"))
-		TexGen._aa_ellipse(im, tip.x - 0.6, tip.y + 10.0, 0.8, 1.4, Color("#d8c08e"))
+		var tip: Vector2 = ends[(i * 2) % 5]
+		TexGen._aa_capsule(im, tip + Vector2(0, 2), tip + Vector2(0, 7), 0.4, bark)
+		TexGen._aa_ellipse(im, tip.x, tip.y + 9.0, 1.9, 2.8, Color("#b09060"))
+		TexGen._aa_ellipse(im, tip.x - 0.6, tip.y + 8.0, 0.8, 1.3, Color("#d8c08e"))
 	FloraArt._ol(im)
 	return im
 
@@ -473,31 +540,135 @@ static func _joshua(v5: int, rng: RandomNumberGenerator) -> Image:
 
 # ---------------------------------------------------------------- buissons et décors
 
-static func _flower_shrub(v3: int, rng: RandomNumberGenerator) -> Image:
+# Buissons saisonniers (buisson à baies, arbuste fleuri) : printemps = bourgeons / fleurs,
+# été = baies mûres / pleine floraison, automne = feuillage roussi, hiver = ramure
+# clairsemée brune (avec un peu de neige en biome froid). Les baies du buisson à baies
+# restent visibles toute l'année (en nombre variable) : le joueur voit toujours ce qui
+# est récoltable. La silhouette (aléa « srng ») est identique d'une saison à l'autre.
+
+static func _bush_palette(berry: bool, season: int, v3: int) -> Array:
+	## [sombre, moyen, clair] du feuillage.
+	match season:
+		0:
+			return [Color("#2c5a20"), Color("#4c8c34"), Color("#7cba56")] if berry \
+				else [Color("#2c5a22"), Color("#4e9036"), Color("#82c05c")]
+		2:
+			var tint := (v3 - 1) * 0.02
+			return [Color("#52301a").lightened(tint), Color("#8e4f22").lightened(tint), Color("#c08032").lightened(tint)] if berry \
+				else [Color("#583a1a").lightened(tint), Color("#8c6226").lightened(tint), Color("#bc9038").lightened(tint)]
+		3:
+			return [Color("#2e2218"), Color("#4a3826"), Color("#66503a")]
+	return [Color("#2a4d1b"), Color("#3d6d29"), Color("#58903e")] if berry \
+		else [Color("#2a4d1b"), Color("#3f7a2c"), Color("#62a042")]
+
+static func _bush_mound(im: Image, pal: Array, dy: float) -> void:
+	var d: Color = pal[0]
+	var m: Color = pal[1]
+	var l: Color = pal[2]
+	TexGen._aa_ellipse(im, 24, 26.0 + dy, 17.5, 10.5, d)
+	TexGen._aa_circle(im, 14, 22.0 + dy, 8.5, d)
+	TexGen._aa_circle(im, 34, 22.0 + dy, 8.5, d)
+	TexGen._aa_ellipse(im, 23, 22.0 + dy, 15.0, 8.5, m)
+	TexGen._aa_circle(im, 15, 19.0 + dy, 7.0, m)
+	TexGen._aa_circle(im, 32, 19.0 + dy, 7.0, m)
+	TexGen._aa_ellipse(im, 21, 16.0 + dy, 10.0, 6.0, l)
+	TexGen._aa_circle(im, 15, 16.0 + dy, 4.5, l)
+
+static func _bush_bare(im: Image, srng: RandomNumberGenerator, rng: RandomNumberGenerator, dy: float) -> void:
+	## Hiver : touffe de rameaux bruns presque nus, quelques feuilles mortes, neige si biome froid.
+	var snow := cold_winter
+	var wood := Color("#4a3624")
+	TexGen._aa_ellipse(im, 24, 33.0 + dy, 12.0, 2.2, Color(0.0, 0.0, 0.0, 0.18))
+	for i in 11:
+		var a := lerpf(-2.75, -0.4, float(i) / 10.0) + srng.randf_range(-0.12, 0.12)
+		var from := Vector2(24.0 + (float(i) - 5.0) * 0.9, 32.0 + dy)
+		_twig(im, from, a, srng.randf_range(11.0, 15.0), 1.35, 2, srng, wood, snow and i % 3 == 0)
+		_twig(im, from + Vector2(-0.5, 0.0), a, srng.randf_range(9.0, 13.0), 0.5, 0, srng, wood.lightened(0.18), false)
+	for i in 8:   # feuilles mortes accrochées
+		var a := srng.randf_range(-2.7, -0.45)
+		var rr := srng.randf_range(6.0, 13.0)
+		var lx := 24.0 + cos(a) * rr * 1.25
+		var ly := 31.0 + dy + sin(a) * rr
+		TexGen._aa_ellipse(im, lx, ly, 1.7, 1.1, Color("#7a5430") if i % 2 == 0 else Color("#5e4024"))
+	if snow:
+		TexGen._aa_ellipse(im, 24, 33.5 + dy, 11.0, 2.0, Color(0.95, 0.97, 1.0, 0.95))
+		TexGen._aa_ellipse(im, 22.5, 33.0 + dy, 6.0, 1.0, Color("#ffffff"))
+		for i in 4:
+			TexGen._aa_ellipse(im, 24.0 + srng.randf_range(-9.0, 9.0), 19.0 + srng.randf_range(-3.0, 4.0) + dy, 2.2, 0.9,
+				Color(0.95, 0.97, 1.0, 0.92))
+
+static func berry_bush(v3: int, season: int, rng: RandomNumberGenerator) -> Image:
 	var im := TexGen._img(48, 40)
+	var srng := RandomNumberGenerator.new()
+	srng.seed = hash("berry_bush_%d" % v3)
+	var pal := _bush_palette(true, season, v3)
+	if season == 3:
+		_bush_bare(im, srng, rng, 0.0)
+	else:
+		_bush_mound(im, pal, 0.0)
+	# positions de baies fixes (même emplacements quelle que soit la saison)
+	var spots: Array = []
+	for i in 10:
+		var a := TAU * i / 10.0 + srng.randf_range(-0.2, 0.2)
+		var rr := srng.randf_range(0.35, 0.85)
+		spots.append(Vector2(24.0 + cos(a) * 12.0 * rr, 21.0 + sin(a) * 7.0 * rr))
+	var n_ber: int = [4, 10, 7, 4][season]
+	if season == 3:
+		for i in n_ber:   # baies flétries restées sur la ramure
+			var p: Vector2 = spots[(i * 3) % 10] + Vector2(0.0, -2.0)
+			TexGen._aa_circle(im, p.x, p.y, 1.7, Color("#7a2030"))
+			TexGen._aa_circle(im, p.x - 0.5, p.y - 0.5, 0.8, Color("#a8384a"))
+	else:
+		if season == 0:   # fleurs blanches de printemps
+			for i in 12:
+				var a := srng.randf_range(0.0, TAU)
+				var rr := srng.randf_range(0.2, 0.95)
+				var p := Vector2(24.0 + cos(a) * 12.5 * rr, 20.0 + sin(a) * 7.5 * rr)
+				for k in 5:
+					var pa := TAU * float(k) / 5.0
+					TexGen._aa_circle(im, p.x + cos(pa) * 1.1, p.y + sin(pa) * 1.1, 0.8, Color("#fbf6ee"))
+				TexGen._aa_circle(im, p.x, p.y, 0.7, Color("#f0c850"))
+		for i in n_ber:
+			var p: Vector2 = spots[(i * 7) % 10]
+			var dark: bool = season == 2 and i % 3 == 0
+			TexGen._aa_circle(im, p.x, p.y, 2.3, Color("#8e2030") if dark else Color("#a82838"))
+			TexGen._aa_circle(im, p.x - 0.5, p.y - 0.5, 1.5, Color("#b83040") if dark else Color("#db4252"))
+			TexGen._aa_circle(im, p.x - 0.9, p.y - 0.9, 0.65, Color(1, 0.9, 0.92, 0.85))
+	FloraArt.polish(im)
+	TexGen._aa_outline(im, Color(0.10, 0.11, 0.06, 0.68), 1.0)
+	return im
+
+static func _flower_shrub(v3: int, season: int, rng: RandomNumberGenerator) -> Image:
+	var im := TexGen._img(48, 40)
+	var srng := RandomNumberGenerator.new()
+	srng.seed = hash("flower_shrub_%d" % v3)
 	var fc := [Color("#e0508a"), Color("#f0c23a"), Color("#a86ae0")][v3] as Color
-	var d := Color("#2a4d1b")
-	var m := Color("#3f7a2c")
-	var l := Color("#62a042")
-	TexGen._aa_ellipse(im, 24, 27, 17.0, 10.0, d)
-	TexGen._aa_circle(im, 14, 23, 8.5, d)
-	TexGen._aa_circle(im, 34, 23, 8.5, d)
-	TexGen._aa_ellipse(im, 23, 23, 15.0, 8.5, m)
-	TexGen._aa_circle(im, 15, 20, 7.0, m)
-	TexGen._aa_circle(im, 32, 20, 7.0, m)
-	TexGen._aa_ellipse(im, 21, 17, 10.0, 6.0, l)
-	TexGen._aa_circle(im, 15, 17, 4.5, l)
+	var pal := _bush_palette(false, season, v3)
+	if season == 3:
+		_bush_bare(im, srng, rng, 1.0)
+	else:
+		_bush_mound(im, pal, 1.0)
+	# 14 emplacements de fleurs fixes ; nombre et état selon la saison
+	var n_fl: int = [8, 14, 4, 0][season]
 	for i in 14:
-		var a := TAU * float(i) / 14.0 + rng.randf_range(-0.2, 0.2)
-		var rr := rng.randf_range(0.2, 0.9)
+		var a := TAU * float(i) / 14.0 + srng.randf_range(-0.2, 0.2)
+		var rr := srng.randf_range(0.2, 0.9)
 		var bx := 24.0 + cos(a) * 12.5 * rr
 		var by := 21.0 + sin(a) * 7.5 * rr
+		if i >= n_fl:
+			continue
+		if season == 0 and i % 2 == 1:   # boutons encore fermés
+			TexGen._aa_circle(im, bx, by, 1.2, fc.lightened(0.15))
+			TexGen._aa_circle(im, bx - 0.4, by - 0.5, 0.5, fc.lightened(0.6))
+			continue
+		var col := fc.darkened(0.15).lerp(Color("#a89070"), 0.4) if season == 2 else fc
 		for k in 5:
 			var pa := TAU * float(k) / 5.0
-			TexGen._aa_circle(im, bx + cos(pa) * 1.3, by + sin(pa) * 1.3, 1.0, fc)
-		TexGen._aa_circle(im, bx, by, 0.9, Color("#f8e48a"))
-		TexGen._aa_circle(im, bx - 0.9, by - 1.2, 0.5, fc.lightened(0.45))
-	FloraArt._ol(im)
+			TexGen._aa_circle(im, bx + cos(pa) * 1.3, by + sin(pa) * 1.3, 1.0, col)
+		TexGen._aa_circle(im, bx, by, 0.9, Color("#f8e48a") if season != 2 else Color("#c8a860"))
+		TexGen._aa_circle(im, bx - 0.9, by - 1.2, 0.5, col.lightened(0.45))
+	FloraArt.polish(im)
+	TexGen._aa_outline(im, Color(0.10, 0.11, 0.06, 0.68), 1.0)
 	return im
 
 static func _saguaro(v3: int, rng: RandomNumberGenerator) -> Image:

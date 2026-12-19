@@ -55,10 +55,17 @@ func _ready() -> void:
 	if "--bench-render" in args:
 		_bench_render_setup()
 		return
-	if "--screenshot" in args or "--screenshot-menu" in args or "--screenshot-zoom" in args:
+	var want_size := _capture_size_arg(args)
+	if want_size != Vector2i.ZERO:
+		DisplayServer.window_set_size(want_size)
+		get_window().size = want_size
+	if "--screenshot" in args or "--screenshot-menu" in args or "--screenshot-zoom" in args \
+			or "--screenshot-hud" in args:
 		Game.new_game()
 	if "--screenshot" in args:
 		_screenshot_setup()
+	elif "--screenshot-hud" in args:
+		_screenshot_hud_setup(args)
 	elif "--screenshot-menu" in args:
 		_screenshot_menu_setup()
 	elif "--screenshot-zoom" in args:
@@ -658,3 +665,33 @@ func _select_at(tile: Vector2i) -> void:
 		Game.select(tile)
 		return
 	Game.deselect()
+
+## `-- --screenshot-hud [--capture-size=1600x900] [--capture-prefix=hud]` :
+## base, colon sélectionné, panneau Travail, Architecte → user://<prefix>_<WxH>_*.png
+func _capture_size_arg(args: PackedStringArray) -> Vector2i:
+	for a in args:
+		if a.begins_with("--capture-size="):
+			var p := a.substr(15).to_lower().split("x")
+			if p.size() == 2 and p[0].is_valid_int() and p[1].is_valid_int():
+				return Vector2i(int(p[0]), int(p[1]))
+	return Vector2i.ZERO
+
+func _screenshot_hud_setup(args: PackedStringArray) -> void:
+	for i in 8:
+		await get_tree().process_frame   # laisse la fenêtre se redimensionner
+	var sz := get_viewport().get_visible_rect().size
+	var tag := "%dx%d" % [int(sz.x), int(sz.y)]
+	print("taille viewport : ", tag)
+	await get_tree().create_timer(2.0).timeout
+	await _capture("user://hud_%s_1_base.png" % tag)
+	Game.select(Game.pawns[0])
+	await get_tree().create_timer(0.4).timeout
+	await _capture("user://hud_%s_2_inspecteur.png" % tag)
+	hud._toggle_menu("work")
+	await get_tree().create_timer(0.5).timeout
+	await _capture("user://hud_%s_3_travail.png" % tag)
+	hud._toggle_menu("work")
+	hud._toggle_menu("architect")
+	await get_tree().create_timer(0.5).timeout
+	await _capture("user://hud_%s_4_architecte.png" % tag)
+	get_tree().quit(0)

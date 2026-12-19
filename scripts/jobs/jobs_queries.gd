@@ -8,6 +8,7 @@ extends RefCounted
 
 var world: GWorld
 var core: JobsCore
+var _food_ids: Array = []   # ids d'objets comestibles (statique, rempli à la demande)
 
 func _init(c: JobsCore) -> void:
 	core = c
@@ -50,7 +51,8 @@ func find_joy(pawn: Pawn) -> Dictionary:
 
 func nearest_stack(pawn: Pawn, item_id: String, min_count := 1) -> Dictionary:
 	var cands: Array = []
-	for idx in world.items:
+	# index des piles par id (même ordre qu'un scan complet de world.items)
+	for idx in world.item_tiles_ordered([item_id]):
 		for s: ItemStack in world.items[idx]:
 			if s.id == item_id and s.n >= min_count and not s.forbidden:
 				cands.append(world.xy(idx))
@@ -71,7 +73,11 @@ func nearest_food(pawn: Pawn) -> Dictionary:
 	## proche pile ensuite.
 	var skip_rotten: bool = pawn.needs.food > 20.0
 	var by_type := {}   # food_id -> Array[{t: Vector2i, d: float}]
-	for idx in world.items:
+	if _food_ids.is_empty():
+		for fid: String in Defs.ITEMS:
+			if Defs.is_food(fid):
+				_food_ids.append(fid)
+	for idx in world.item_tiles_ordered(_food_ids):
 		var v := world.xy(idx)
 		var d := v.distance_squared_to(pawn.tile())
 		for s: ItemStack in world.items[idx]:

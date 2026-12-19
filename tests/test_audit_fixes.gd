@@ -94,6 +94,7 @@ func _ready() -> void:
 			if not Defs.is_food(s.id):
 				keep.append(s)
 		w.items[idx] = keep
+	w.rebuild_item_index()
 	check(Game.jobs.nearest_food(hp).is_empty(), "stock sans nourriture (précondition)")
 	hp.needs.food = 8.0
 	hp.eat_retry_cd = 0

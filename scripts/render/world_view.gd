@@ -28,7 +28,7 @@ var terrain_mat: ShaderMaterial
 var tree_sway_mat: ShaderMaterial
 
 var tile_sprites := {}           # tile_idx -> Array[Sprite2D]
-var seasonal_sprites := {}          # tile_idx -> [Sprite2D, def_id, variante] : arbres caducs (feuillage saisonnier)
+var seasonal_sprites := {}          # tile_idx -> [Sprite2D, def_id, variante] : arbres caducs et buissons saisonniers
 var _plant_season := -1          # saison dont les textures sont affichées
 var _pregen_sig := ""            # signature de la dernière pré-génération terminée
 var _seasonal_kinds := {}        # "def|variante" -> [def_id, variante] : textures à pré-générer
@@ -841,7 +841,7 @@ func _sync_tile(idx: int) -> void:
 		else:
 			variant = hsh % 3
 		s.texture = TexGen.plant(p.def_id, stage, variant, _plant_season)
-		if p.def_id in FloraArtExt.DECIDUOUS:
+		if p.def_id in FloraArtExt.SEASONAL:
 			seasonal_sprites[idx] = [s, p.def_id, variant]
 			_seasonal_kinds[p.def_id + "|" + str(variant)] = [p.def_id, variant]
 		var tw: float = s.texture.get_width()

@@ -56,8 +56,38 @@ func _ready() -> void:
 			"érable/%d : pas de couleurs d'automne en été" % v)
 		var sb := _stats(TexGen.plant("beech", 4, v, 1))
 		check(sb[1] > 0.55 * sb[0], "hêtre/%d : couronne verte en été" % v)
+	# 1b) buissons saisonniers : sprites distincts par saison ; baies visibles toute l'année
+	for pid in ["berry_bush", "flower_shrub"]:
+		for v in 3:
+			var imgs := []
+			for s in 4:
+				imgs.append(TexGen.plant(pid, 4, v, s).get_image().get_data())
+			var distinct := {}
+			for d in imgs:
+				distinct[hash(d)] = true
+			check(distinct.size() == 4, "%s/%d : 4 apparences saisonnières" % [pid, v])
+			check(TexGen.plant_key(pid, 4, v, 0) != TexGen.plant_key(pid, 4, v, 2), "%s : clé de cache avec saison" % pid)
+	for v in 3:
+		for s in 4:
+			var im := TexGen.plant("berry_bush", 4, v, s).get_image()
+			var red := 0
+			for y in im.get_height():
+				for x in im.get_width():
+					var c := im.get_pixel(x, y)
+					if c.a > 0.5 and c.r > 0.55 and c.g < 0.35 and c.b < 0.4:
+						red += 1
+			check(red >= 8, "buisson à baies/%d saison %d : baies rouges visibles (%d px)" % [v, s, red])
+		var sg := _stats(TexGen.plant("berry_bush", 4, v, 1))
+		var sa := _stats(TexGen.plant("berry_bush", 4, v, 2))
+		var sw := _stats(TexGen.plant("berry_bush", 4, v, 3))
+		check(sg[1] > 0.5 * sg[0], "buisson à baies/%d : vert en été" % v)
+		check(sa[2] > sa[1], "buisson à baies/%d : roussi à l'automne" % v)
+		check(sw[1] < 0.15 * sg[1], "buisson à baies/%d : sans vert en hiver" % v)
+	FloraArtExt.cold_winter = true
+	check(TexGen.plant_key("berry_bush", 4, 0, 3) != TexGen.plant_key("berry_bush", 4, 0, 2), "clé hiver froid distincte")
+	FloraArtExt.cold_winter = false
 	# 2) conifères / persistants : même texture toute l'année
-	for pid in ["pine", "spruce", "snow_fir", "cypress", "palm", "berry_bush", "dead_tree", "fern"]:
+	for pid in ["pine", "spruce", "snow_fir", "cypress", "palm", "dead_tree", "fern"]:
 		if not Defs.PLANTS.has(pid):
 			continue
 		var t0 := TexGen.plant(pid, 4, 1, 0)

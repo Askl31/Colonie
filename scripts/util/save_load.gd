@@ -446,7 +446,7 @@ static func load_game(path := PATH) -> bool:
 				s.quality = -1
 				s.rot = ItemStack.fresh_rot(s.id)
 				stacks.append(s)
-		w.items[e[0]] = stacks
+		w.set_item_stacks(e[0], stacks)
 	# compteur d'ids : jamais en dessous de la valeur sauvegardée (stable d'un aller-retour à l'autre)
 	w.next_id = maxi(saved_next_id, w.next_id)
 	w.stock_zones.assign(data["stock_zones"])

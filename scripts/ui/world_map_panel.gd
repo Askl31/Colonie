@@ -25,6 +25,8 @@ func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
+	set_process(false)
+	visibility_changed.connect(_on_visibility)
 	_build_ui()
 
 func _build_ui() -> void:
@@ -83,9 +85,26 @@ func _build_ui() -> void:
 	info_box.add_theme_constant_override("separation", 8)
 	main_h.add_child(info_box)
 
+## Seule animation : pulsation des sites. Redraw uniquement si la carte est
+## visible, à ~20 Hz ; panneau fermé, le process est coupé (aucun redraw).
+var redraw_count := 0
+var _redraw_acc := 0.0
+
+func _ready() -> void:
+	set_process(false)   # _process s'active tout seul à l'entrée dans l'arbre
+
+func _on_visibility() -> void:
+	set_process(is_visible_in_tree())
+	if is_visible_in_tree() and _map_ctrl != null:
+		redraw_count += 1
+		_map_ctrl.queue_redraw()
+
 func _process(delta: float) -> void:
 	_blink = fmod(_blink + delta, 1.0)
-	if _map_ctrl != null:
+	_redraw_acc += delta
+	if _redraw_acc >= 0.05 and _map_ctrl != null:
+		_redraw_acc = 0.0
+		redraw_count += 1
 		_map_ctrl.queue_redraw()
 
 var _map_ctrl: Control = null

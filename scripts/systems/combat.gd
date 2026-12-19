@@ -137,8 +137,8 @@ static func explode(center: Vector2i, radius: float, dmg: float, by = null) -> v
 		var d: float = a.pos.distance_to(c)
 		if d <= radius:
 			a.take_damage(dmg * (1.0 - d / radius * 0.6), by)
-	for idx in world.buildings.keys():
+	# perf (session 35) : seules les tuiles du rayon sont parcourues, dans l'ordre des clés de `buildings`
+	for idx in world.buildings_in_radius(c, radius):
 		var v := world.xy(idx)
 		var d: float = Vector2(v.x + 0.5, v.y + 0.5).distance_to(c)
-		if d <= radius:
-			world.damage_building(v, dmg * (1.0 - d / radius * 0.5))
+		world.damage_building(v, dmg * (1.0 - d / radius * 0.5))

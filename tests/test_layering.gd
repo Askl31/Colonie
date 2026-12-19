@@ -32,6 +32,8 @@ func _ready() -> void:
 			w.buildings.erase(w.idx_of(v))
 			w.plants.erase(w.idx_of(v))
 			w.items.erase(w.idx_of(v))
+	w.rebuild_bcat()
+	w.rebuild_item_index()
 
 	var t_rock_n := Vector2i(30, 30)
 	var t_tree_m := Vector2i(30, 31)

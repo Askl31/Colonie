@@ -101,6 +101,7 @@ func _ready() -> void:
 			if s.id not in [Defs.MED, Defs.MED2, Defs.BANDAGE]:
 				keep.append(s)
 		w.items[idx] = keep
+	w.rebuild_item_index()
 	var doc := spawn_pawn("Doc")
 	doc.skills[Defs.SK_MED] = {"lv": 8, "xp": 0.0}
 	var pat := spawn_pawn("Blessé")
@@ -130,6 +131,7 @@ func _ready() -> void:
 	for p in Game.pawns:
 		p.cancel_job()
 	w.items.clear()   # aucun matériau sur la carte
+	w.rebuild_item_index()
 	var bld := spawn_pawn("Bâtisseur")
 	var bpt := bld.tile() + Vector2i(3, 0)
 	if w.buildings.has(w.idx_of(bpt)):
