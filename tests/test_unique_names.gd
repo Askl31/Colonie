@@ -61,7 +61,8 @@ func _ready() -> void:
 	Game.new_game(4242)
 	var dup_join := 0
 	var added := 0
-	for i in Defs.FIRST_NAMES.size() - Game.pawns.size():
+	# au plus autant de recrues que de prénoms par genre : le tirage du genre est aléatoire
+	for i in Defs.FIRST_NAMES_M.size() - Game.pawns.size():
 		var before := Game.pawns.size()
 		var w := Game.spawn_wanderer()
 		if w == null:

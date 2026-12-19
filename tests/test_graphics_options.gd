@@ -198,6 +198,8 @@ func _ready() -> void:
 	Game.new_game(7)
 	var view := WorldView.new()
 	add_child(view)
+	# ancres pleines par défaut : on les libère pour que la taille fixée en headless soit conservée
+	view.weather_fx.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	view.weather_fx.size = Vector2(1600, 900)
 	Game.weather_sys.set_current("rain", 100000)
 	GameOptions.set_value("weather_density", 2)

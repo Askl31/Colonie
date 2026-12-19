@@ -626,6 +626,14 @@ static func _read_file(path: String):
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null or f.get_length() <= 0:
 		return null
+	# get_var lit d'abord une longueur (entier 32 bits) puis autant d'octets :
+	# on vérifie que le fichier n'est pas tronqué avant, pour éviter l'erreur moteur.
+	if f.get_length() < 4:
+		return null
+	var payload_len: int = f.get_32()
+	if payload_len < 0 or payload_len > f.get_length() - f.get_position():
+		return null
+	f.seek(0)
 	var data = f.get_var()
 	var err := f.get_error()
 	if err != OK and err != ERR_FILE_EOF:

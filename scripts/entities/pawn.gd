@@ -153,7 +153,8 @@ func visual_hair_style() -> int:
 func appearance() -> Dictionary:
 	## Spécification de rendu pour TexGen.pawn / pawn_portrait : look, habits portés, âge.
 	if look.is_empty():
-		look = PawnArt.make_look_seeded(id, "colon")
+		look = PawnArt.make_look_seeded(id, "colon", "", Defs.gender_of_name(pname))
+	PawnArt.ensure_gender(look, pname)
 	return {"look": look, "gear": gear_sig(), "age": age, "kind": "colon"}
 
 func gear_sig() -> String:

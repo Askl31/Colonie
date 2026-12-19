@@ -72,7 +72,7 @@ func _ready() -> void:
 	lr.seed = hash("raider_colors_%d" % id)
 	skin = PawnArt.random_skin(lr)
 	hair = PawnArt.random_hair(lr)
-	hair_style = lr.randi_range(0, PawnArt.HAIR_STYLES - 1)
+	hair_style = PawnArt.random_hair_style(lr, PawnArt.seeded_gender(id, "ally" if friendly else "raider"))
 
 func tile() -> Vector2i:
 	return Vector2i(floori(pos.x), floori(pos.y))
@@ -478,6 +478,7 @@ func _process(_d: float) -> void:
 func get_look() -> Dictionary:
 	if look.is_empty():
 		look = PawnArt.make_look_seeded(id, "ally" if friendly else "raider")
+	PawnArt.ensure_gender(look)
 	return look
 
 func appearance() -> Dictionary:

@@ -17,10 +17,11 @@ func randomize_look(rng: RandomNumberGenerator) -> void:
 	p.shirt = Color.from_hsv(rng.randf(), 0.55, rng.randf_range(0.5, 0.75))
 	p.skin = PawnArt.random_skin(rng)
 	p.hair = PawnArt.random_hair(rng)
-	p.hair_style = rng.randi_range(0, PawnArt.HAIR_STYLES - 1)
-	p.look = PawnArt.make_look(rng, "colon")
+	var gender := PawnArt.random_gender(rng)
+	p.hair_style = PawnArt.random_hair_style(rng, gender)
+	p.look = PawnArt.make_look(rng, "colon", "", gender)
 	p.speed_mult = rng.randf_range(0.85, 1.15)
-	p.pname = Game.unique_name(rng, p)
+	p.pname = Game.unique_name(rng, p, gender)
 	for sk in Defs.SKILLS:
 		p.skills[sk] = {"lv": rng.randi_range(2, 8), "xp": 0.0, "passion": 0}
 	p.priorities = {

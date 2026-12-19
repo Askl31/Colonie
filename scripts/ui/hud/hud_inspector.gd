@@ -729,7 +729,8 @@ func _page_char(p: Pawn, page: Control) -> void:
 	section("HISTOIRE", page, false)
 	var bd: Dictionary = Defs.BACKSTORIES.get(p.backstory, {})
 	if not bd.is_empty():
-		var bl: Label = hud._label("%s — %d ans" % [bd.get("name", "?"), int(p.age)], HudStyle.FS_BODY, HUD.C_TEXT)
+		var sym := "♀" if PawnArt.gender_of(p.look, p.pname) == "female" else "♂"
+		var bl: Label = hud._label("%s %s — %d ans" % [sym, bd.get("name", "?"), int(p.age)], HudStyle.FS_BODY, HUD.C_TEXT)
 		bl.tooltip_text = bd.get("desc", "")
 		bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		bl.custom_minimum_size = Vector2(250, 0)

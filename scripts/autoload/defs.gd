@@ -1621,9 +1621,15 @@ const TUTORIAL_STEPS := [
 ]
 
 # ---------------------------------------------------------------- noms
-const FIRST_NAMES := ["Amandine", "Basile", "Céleste", "Dorian", "Élodie", "Fabrice", "Gaspard",
-	"Hortense", "Isidore", "Juliette", "Karim", "Lucie", "Marceau", "Nadège", "Octave",
-	"Perrine", "Quentin", "Rosalie", "Sylvain", "Thaïs", "Ulysse", "Viviane"]
+const FIRST_NAMES_M := ["Basile", "Dorian", "Fabrice", "Gaspard", "Isidore", "Karim", "Marceau",
+	"Octave", "Quentin", "Sylvain", "Ulysse", "Armand", "Baptiste", "Clément", "Damien",
+	"Émile", "Florian", "Gabriel", "Hugo", "Jules", "Léon", "Maxime", "Nolan", "Olivier",
+	"Pascal", "Raphaël", "Simon", "Théo", "Valentin", "Yann"]
+const FIRST_NAMES_F := ["Amandine", "Céleste", "Élodie", "Hortense", "Juliette", "Lucie", "Nadège",
+	"Perrine", "Rosalie", "Thaïs", "Viviane", "Agathe", "Blanche", "Camille", "Delphine",
+	"Éloïse", "Faustine", "Gwenaëlle", "Inès", "Joséphine", "Louise", "Manon", "Noémie",
+	"Océane", "Pauline", "Romane", "Solène", "Typhaine", "Violette", "Yvonne"]
+const FIRST_NAMES := FIRST_NAMES_M + FIRST_NAMES_F
 const LAST_NAMES := ["Aubert", "Berthier", "Chastain", "Delaunay", "Escande", "Fourrier",
 	"Guibert", "Hervieu", "Imbert", "Joubert", "Kervadec", "Lefort", "Marchand",
 	"Nadaud", "Ollivier", "Perrin", "Quintal", "Roussel", "Sauvage", "Tissier"]
@@ -1633,26 +1639,44 @@ const LAST_NAMES := ["Aubert", "Berthier", "Chastain", "Delaunay", "Escande", "F
 ## (les parties sans collision restent identiques) ; en cas de collision on avance
 ## déterministiquement vers le prénom libre suivant. Liste épuisée : doublon accepté,
 ## mais avec un nom de famille différent de celui du colon homonyme (`taken` : prénom -> nom).
-func rand_name(rng: RandomNumberGenerator, taken := {}, soft := {}) -> String:
-	var fi: int = rng.randi() % FIRST_NAMES.size()
+func rand_name(rng: RandomNumberGenerator, taken := {}, soft := {}, gender := "") -> String:
+	var pool: Array = first_names_for(gender)
+	var fi: int = rng.randi() % pool.size()
 	var li: int = rng.randi() % LAST_NAMES.size()
 	if taken.is_empty() and soft.is_empty():
-		return "%s %s" % [FIRST_NAMES[fi], LAST_NAMES[li]]
-	var n := FIRST_NAMES.size()
+		return "%s %s" % [pool[fi], LAST_NAMES[li]]
+	var n := pool.size()
 	for pass_soft in [true, false]:
 		for k in n:
-			var f: String = FIRST_NAMES[(fi + k) % n]
+			var f: String = pool[(fi + k) % n]
 			if taken.has(f) or (pass_soft and soft.has(f)):
 				continue
 			return "%s %s" % [f, LAST_NAMES[li]]
 	# épuisé : doublon de prénom, nom de famille différent de celui(ceux) déjà pris
-	var f2: String = FIRST_NAMES[fi]
+	var f2: String = pool[fi]
 	var used_last = taken.get(f2, "")
 	for k in LAST_NAMES.size():
 		var l: String = LAST_NAMES[(li + k) % LAST_NAMES.size()]
 		if l != used_last:
 			return "%s %s" % [f2, l]
 	return "%s %s" % [f2, LAST_NAMES[li]]
+
+## Prénoms du genre "male" / "female" ; "" : tous.
+func first_names_for(gender: String) -> Array:
+	if gender == "male":
+		return FIRST_NAMES_M
+	if gender == "female":
+		return FIRST_NAMES_F
+	return FIRST_NAMES
+
+## Genre déduit d'un prénom connu (« Élodie Aubert » -> "female") ; "" si inconnu.
+func gender_of_name(full_name: String) -> String:
+	var first := full_name.get_slice(" ", 0)
+	if FIRST_NAMES_F.has(first):
+		return "female"
+	if FIRST_NAMES_M.has(first):
+		return "male"
+	return ""
 
 func item_def(id: String) -> Dictionary:
 	return ITEMS[id]

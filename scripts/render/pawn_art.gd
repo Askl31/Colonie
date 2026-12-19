@@ -58,15 +58,67 @@ static func random_hair(rng: RandomNumberGenerator) -> Color:
 	var f := 1.0 + rng.randf_range(-0.08, 0.08)
 	return Color(clampf(c.r * f, 0, 1), clampf(c.g * f, 0, 1), clampf(c.b * f, 0, 1))
 
-static func make_look(rng: RandomNumberGenerator, kind := "colon", faction := "") -> Dictionary:
+static func random_gender(rng: RandomNumberGenerator) -> String:
+	return "female" if rng.randf() < 0.5 else "male"
+
+static func seeded_gender(seed_val: int, kind: String) -> String:
+	## Genre déterministe d'un pion sans look sauvegardé (indépendant des autres tirages).
+	return "female" if (hash("pawngender_%d_%s" % [seed_val, kind]) & 1) == 1 else "male"
+
+## Poids des coiffures (ordre de HAIR_NAMES), par genre : les femmes tirent plutôt
+## vers les coiffures longues / chignon / carré, les hommes vers le court.
+const HAIR_W_FEMALE := [6, 16, 1, 14, 14, 6, 1, 1, 10, 14, 4, 1, 10]
+const HAIR_W_MALE := [22, 5, 10, 2, 5, 12, 6, 8, 3, 3, 6, 4, 4]
+
+static func random_hair_style(rng: RandomNumberGenerator, gender: String) -> int:
+	var w: Array = HAIR_W_FEMALE if gender == "female" else HAIR_W_MALE
+	var total := 0
+	for x in w:
+		total += int(x)
+	var roll := rng.randi() % total
+	for i in w.size():
+		roll -= int(w[i])
+		if roll < 0:
+			return i
+	return 0
+
+static func gender_of(look: Dictionary, pname := "") -> String:
+	## Genre d'un look : clé « gender », sinon déduit du prénom (anciennes sauvegardes),
+	## sinon de la présence d'une barbe (homme).
+	var g: String = look.get("gender", "")
+	if g == "male" or g == "female":
+		return g
+	var by_name: String = Defs.gender_of_name(pname)
+	if by_name != "":
+		return by_name
+	if int(look.get("beard", 0)) > 0:
+		return "male"
+	return seeded_gender(hash(str(look.get("k", ""))), str(look.get("kind", "colon")))
+
+static func ensure_gender(look: Dictionary, pname := "") -> void:
+	## Complète en place un look sans genre (ancienne sauvegarde) : une femme perd sa barbe.
+	if look.is_empty() or look.has("gender"):
+		return
+	var g := gender_of(look, pname)
+	look["gender"] = g
+	if g == "female":
+		look["beard"] = 0
+	look["k"] = _look_key(look)
+
+static func make_look(rng: RandomNumberGenerator, kind := "colon", faction := "", gender := "") -> Dictionary:
 	## Tire une apparence complète. kind : colon | raider | ally | visitor.
+	## gender : "male" | "female" (tiré si vide).
+	if gender != "male" and gender != "female":
+		gender = random_gender(rng)
+	var fem := gender == "female"
 	var l := {
 		"kind": kind,
-		"body": rng.randi() % 3,
+		"gender": gender,
+		"body": [0, 0, 1, 1, 2][rng.randi() % 5] if fem else [0, 1, 1, 2, 2][rng.randi() % 5],
 		"pants": PANTS[rng.randi() % PANTS.size()],
 		"eye_c": EYES[rng.randi() % EYES.size()],
 		"eye": rng.randi() % 3,
-		"brow": rng.randi() % 4,
+		"brow": [0, 2, 2, 0][rng.randi() % 4] if fem else [0, 1, 1, 3][rng.randi() % 4],
 		"mouth": rng.randi() % 3,
 		"beard": 0,
 		"collar": rng.randi() % 4,
@@ -77,7 +129,7 @@ static func make_look(rng: RandomNumberGenerator, kind := "colon", faction := ""
 		"raid": 0, "rbody": 0, "vis": 0,
 		"accent": CLOTH[rng.randi() % CLOTH.size()],
 	}
-	if rng.randf() < 0.42:
+	if not fem and rng.randf() < 0.42:
 		l.beard = 1 + rng.randi() % 5
 	if kind == "colon":
 		if rng.randf() < 0.25:
@@ -105,11 +157,13 @@ static func make_look(rng: RandomNumberGenerator, kind := "colon", faction := ""
 	l["k"] = _look_key(l)
 	return l
 
-static func make_look_seeded(seed_val: int, kind := "colon", faction := "") -> Dictionary:
+static func make_look_seeded(seed_val: int, kind := "colon", faction := "", gender := "") -> Dictionary:
 	## Apparence déterministe (anciennes sauvegardes, appelants sans look).
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("pawnlook_%d_%s" % [seed_val, kind])
-	return make_look(rng, kind, faction)
+	if gender != "male" and gender != "female":
+		gender = seeded_gender(seed_val, kind)
+	return make_look(rng, kind, faction, gender)
 
 static func civilianize(l: Dictionary) -> Dictionary:
 	## Pillard recruté : garde son visage, adopte des habits de colon.
@@ -124,7 +178,7 @@ static func civilianize(l: Dictionary) -> Dictionary:
 
 static func _look_key(l: Dictionary) -> String:
 	var parts: PackedStringArray = []
-	for k in ["kind", "body", "eye", "brow", "mouth", "beard", "collar", "pattern", "sleeves",
+	for k in ["kind", "gender", "body", "eye", "brow", "mouth", "beard", "collar", "pattern", "sleeves",
 			"hat", "raid", "rbody", "vis"]:
 		parts.append(str(l.get(k, 0)))
 	for k in ["pants", "eye_c", "hat_c", "accent"]:
@@ -145,7 +199,7 @@ static func hair_gray(age: float) -> float:
 static func spec_key(shirt: Color, skin: Color, hair: Color, style: int, is_raider: bool, ap: Dictionary) -> String:
 	var look: Dictionary = ap.get("look", {})
 	var lk: String = look.get("k", "") if not look.is_empty() else "def"
-	return "pawn_v2_%s_%s_%s_%d_%d_%s_%s_%.2f_%s" % [shirt.to_html(false), skin.to_html(false),
+	return "pawn_v3_%s_%s_%s_%d_%d_%s_%s_%.2f_%s" % [shirt.to_html(false), skin.to_html(false),
 		hair.to_html(false), style, int(is_raider), lk, ap.get("gear", ""),
 		hair_gray(float(ap.get("age", 25.0))), ap.get("kind", "")]
 
@@ -206,11 +260,13 @@ static func render(shirt: Color, skin: Color, hair_in: Color, style: int, is_rai
 	var shirt_d := shirt.darkened(0.28)
 	var shirt_l := shirt.lightened(0.18)
 
+	var fem := gender_of(look, "") == "female"
 	var bt: int = look.get("body", 1)
-	var tw: float = [11.4, 13.5, 15.6][bt]
-	var th: float = [12.2, 13.0, 13.4][bt]
-	var hr: float = [9.9, 10.5, 10.9][bt]
-	var lx: float = [4.2, 5.0, 6.0][bt]       # écart des jambes au centre
+	var tw: float = [11.4, 13.5, 15.6][bt] + (-1.7 if fem else 0.5)   # épaules : plus étroites chez les femmes
+	var th: float = [12.2, 13.0, 13.4][bt] - (0.5 if fem else 0.0)
+	var hr: float = [9.9, 10.5, 10.9][bt] - (0.35 if fem else 0.0)
+	var lx: float = [4.2, 5.0, 6.0][bt] - (0.3 if fem else 0.0)       # écart des jambes au centre
+	var arm_r := 2.7 if fem else 3.3
 	var pants: Color = look.get("pants", Color("#453d37"))
 	var accent: Color = look.get("accent", Color("#6d4a2a"))
 	var boots := Color("#332921")
@@ -227,6 +283,7 @@ static func render(shirt: Color, skin: Color, hair_in: Color, style: int, is_rai
 	for sgn in [-1.0, 1.0]:
 		var cx: float = 24.0 + sgn * lx
 		_r(im, cx - 3.4, 52, 7, 6, 2.5, boots)
+		_r(im, cx - 2.6, 52.4, 3.2, 1.5, 0.7, boots.lightened(0.22))   # reflet de la botte
 		_r(im, cx - 3.2, 45, 6.6, 9, 2.0, legc)
 		_r(im, cx - 3.2 + (3.2 if sgn < 0 else 0.0), 46, 3.4, 8, 1.4, _sh(legc, 0.15))
 		if has_greaves:
@@ -244,17 +301,33 @@ static func render(shirt: Color, skin: Color, hair_in: Color, style: int, is_rai
 		var ax: float = 24.0 + sgn * (tw - 1.0)
 		var hx: float = 24.0 + sgn * tw
 		var bare := sleeve_short
-		_k(im, Vector2(ax, 31), Vector2(hx, 41), 3.2, skin if bare else arm_c)
+		_k(im, Vector2(ax, 31), Vector2(hx, 41), arm_r - 0.1 + 0.3, skin if bare else arm_c)
 		if bare:
-			_k(im, Vector2(ax, 30.5), Vector2(ax + (hx - ax) * 0.3, 34), 3.3, arm_c)
-		elif has_plate:
-			_c(im, 24.0 + sgn * (tw - 0.6), 29.0, 4.4, STEEL.darkened(0.1))
-		_c(im, hx, 42, 2.9, skin)
+			_k(im, Vector2(ax, 30.5), Vector2(ax + (hx - ax) * 0.3, 34), arm_r + 0.1, arm_c)
+		else:
+			# manchette sombre au poignet + reflet sur le haut du bras
+			_k(im, Vector2(ax + (hx - ax) * 0.78, 38.6), Vector2(ax + (hx - ax) * 0.84, 39.8), arm_r - 0.3, shirt_d.darkened(0.12))
+			_k(im, Vector2(ax - sgn * 0.5, 31.5), Vector2(ax + (hx - ax) * 0.25, 35.0), 0.7, arm_c.lightened(0.18))
+			if has_plate:
+				_c(im, 24.0 + sgn * (tw - 0.6), 29.0, 4.4, STEEL.darkened(0.1))
+		_c(im, hx, 42, 2.7 if fem else 2.9, skin)
+		_c(im, hx - sgn * 0.5, 41.4, 1.2, skin.lightened(0.1))
 
 	# ---- torse
-	_e(im, 24, 37, tw, th, shirt_d)
-	_e(im, 23.5, 35.5, tw - 1.3, th - 1.5, shirt)
+	_torso(im, fem, tw, th, 0.0, 0.0, shirt_d)
+	_torso(im, fem, tw, th, 1.3, -0.5, shirt)
 	_e(im, 22.0, 31.5, tw - 4.5, 7.0, shirt_l)
+	_e(im, 24 + tw * 0.42, 38.0, tw * 0.42, 8.0, Color(shirt_d.r, shirt_d.g, shirt_d.b, 0.32))   # ombre côté droit
+	if fem:
+		_e(im, 21.6, 43.0, tw - 3.4, 1.4, shirt_l)
+		_e(im, 24 - tw * 0.32, 33.4, 3.2, 2.5, shirt_l)   # buste
+		_e(im, 24 + tw * 0.32, 33.4, 3.2, 2.5, shirt_l)
+		_k(im, Vector2(24 - tw * 0.32, 35.8), Vector2(24 + tw * 0.32, 35.8), 0.5, Color(shirt_d.r, shirt_d.g, shirt_d.b, 0.4))
+	else:
+		_k(im, Vector2(24, 30), Vector2(24, 40), 0.45, Color(shirt_d.r, shirt_d.g, shirt_d.b, 0.35))   # couture centrale
+	# plis du bas de chemise
+	_k(im, Vector2(18.5, 40), Vector2(19.8, 38.2), 0.4, Color(shirt_d.r, shirt_d.g, shirt_d.b, 0.4))
+	_k(im, Vector2(29.5, 40), Vector2(28.4, 38.0), 0.4, Color(shirt_d.r, shirt_d.g, shirt_d.b, 0.4))
 
 	# motifs de chemise
 	var pat: int = look.get("pattern", 0)
@@ -339,13 +412,15 @@ static func render(shirt: Color, skin: Color, hair_in: Color, style: int, is_rai
 			_e(im, 24, 26.4, 6.6, 2.8, skin_d)
 		_c(im, 24, 30.2, 1.5, Color("#d9b84a"))
 
+	_e(im, 24, 29.2, 6.6 if fem else 7.4, 2.4, Color(shirt_d.r * 0.6, shirt_d.g * 0.6, shirt_d.b * 0.6, 0.55))   # ombre portée de la tête
+
 	# ---- cheveux arrière (derrière la tête) / capuche
 	var covered: bool = has_helm or (raider and int(look.get("raid", 0)) in [0, 2]) \
 		or (not raider and not visitor and int(look.get("hat", 0)) == 2)
 	var raid_head: int = look.get("raid", 0) if raider else -1
 	var hood_c := Color("#4a463e") if raid_head == 5 else accent.darkened(0.25)
 	if not covered:
-		_hair(im, style, hair, hair_d, hair_l, 0, hr)
+		_hair(im, style, hair, hair_d, hair_l, 0, hr, fem)
 	if raid_head == 5:
 		_e(im, 24, 16.5, 12.4, 12.8, hood_c.darkened(0.2))
 
@@ -369,7 +444,7 @@ static func render(shirt: Color, skin: Color, hair_in: Color, style: int, is_rai
 		_beard(im, beard, hair, hair_d, skin)
 
 	# ---- visage
-	_face(im, look, skin, skin_d, hair_d, raider, beard)
+	_face(im, look, skin, skin_d, hair_d, raider, beard, fem)
 
 	# ---- couvre-chef / coiffure avant
 	if raider:
@@ -377,7 +452,7 @@ static func render(shirt: Color, skin: Color, hair_in: Color, style: int, is_rai
 	else:
 		var hat: int = look.get("hat", 0)
 		if visitor and look.get("vis", 0) == 0 and not has_helm and not has_cap:
-			_hair(im, style, hair, hair_d, hair_l, 1, hr)
+			_hair(im, style, hair, hair_d, hair_l, 1, hr, fem)
 			# bandeau tribal à plumes
 			_r(im, 14, 9.6, 20, 2.6, 1.2, accent)
 			_k(im, Vector2(31, 9.5), Vector2(35, 3.5), 1.1, Color("#d8d0c0"))
@@ -386,13 +461,13 @@ static func render(shirt: Color, skin: Color, hair_in: Color, style: int, is_rai
 		elif has_helm:
 			_helmet(im)
 		elif has_cap:
-			_hair(im, style, hair, hair_d, hair_l, 1, hr)
+			_hair(im, style, hair, hair_d, hair_l, 1, hr, fem)
 			_cap(im, LEATHER.lightened(0.1))
 		elif hat != 0:
-			_hair(im, style, hair, hair_d, hair_l, 1, hr)
+			_hair(im, style, hair, hair_d, hair_l, 1, hr, fem)
 			_hat(im, hat, look.get("hat_c", Color("#6d4a2a")))
 		else:
-			_hair(im, style, hair, hair_d, hair_l, 1, hr)
+			_hair(im, style, hair, hair_d, hair_l, 1, hr, fem)
 
 	TexGen._aa_outline(im, Color(0.09, 0.07, 0.05, 0.92), 1.4)
 	return im
@@ -400,8 +475,18 @@ static func render(shirt: Color, skin: Color, hair_in: Color, style: int, is_rai
 
 # ================================================================ VISAGE
 
+static func _torso(im: Image, fem: bool, tw: float, th: float, grow: float, dx: float, col: Color) -> void:
+	## Silhouette du torse : trapèze à épaules larges (homme) ou sablier (femme).
+	if fem:
+		_e(im, 24 + dx, 32.6, tw - grow, 7.4 - grow * 0.6, col)
+		_e(im, 24 + dx, 42.0, tw + 0.3 - grow, 6.6 - grow * 0.6, col)
+		_r(im, 24 + dx - (tw - 2.6 - grow), 34.0, (tw - 2.6 - grow) * 2.0, 6.0, 2.0, col)
+	else:
+		_r(im, 24 + dx - (tw - grow), 25.0 + grow * 0.7, (tw - grow) * 2.0, th * 2.0 - 1.0 - grow * 1.4, 7.5, col)
+
+
 static func _face(im: Image, look: Dictionary, _skin: Color, skin_d: Color, hair_d: Color,
-		raider: bool, beard: int) -> void:
+		raider: bool, beard: int, fem := false) -> void:
 	var ec: Color = look.get("eye_c", Color("#2a1a10"))
 	var dark := Color(0.11, 0.09, 0.08)
 	var raid: int = look.get("raid", 0) if raider else -1
@@ -423,6 +508,13 @@ static func _face(im: Image, look: Dictionary, _skin: Color, skin_d: Color, hair
 				_e(im, ex + 0.1, 17.4, 1.3, 1.7, ec)
 				_e(im, ex + 0.1, 17.6, 0.75, 1.1, dark)
 				_c(im, ex - 0.4, 16.4, 0.5, Color(1, 1, 1, 0.9))
+	if fem:
+		# cils : paupière supérieure marquée + virgule vers l'extérieur
+		var ey: float = [17.2, 17.4, 17.1][int(look.get("eye", 0))]
+		for ex in [21.0, 28.2]:
+			var out_s: float = -1.0 if ex < 24.0 else 1.0
+			_k(im, Vector2(ex - 1.8, ey - 1.5), Vector2(ex + 1.8, ey - 1.5), 0.5, dark.lightened(0.05))
+			_k(im, Vector2(ex + out_s * 1.7, ey - 1.1), Vector2(ex + out_s * 2.8, ey - 2.2), 0.45, dark)
 	# sourcils
 	var bc := hair_d if hair_d.get_luminance() < 0.6 else hair_d.darkened(0.3)
 	if raid >= 0:
@@ -449,7 +541,9 @@ static func _face(im: Image, look: Dictionary, _skin: Color, skin_d: Color, hair
 	if raid == 0 or raid == 1:
 		return
 	var mc := Color(0.5, 0.22, 0.2)
-	if beard >= 4:
+	if fem:
+		mc = Color(0.74, 0.27, 0.32)   # lèvres rosées bien visibles
+	elif beard >= 4:
 		mc = Color(0.32, 0.14, 0.12)
 	match look.get("mouth", 0):
 		0: _k(im, Vector2(21.8, 23.4), Vector2(26.2, 23.4), 0.6, mc)
@@ -487,7 +581,7 @@ static func _beard(im: Image, kind: int, hair: Color, hair_d: Color, skin: Color
 
 # ================================================================ CHEVEUX
 
-static func _hair(im: Image, style: int, hair: Color, hair_d: Color, hair_l: Color, phase: int, _hr: float) -> void:
+static func _hair(im: Image, style: int, hair: Color, hair_d: Color, hair_l: Color, phase: int, _hr: float, fem := false) -> void:
 	## phase 0 : derrière la tête ; phase 1 : par-dessus.
 	var s := style % HAIR_STYLES
 	if phase == 0:
@@ -575,6 +669,15 @@ static func _hair(im: Image, style: int, hair: Color, hair_d: Color, hair_l: Col
 			for k in 6:
 				_c(im, 15.5 + k * 3.4, 6.5 + (k % 2) * 0.8, 2.6, hair)
 			_e(im, 22, 8.2, 6.0, 2.8, hair_l)
+	if fem and s != 6 and s != 7 and s != 10 and s != 11:
+		# frange effilée + mèches latérales qui encadrent le visage
+		_e(im, 24, 11.4, 9.2, 2.8, hair)
+		_k(im, Vector2(28.5, 7.0), Vector2(19.5, 13.6), 1.5, hair)
+		_k(im, Vector2(27.0, 8.0), Vector2(20.5, 12.6), 0.5, hair_l)
+		_k(im, Vector2(26.0, 13.0), Vector2(22.0, 11.4), 0.4, hair_d)
+		_k(im, Vector2(15.4, 12.0), Vector2(15.2, 20.0), 1.7, hair)
+		_k(im, Vector2(32.6, 12.0), Vector2(32.8, 20.0), 1.7, hair)
+		_k(im, Vector2(16.0, 12.5), Vector2(15.8, 18.0), 0.6, hair_l)
 
 
 # ================================================================ COUVRE-CHEFS
@@ -658,6 +761,7 @@ static func _raider_body(im: Image, look: Dictionary, tw: float, _th: float, shi
 static func _raider_head(im: Image, look: Dictionary, style: int, hair: Color, hair_d: Color,
 		hair_l: Color, skin: Color, hr: float, has_helm: bool) -> void:
 	var raid: int = look.get("raid", 0)
+	var fem := gender_of(look) == "female"
 	var cloth: Color = look.get("accent", Color("#6d4a2a")).darkened(0.35)
 	var red := Color("#8a1f1a")
 	if has_helm:
@@ -671,7 +775,7 @@ static func _raider_head(im: Image, look: Dictionary, style: int, hair: Color, h
 			_redraw_eyes(im, look)
 			_k(im, Vector2(24, 21), Vector2(24, 26), 0.35, cloth.darkened(0.35))
 		1:  # bandana sur le bas du visage + bandeau rouge
-			_hair(im, style, hair, hair_d, hair_l, 1, hr)
+			_hair(im, style, hair, hair_d, hair_l, 1, hr, fem)
 			_e(im, 24, 23.2, 7.6, 4.6, red)
 			_e(im, 24, 21.4, 7.4, 2.0, red.lightened(0.12))
 			_k(im, Vector2(21, 24.5), Vector2(23, 26), 0.35, red.darkened(0.4))
@@ -688,7 +792,7 @@ static func _raider_head(im: Image, look: Dictionary, style: int, hair: Color, h
 			_c(im, 28.5, 8.0, 0.9, Color("#8a4a2a"))
 			_c(im, 18.5, 9.2, 0.7, Color("#8a4a2a"))
 		3:  # peintures de guerre + crête
-			_hair(im, 11, hair, hair_d, hair_l, 1, hr)
+			_hair(im, 11, hair, hair_d, hair_l, 1, hr, fem)
 			var wp := Color("#e8e0d0")
 			_k(im, Vector2(15.5, 19.2), Vector2(20.5, 21.5), 1.0, wp)
 			_k(im, Vector2(15.0, 21.6), Vector2(19.5, 23.5), 1.0, wp)
@@ -696,7 +800,7 @@ static func _raider_head(im: Image, look: Dictionary, style: int, hair: Color, h
 			_k(im, Vector2(33.0, 21.6), Vector2(28.5, 23.5), 1.0, Color("#b02a22"))
 			_k(im, Vector2(24, 11.5), Vector2(24, 14.5), 0.9, Color("#b02a22"))
 		4:  # borgne cicatrisé, cheveux en bataille
-			_hair(im, style, hair, hair_d, hair_l, 1, hr)
+			_hair(im, style, hair, hair_d, hair_l, 1, hr, fem)
 			_c(im, 21.0, 17.2, 2.1, Color("#1a1512"))
 			_k(im, Vector2(14, 11.5), Vector2(24, 17.2), 0.5, Color("#1a1512"))
 			_k(im, Vector2(31.5, 12.5), Vector2(29.0, 22.5), 0.55, Color("#a04a42"))
@@ -714,6 +818,10 @@ static func _raider_head(im: Image, look: Dictionary, style: int, hair: Color, h
 
 static func _redraw_eyes(im: Image, look: Dictionary) -> void:
 	var ec: Color = look.get("eye_c", Color("#2a1a10"))
+	if gender_of(look) == "female":
+		for ex in [21.0, 28.2]:
+			var out_s: float = -1.0 if ex < 24.0 else 1.0
+			_k(im, Vector2(ex + out_s * 1.5, 16.2), Vector2(ex + out_s * 2.8, 15.0), 0.45, Color(0.08, 0.06, 0.05))
 	for ex in [21.0, 28.2]:
 		_e(im, ex, 16.8, 1.7, 1.2, Color(0.95, 0.94, 0.9))
 		_e(im, ex + 0.1, 16.8, 1.0, 1.0, ec)

@@ -35,7 +35,8 @@ func _ready() -> void:
 
 func get_look() -> Dictionary:
 	if look.is_empty():
-		look = PawnArt.make_look_seeded(id, "visitor", faction)
+		look = PawnArt.make_look_seeded(id, "visitor", faction, Defs.gender_of_name(pname))
+	PawnArt.ensure_gender(look, pname)
 	return look
 
 func appearance() -> Dictionary:

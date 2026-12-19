@@ -93,10 +93,12 @@ func _gen_hospitality() -> void:
 		v.id = Game.visitor_seq
 		Game.visitor_seq += 1
 		v.faction = faction
-		v.pname = Game.unique_name(Game.rng_event)
+		var vg := PawnArt.random_gender(Game.rng_event)
+		v.pname = Game.unique_name(Game.rng_event, null, vg)
 		v.skin = PawnArt.random_skin(Game.rng_event)
 		v.hair = PawnArt.random_hair(Game.rng_event)
-		v.hair_style = Game.rng_event.randi_range(0, PawnArt.HAIR_STYLES - 1)
+		v.hair_style = PawnArt.random_hair_style(Game.rng_event, vg)
+		v.look = PawnArt.make_look_seeded(v.id, "visitor", faction, vg)
 		var edge := Game.edge_spot(Game.rng_event)
 		if edge == Vector2i(-1, -1):
 			# annulation propre : aucun visiteur orphelin (sans quête) ne subsiste
